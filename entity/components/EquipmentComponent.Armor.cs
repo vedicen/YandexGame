@@ -4,8 +4,6 @@ using System.Collections.Generic;
 
 public partial class EquipmentComponent
 {
-    [Export] public int ArmorSlotCount { get; set; } = 3;
-
     private readonly Dictionary<ArmorSlot, Armor> _pendingArmor = new();
     private readonly Dictionary<ArmorSlot, Armor> _equippedArmor = new();
     private readonly Dictionary<ArmorSlot, List<Node3D>> _armorNodes = new();
@@ -13,18 +11,19 @@ public partial class EquipmentComponent
     private readonly Dictionary<MixamoBone, BoneAttachment3D> _armorBones = new();
 
     public override int ItemSlotEnd =>
-        Math.Max(0, (Slots?.Count ?? 0) - Math.Max(0, ArmorSlotCount));
+        Math.Max(0, (Slots?.Count ?? 0) - Enum.GetValues<ArmorSlot>().Length);
 
     public bool IsArmorSlot(int index) => TryGetArmorSlot(index, out _);
 
     public bool TryGetArmorSlot(int index, out ArmorSlot slot)
     {
         slot = default;
-        if (ArmorSlotCount <= 0 || Slots == null)
+        if (Slots == null)
             return false;
 
         int start = ItemSlotEnd;
-        if (index < start || index >= start + ArmorSlotCount || index >= Slots.Count)
+        int armorSlotCount = Enum.GetValues<ArmorSlot>().Length;
+        if (index < start || index >= start + armorSlotCount || index >= Slots.Count)
             return false;
 
         slot = (ArmorSlot)(index - start);

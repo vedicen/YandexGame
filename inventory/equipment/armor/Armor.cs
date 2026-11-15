@@ -7,7 +7,7 @@ public enum ArmorSlot
     Boots
 }
 
-public abstract partial class Armor : Equipment
+public abstract partial class Armor : VisualStuff
 {
     public abstract ArmorSlot Kind { get; }
 

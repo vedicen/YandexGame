@@ -312,9 +312,6 @@ public partial class AnimatedEntity : Entity
 	private void SyncEquippedArmor()
 	{
 		EquipmentComponent equipment = EnsureEquipmentComponent();
-		if (equipment.ArmorSlotCount <= 0)
-			return;
-
 		foreach (ArmorSlot slot in Enum.GetValues<ArmorSlot>())
 		{
 			int index = equipment.GetArmorSlotIndex(slot);

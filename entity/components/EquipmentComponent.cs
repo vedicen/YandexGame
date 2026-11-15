@@ -23,14 +23,70 @@ public partial class EquipmentComponent : InventoryComponent
     private readonly Dictionary<Slot, Node> _equipped = new();
     private readonly Dictionary<Slot, PackedScene> _pendingEquipment = new();
     private bool _initialized;
-    [Export] public Weapon EquippedWeapon{ get; set; } = null;
+    [ExportGroup("Starting Equipment")]
+    [Export] public Weapon EquippedWeapon { get; set; }
+    [Export] public Helmet EquippedHelmet { get; set; }
+    [Export] public Chestplate EquippedChestplate { get; set; }
+    [Export] public Boots EquippedBoots { get; set; }
     public HandItem EquippedHandItem { get; private set; }
 
     public override void _Ready()
     {
         base._Ready();
+        InitializeConfiguredEquipmentSlots();
         Callable.From(InitializePendingEquipment).CallDeferred();
     }
+
+    private void InitializeConfiguredEquipmentSlots()
+    {
+        if (EquippedWeapon != null)
+            StoreConfiguredEquipment(0, EquippedWeapon, "weapon");
+
+        StoreConfiguredArmor(EquippedHelmet);
+        StoreConfiguredArmor(EquippedChestplate);
+        StoreConfiguredArmor(EquippedBoots);
+    }
+
+    private void StoreConfiguredArmor(Armor armor)
+    {
+        if (armor == null)
+            return;
+
+        int index = GetArmorSlotIndex(armor.Kind);
+        if (!TryGetArmorSlot(index, out ArmorSlot slot) || slot != armor.Kind)
+        {
+            GD.PushError($"EquipmentComponent: cannot initialize {armor.Kind} armor; its inventory slot is unavailable.");
+            return;
+        }
+
+        StoreConfiguredEquipment(index, armor, $"{armor.Kind} armor");
+    }
+
+    private void StoreConfiguredEquipment(int index, Item item, string equipmentName)
+    {
+        if (!Valid(index))
+        {
+            GD.PushError($"EquipmentComponent: cannot initialize {equipmentName}; inventory slot {index} is unavailable.");
+            return;
+        }
+
+        Stack current = Slots[index];
+        if (current?.Item != null)
+        {
+            if (IsSameItemResource(current.Item, item))
+                return;
+
+            GD.PushError($"EquipmentComponent: cannot initialize {equipmentName}; inventory slot {index} already contains '{current.Item.DisplayName}'.");
+            return;
+        }
+
+        Slots[index] = new Stack { Item = item, ItemCount = 1 };
+    }
+
+    private static bool IsSameItemResource(Item current, Item next) =>
+        System.Object.ReferenceEquals(current, next) ||
+        (!string.IsNullOrEmpty(current?.ResourcePath) &&
+         current.ResourcePath == next?.ResourcePath);
 
     private bool Initialize()
     {
