@@ -1,6 +1,5 @@
 using Godot;
 
-
-public abstract partial class VisualStuff : Equipment
+public abstract partial class VisualStuff : Item
 {
 }

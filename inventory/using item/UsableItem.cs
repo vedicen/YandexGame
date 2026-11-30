@@ -1,7 +1,7 @@
 using Godot;
 
 [GlobalClass]
-public partial class UsableItem : Item
+public partial class UsableItem : VisualStuff
 {
     [Export] public float Healing { get; set; } = 25;
     // Runs on the server. Override for other consumables; false preserves the item.

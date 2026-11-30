@@ -1,4 +1,3 @@
-public abstract partial class Equipment : Item
+public abstract partial class Equipment : VisualStuff
 {
 }
-

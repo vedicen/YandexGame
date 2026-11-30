@@ -4,10 +4,28 @@
 [ext_resource type="Script" uid="uid://cni4iujhpbe8u" path="res://entity/Player/Player.cs" id="2_s5jwf"]
 [ext_resource type="PackedScene" uid="uid://cfc0li2q20cr0" path="res://entity/components/player_input_component.tscn" id="4_1y8k7"]
 [ext_resource type="PackedScene" uid="uid://bvgtfnc0qvgqs" path="res://models/enemy models/InventorGirl.fbx" id="5_vuud8"]
-[ext_resource type="Resource" uid="uid://qbp55nhqb2ln" path="res://inventory/items/steel_sword.tres" id="8_w6whp"]
+[ext_resource type="Resource" uid="uid://qid0evaa6tng" path="res://inventory/items/iron_sword.tres" id="8_w6whp"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="9_swhyu"]
+[ext_resource type="Resource" uid="uid://bw2t6ow6xy27t" path="res://inventory/items/potion.tres" id="10_xqki4"]
 [ext_resource type="PackedScene" uid="uid://cqddsy6sq22a4" path="res://inventory/ui/InventoryUI.tscn" id="11_inventory_ui"]
+[ext_resource type="Resource" uid="uid://qbp55nhqb2ln" path="res://inventory/items/steel_sword.tres" id="11_rt8ta"]
 [ext_resource type="PackedScene" path="res://inventory/ui/BuildMenu.tscn" id="12_build_menu"]
 [ext_resource type="PackedScene" path="res://inventory/ui/PlayerHUD.tscn" id="16_player_hud"]
+
+[sub_resource type="Resource" id="Resource_0tm05"]
+script = ExtResource("9_swhyu")
+Item = ExtResource("8_w6whp")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[sub_resource type="Resource" id="Resource_xqki4"]
+script = ExtResource("9_swhyu")
+Item = ExtResource("10_xqki4")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[sub_resource type="Resource" id="Resource_rt8ta"]
+script = ExtResource("9_swhyu")
+Item = ExtResource("11_rt8ta")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="Player" unique_id=1924824913 node_paths=PackedStringArray("playerInputComponent") instance=ExtResource("1_23bt8")]
 script = ExtResource("2_s5jwf")
@@ -91,6 +109,12 @@ mouse_filter = 2
 
 [node name="EquipmentComponent" parent="." index="4" unique_id=2078828129]
 EquippedWeapon = ExtResource("8_w6whp")
+VisualHandItemPosition = Vector3(-0.1, 0.12, -0.1)
+VisualHandItemRotationDegrees = Vector3(0, 0, -135)
+VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
+VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
+VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
+Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta")])
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0

@@ -28,13 +28,28 @@ public partial class EquipmentComponent : InventoryComponent
     [Export] public Helmet EquippedHelmet { get; set; }
     [Export] public Chestplate EquippedChestplate { get; set; }
     [Export] public Boots EquippedBoots { get; set; }
+    [ExportGroup("Inventory Visuals")]
+    [Export] public Vector3 VisualHandItemPosition { get; set; } = new(0.0f, 0.12f, 0.18f);
+    [Export] public Vector3 VisualHandItemRotationDegrees { get; set; } = new(0.0f, 0.0f, 45.0f);
+    [Export] public Vector3 VisualHandItemScale { get; set; } = new(0.35f, 0.35f, 0.35f);
+    [Export] public Vector3 VisualUseItemPosition { get; set; } = new(0.16f, -0.05f, 0.1f);
+    [Export] public Vector3 VisualUseItemRotationDegrees { get; set; } = Vector3.Zero;
+    [Export] public Vector3 VisualUseItemScale { get; set; } = new(0.35f, 0.35f, 0.35f);
+    public Godot.Collections.Array<VisualStuff> VisualStuff { get; private set; } = new();
     public HandItem EquippedHandItem { get; private set; }
 
     public override void _Ready()
     {
         base._Ready();
+        Changed += RefreshInventoryVisuals;
         InitializeConfiguredEquipmentSlots();
         Callable.From(InitializePendingEquipment).CallDeferred();
+    }
+
+    public override void _ExitTree()
+    {
+        Changed -= RefreshInventoryVisuals;
+        base._ExitTree();
     }
 
     private void InitializeConfiguredEquipmentSlots()
@@ -229,6 +244,7 @@ public partial class EquipmentComponent : InventoryComponent
         }
 
         ApplyPendingEquipment();
+        RefreshInventoryVisuals();
     }
 
     private void ApplyPendingEquipment()
@@ -318,6 +334,7 @@ public partial class EquipmentComponent : InventoryComponent
             EquippedHandItem = null;
             _pendingWeapon = null;
             _pendingHandItem = null;
+            RefreshInventoryVisuals();
             return;
         }
 
@@ -356,6 +373,7 @@ public partial class EquipmentComponent : InventoryComponent
         _equipped[weaponSlot] = instance;
         EquippedWeapon = weapon;
         EquippedHandItem = weapon;
+        RefreshInventoryVisuals();
        
     }
 
@@ -398,6 +416,7 @@ public partial class EquipmentComponent : InventoryComponent
         _equipped[handSlot] = instance;
         EquippedHandItem = item;
         EquippedWeapon = null;
+        RefreshInventoryVisuals();
     }
 
     private static Node3D CreateHandItemVisual(HandItem item)
