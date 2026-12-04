@@ -9,3 +9,6 @@ script = ExtResource("2_npc")
 TradeItemIds = Array[int]([1, 2, 3])
 ModelScene = ExtResource("3_24tug")
 IdleAnimationScene = ExtResource("3_24tug")
+
+[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
+RequiredToolType = 2

@@ -6,6 +6,7 @@ public partial class HealthComponent : Node
     [Signal] public delegate void DiedEventHandler();
 
     [Export] public float MaxHealth { get; private set; } = 100f;
+    [Export] public ToolType RequiredToolType { get; set; } = ToolType.None;
     public float CurrentHealth { get; private set; }
 
     public override void _Ready()
@@ -13,9 +14,11 @@ public partial class HealthComponent : Node
         CurrentHealth = MaxHealth;
     }
 
-    public void TakeDamage(float amount)
+    public bool TakeDamage(float amount, ToolType sourceToolType = ToolType.None)
     {
-        if (CurrentHealth <= 0) return;
+        if (CurrentHealth <= 0 ||
+            (RequiredToolType != ToolType.None && sourceToolType != RequiredToolType))
+            return false;
 
         CurrentHealth = Mathf.Max(CurrentHealth - amount, 0);
         EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
@@ -24,6 +27,8 @@ public partial class HealthComponent : Node
         {
             EmitSignal(SignalName.Died);
         }
+
+        return true;
     }
 
     public void Heal(float amount)

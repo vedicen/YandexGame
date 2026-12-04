@@ -3,7 +3,7 @@
 [ext_resource type="PackedScene" uid="uid://bhxhwscrx2okw" path="res://entity/animated_entity.tscn" id="0_entity"]
 [ext_resource type="Script" uid="uid://bvtumo44k0d3w" path="res://entity/AnimatedEnemy/AnimatedEnemy.cs" id="1_script"]
 [ext_resource type="PackedScene" uid="uid://brbqq2g3oisy0" path="res://models/enemy models/GolemIdle.fbx" id="3_imrdp"]
-[ext_resource type="Resource" uid="uid://qid0evaa6tng" path="res://inventory/items/iron_sword.tres" id="4_nlck5"]
+[ext_resource type="Resource" uid="uid://qid0evaa6tng" path="res://inventory/items/equips/iron_sword.tres" id="4_nlck5"]
 [ext_resource type="Script" uid="uid://05ntpk580vvw" path="res://entity/components/EnemyAIComponent.cs" id="8_ai"]
 [ext_resource type="Script" uid="uid://bc15irb83uw7d" path="res://entity/components/EnemyInventoryManager.cs" id="9_inventory_manager"]
 [ext_resource type="Script" uid="uid://b8ssbjq44782j" path="res://entity/components/EnemyCombatAIComponent.cs" id="10_combat_ai"]

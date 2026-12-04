@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Tool" format=3 uid="uid://uk32fbpnsp11"]
+
+[ext_resource type="Script" uid="uid://chegoy31j4lve" path="res://inventory/equipment/handitem/weapons/melee_weapon/Tool.cs" id="1_gdopw"]
+[ext_resource type="PackedScene" uid="uid://05mplcbx84ad" path="res://inventory/equipment/handitem/weapons/melee_weapon/base_pick_axe_scene.tscn" id="1_yvrui"]
+
+[resource]
+script = ExtResource("1_gdopw")
+ToolKind = 2
+HandItemScene = ExtResource("1_yvrui")
+DisplayName = "Кирка"
+Model = ExtResource("1_yvrui")
+metadata/_custom_type_script = "uid://chegoy31j4lve"

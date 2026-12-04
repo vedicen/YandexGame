@@ -94,8 +94,13 @@ public partial class WeaponDamageZone : Area3D
             return;
 
         float damage = _weapon.Damage;
+        ToolType sourceToolType = _weapon is Tool tool
+            ? tool.ToolKind
+            : ToolType.None;
 
-        health.TakeDamage(damage);
+        if (!health.TakeDamage(damage, sourceToolType))
+            return;
+
         Vector3 knockbackDirection = target.GlobalPosition - _attacker.GlobalPosition;
         knockbackDirection.Y = 0;
         if (knockbackDirection.LengthSquared() < 0.0001f)

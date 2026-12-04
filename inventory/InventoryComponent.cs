@@ -1,11 +1,26 @@
 using Godot;
 using System;
+using System.Collections.Generic;
+
+public enum InventoryDeathDropMode
+{
+    None,
+    AllInventory
+}
 
 [GlobalClass]
 public partial class InventoryComponent : Node
 {
+    private static uint _nextLootChestId;
+    private static uint _nextLootPickupId;
+
+    private Entity _owner;
+    private bool _deathDropHandled;
+
     [Export(PropertyHint.Range, "1,100")] public int MaxSlots { get; set; } = 20;
     [Export] public Godot.Collections.Array<Stack> Slots { get; set; } = new();
+    [Export] public InventoryDeathDropMode DropOnDeath { get; set; } = InventoryDeathDropMode.AllInventory;
+    [Export(PropertyHint.Range, "1,100")] public int MinSlotsForDeathChest { get; set; } = 4;
     public virtual int FirstItemSlot => 0;
 
     /// <summary>
@@ -21,6 +36,152 @@ public partial class InventoryComponent : Node
         Slots = new();
         for (int i = 0; i < MaxSlots; i++)
             Slots.Add(i < originals.Count ? originals[i]?.Copy() : null);
+
+        Callable.From(ConnectOwnerDeath).CallDeferred();
+    }
+
+    public override void _ExitTree()
+    {
+        if (GodotObject.IsInstanceValid(_owner?.Health))
+            _owner.Health.Died -= DropOnOwnerDeath;
+    }
+
+    private void ConnectOwnerDeath()
+    {
+        Node current = GetParent();
+        while (current != null && _owner == null)
+        {
+            _owner = current as Entity;
+            current = current.GetParent();
+        }
+
+        if (_owner?.Health == null)
+            return;
+
+        _owner.Health.Died += DropOnOwnerDeath;
+    }
+
+    private void DropOnOwnerDeath()
+    {
+        if (_deathDropHandled || DropOnDeath != InventoryDeathDropMode.AllInventory)
+            return;
+
+        _deathDropHandled = true;
+        if (Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer())
+            return;
+
+        List<Stack> loot = new();
+        if (Slots != null)
+        {
+            foreach (Stack stack in Slots)
+                if (stack?.Item != null && stack.ItemCount > 0)
+                    loot.Add(stack.Copy());
+        }
+
+        if (loot.Count == 0)
+            return;
+
+        if (loot.Count < MinSlotsForDeathChest)
+            SpawnLootPickups(loot);
+        else
+            SpawnLootChest(loot);
+    }
+
+    private void SpawnLootChest(List<Stack> loot)
+    {
+        Node3D container = FindLootContainer();
+        if (container == null)
+            return;
+
+        PackedScene chestScene = GD.Load<PackedScene>("res://entity/interact/DeadChestLoot.tscn");
+        if (chestScene == null)
+        {
+            GD.PushError("Cannot spawn inventory death loot: DeadChestLoot scene could not be loaded.");
+            return;
+        }
+
+        Chest chest = chestScene.Instantiate<Chest>();
+        InventoryComponent chestInventory =
+            chest.GetNodeOrNull<InventoryComponent>("InventoryComponent");
+        if (chestInventory == null)
+        {
+            chest.Free();
+            GD.PushError("Cannot spawn inventory death loot: chest has no InventoryComponent.");
+            return;
+        }
+
+        chest.Name = $"DeadChestLoot_{++_nextLootChestId}";
+        chest.Task = new TaskData
+        {
+            Type = TaskData.TaskTypes.Loot,
+            State = TaskData.TaskStates.Required,
+            RequiredRace = (_owner as AnimatedEntity)?.Race ?? TaskData.Races.None
+        };
+        chestInventory.MaxSlots = loot.Count;
+        chestInventory.Slots = new Godot.Collections.Array<Stack>(loot);
+
+        container.AddChild(chest, true);
+        chest.GlobalPosition = _owner.GlobalPosition;
+        if (InventoryService.Instance != null)
+            InventoryService.Instance.Publish();
+        else
+            GD.PushWarning("[Loot] InventoryService is unavailable; spawned chest inventory may not replicate.");
+    }
+
+    private Node3D FindLootContainer()
+    {
+        Node current = _owner;
+        Node3D container = null;
+        while (current != null && container == null)
+        {
+            container = current.GetNodeOrNull<Node3D>("LootChests");
+            current = current.GetParent();
+        }
+
+        if (container != null)
+            return container;
+
+        Node3D currentScene = GetTree().CurrentScene as Node3D;
+        GD.PushWarning($"[Loot] LootChests container not found among '{_owner.GetPath()}' ancestors. Falling back to current scene root.");
+        if (currentScene == null)
+            GD.PushError($"Cannot spawn inventory death loot for '{_owner.Name}': LootChests container and Node3D current scene root are unavailable.");
+
+        return currentScene;
+    }
+
+    private void SpawnLootPickups(List<Stack> loot)
+    {
+        PackedScene pickupScene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
+        if (pickupScene == null)
+        {
+            GD.PushError("Cannot spawn inventory death loot: PickUp_obj scene could not be loaded.");
+            return;
+        }
+
+        Node parent = InventoryService.Instance?.GetParent();
+        if (parent == null)
+        {
+            parent = GetTree().CurrentScene;
+            if (parent == null)
+            {
+                GD.PushError($"Cannot spawn inventory death loot for '{_owner.Name}': InventoryService parent and current scene are unavailable.");
+                return;
+            }
+
+            GD.PushWarning($"[Loot] InventoryService is unavailable; spawning pickups for '{_owner.Name}' under the current scene without publishing.");
+        }
+
+        for (int i = 0; i < loot.Count; i++)
+        {
+            PickUpObj pickup = pickupScene.Instantiate<PickUpObj>();
+            pickup.Name = $"DeathLoot_{++_nextLootPickupId}";
+            pickup.Slot = loot[i].Copy();
+            parent.AddChild(pickup);
+            pickup.GlobalPosition = _owner.GlobalPosition +
+                new Vector3((i % 3 - 1) * 0.5f, 0, (i / 3) * 0.5f);
+        }
+
+        InventoryService.Instance?.Publish();
     }
     public bool Valid(int index) => Slots != null && index >= 0 && index < Slots.Count;
     public void NotifyChanged() => Changed?.Invoke();
