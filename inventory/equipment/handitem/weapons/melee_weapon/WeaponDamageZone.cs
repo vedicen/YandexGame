@@ -83,8 +83,7 @@ public partial class WeaponDamageZone : Area3D
         if (area is not BoneHitbox boneHitbox)
             return;
 
-        AnimatedEntity target = boneHitbox.Target;
-
+        Entity target = boneHitbox.TargetEntity;
         if (target == null || target == _attacker)
             return;
 
@@ -101,13 +100,19 @@ public partial class WeaponDamageZone : Area3D
         if (!health.TakeDamage(damage, sourceToolType))
             return;
 
-        Vector3 knockbackDirection = target.GlobalPosition - _attacker.GlobalPosition;
-        knockbackDirection.Y = 0;
-        if (knockbackDirection.LengthSquared() < 0.0001f)
-            knockbackDirection = target.GlobalBasis.Z;
-        target.OnBoneHit(boneHitbox.BoneName, _attackId, knockbackDirection.Normalized());
+        if (target is AnimatedEntity animatedTarget)
+        {
+            Vector3 knockbackDirection = target.GlobalPosition - _attacker.GlobalPosition;
+            knockbackDirection.Y = 0;
+            if (knockbackDirection.LengthSquared() < 0.0001f)
+                knockbackDirection = target.GlobalBasis.Z;
+            animatedTarget.OnBoneHit(
+                boneHitbox.BoneName,
+                _attackId,
+                knockbackDirection.Normalized());
+        }
 
-        _impulse -= target.CombatStats?.Constitution ?? 0;
+        _impulse -= (target as AnimatedEntity)?.CombatStats?.Constitution ?? 0;
 
         GD.Print($"[Combat] HIT: attacker={_attacker.Name}, " +
             $"target={target.Name}, bone={boneHitbox.BoneName}, " +

@@ -1,13 +1,13 @@
-[gd_resource type="Resource" script_class="Hammer" format=3 uid="uid://cvnk0rrvui3lj"]
+[gd_resource type="Resource" format=3 uid="uid://cvnk0rrvui3lj"]
 
 [ext_resource type="Script" uid="uid://dsrst5684ux7j" path="res://inventory/equipment/handitem/tools/Hammer.cs" id="1_hammer"]
 [ext_resource type="PackedScene" path="res://inventory/models/hammer_model.tscn" id="2_model"]
-[ext_resource type="Resource" uid="uid://cosa52gq2ucnq" path="res://inventory/items/test_building_recipe.tres" id="3_recipe"]
+[ext_resource type="Resource" uid="uid://cosa52gq2ucnq" path="res://building/StoneWall.tres" id="2_waciv"]
 [ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="4_recipe_script"]
 
 [resource]
 script = ExtResource("1_hammer")
-BuildingRecipes = Array[ExtResource("4_recipe_script")]([ExtResource("3_recipe")])
+BuildingRecipes = Array[ExtResource("4_recipe_script")]([ExtResource("2_waciv")])
 DisplayName = "Молоток"
 Description = "ПКМ открывает меню строительства."
 Model = ExtResource("2_model")

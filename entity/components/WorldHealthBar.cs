@@ -15,10 +15,9 @@ public partial class WorldHealthBar : Node3D
         _bar = GetNode<ProgressBar>("Viewport/HealthBar");
     }
 
-    public void Bind(HealthComponent health, float height)
+    public void Bind(HealthComponent health)
     {
         _health = health;
-        Position = new Vector3(0, height, 0);
         if (_bar == null)
             Callable.From(UpdateFromHealth).CallDeferred();
         _health.HealthChanged += UpdateHealth;

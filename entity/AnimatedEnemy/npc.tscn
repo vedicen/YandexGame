@@ -10,5 +10,31 @@ TradeItemIds = Array[int]([1, 2, 3])
 ModelScene = ExtResource("3_24tug")
 IdleAnimationScene = ExtResource("3_24tug")
 
-[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
-RequiredToolType = 2
+[node name="EnemyAIComponent" parent="." index="1" unique_id=1704726324]
+MoveSpeed = null
+CollectionRange = null
+PickupRetryDelayMs = null
+RescanInterval = null
+KillPriority = null
+CollectPriority = null
+LootPriority = null
+RepairPriority = null
+
+[node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
+VisualHandItemPosition = null
+VisualHandItemRotationDegrees = null
+VisualHandItemScale = null
+VisualUseItemPosition = null
+VisualUseItemRotationDegrees = null
+VisualUseItemScale = null
+Slots = null
+
+[node name="CombatStatsComponent" parent="." index="4" unique_id=850477259]
+Constitution = null
+
+[node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
+MoveSpeed = null
+MeleeAttackRange = null
+BowMinRange = null
+BowMaxRange = null
+AttackCooldown = null

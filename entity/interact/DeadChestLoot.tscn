@@ -1,6 +1,11 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://dx4xdnijeow2k"]
 
-[ext_resource type="PackedScene" path="res://entity/interact/chest.tscn" id="1_chest"]
+[ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="1_chest"]
 
-[node name="DeadChestLoot" instance=ExtResource("1_chest")]
+[node name="DeadChestLoot" unique_id=1784368466 instance=ExtResource("1_chest")]
 DeadLoot = true
+
+[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
+RequiredToolType = 1
+
+[editable path="HealthComponent"]

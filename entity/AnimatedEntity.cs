@@ -82,7 +82,6 @@ public partial class AnimatedEntity : Entity
 		AddToGroup("animated_entities");
 		if (Health != null)
 			Health.HealthChanged += ReplicateHealth;
-		CreateHealthBar();
 		_modelRoot = GetNodeOrNull<Node3D>("Model");
 		if (_modelRoot == null)
 			return;

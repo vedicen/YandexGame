@@ -3,7 +3,6 @@ using Godot;
 public partial class AnimatedEntity : Entity
 {
 	[Export] public float DeathDissolveDuration { get; set; } = 1.5f;
-	[Export] public float HealthBarHeight { get; set; } = 2.2f;
 	[ExportGroup("Hitboxes")]
 	[Export(PropertyHint.Range, "0.01,1.0,0.01")]
 	public float HeadHitboxRadius { get; set; } = 0.208f;
@@ -135,21 +134,6 @@ public partial class AnimatedEntity : Entity
 		foreach (var entry in _deathMaterials)
 			if (GodotObject.IsInstanceValid(entry.Material))
 				entry.Material.SetShaderParameter("dissolve_amount", value);
-	}
-
-	private void CreateHealthBar()
-	{
-		if (Health == null)
-			return;
-		if (this is Player player && player.playerInputComponent?.HasInputAuthority == true)
-			return;
-
-		PackedScene scene = GD.Load<PackedScene>("res://entity/components/WorldHealthBar.tscn");
-		WorldHealthBar worldBar = scene?.Instantiate<WorldHealthBar>();
-		if (worldBar == null)
-			return;
-		AddChild(worldBar);
-		worldBar.Bind(Health, HealthBarHeight);
 	}
 
 	private void ReplicateHealth(float currentHealth, float maxHealth)

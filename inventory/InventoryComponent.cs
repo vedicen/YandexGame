@@ -4,8 +4,8 @@ using System.Collections.Generic;
 
 public enum InventoryDeathDropMode
 {
-    None,
-    AllInventory
+    None = 0,
+    AllInventory = 1,
 }
 
 [GlobalClass]
@@ -19,7 +19,7 @@ public partial class InventoryComponent : Node
 
     [Export(PropertyHint.Range, "1,100")] public int MaxSlots { get; set; } = 20;
     [Export] public Godot.Collections.Array<Stack> Slots { get; set; } = new();
-    [Export] public InventoryDeathDropMode DropOnDeath { get; set; } = InventoryDeathDropMode.AllInventory;
+    [Export] public InventoryDeathDropMode DropOnDeath { get; set; } =  InventoryDeathDropMode.AllInventory;
     [Export(PropertyHint.Range, "1,100")] public int MinSlotsForDeathChest { get; set; } = 4;
     public virtual int FirstItemSlot => 0;
 

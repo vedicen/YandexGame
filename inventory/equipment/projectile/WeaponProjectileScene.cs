@@ -270,7 +270,7 @@ public partial class WeaponProjectileScene : Entity
         if (_resolved)
             return;
 
-        AnimatedEntity target = hitbox.Target;
+        Entity target = hitbox.TargetEntity;
         if (target == null || target == _attacker || target.Health == null ||
             target.Health.CurrentHealth <= 0)
             return;

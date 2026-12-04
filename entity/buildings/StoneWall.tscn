@@ -1,0 +1,37 @@
+[gd_scene format=3 uid="uid://dlrdgx8dhcuyy"]
+
+[ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_2on1i"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_6nc83"]
+[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="3_pqmwf"]
+
+[sub_resource type="Resource" id="Resource_sp8n2"]
+script = ExtResource("2_6nc83")
+Item = ExtResource("3_pqmwf")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[node name="BaseBuilding" unique_id=1924824913 instance=ExtResource("1_2on1i")]
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
+transform = Transform3D(1, 0, 0, 0, 0.8215649, 0, 0, 0, 0.2737435, 0, 0.542326, 0)
+
+[node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
+MaxSlots = 1
+Slots = Array[ExtResource("2_6nc83")]([SubResource("Resource_sp8n2")])
+DropOnDeath = null
+MinSlotsForDeathChest = null
+
+[node name="HealthComponent" parent="." index="3" unique_id=1182051469]
+RequiredToolType = null
+HideHealthBar = null
+
+[node name="CSGBox3D" type="CSGBox3D" parent="." index="4" unique_id=1939711751]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5361023, 0)
+size = Vector3(1.5673828, 1.0685425, 0.39941406)
+
+[node name="ConnectionMarkers" type="Node" parent="." index="5" unique_id=985609080]
+
+[node name="Marker3D" type="Marker3D" parent="ConnectionMarkers" index="0" unique_id=1593438768]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7746277, 0, 0)
+
+[node name="Marker3D2" type="Marker3D" parent="ConnectionMarkers" index="1" unique_id=168565694]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.7759247, 0, 0)

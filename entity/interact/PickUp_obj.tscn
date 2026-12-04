@@ -6,3 +6,4 @@
 [node name="PickUpObj" unique_id=1924824913 instance=ExtResource("1_aoqqk")]
 script = ExtResource("2_416cs")
 Slot = null
+AIGatherable = false

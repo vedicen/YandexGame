@@ -45,8 +45,12 @@ replication_config = SubResource("SceneReplicationConfig_chest")
 script = ExtResource("3")
 MaxSlots = 16
 Slots = Array[ExtResource("4")]([SubResource("Stack")])
+MinSlotsForDeathChest = 100
 
 [node name="Model" type="MeshInstance3D" parent="." index="4" unique_id=2147013594]
 mesh = SubResource("Mesh")
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469 instance=ExtResource("7_hgbel")]
+MaxHealth = 10.0
+
+[editable path="HealthComponent"]

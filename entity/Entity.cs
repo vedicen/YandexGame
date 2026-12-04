@@ -4,7 +4,7 @@ public partial class Entity : CharacterBody3D
 {
 
 
-	[Export] public HealthComponent Health { get; private set; }
+	public HealthComponent Health { get; private set; }
 	[Export] public bool ApplyGravity = true;
 
     [ExportGroup("AI")]
@@ -41,7 +41,53 @@ public partial class Entity : CharacterBody3D
 		if (Health != null)
 		{
 			Health.Died += OnDied;
+			Callable.From(CreateHealthHitboxIfNeeded).CallDeferred();
+			CreateHealthBar();
 		}
+	}
+
+	private void CreateHealthBar()
+	{
+		if (Health.HideHealthBar ||
+			(this is Player player && player.playerInputComponent?.HasInputAuthority == true))
+			return;
+
+		PackedScene scene = GD.Load<PackedScene>("res://entity/components/WorldHealthBar.tscn");
+		WorldHealthBar worldBar = scene?.Instantiate<WorldHealthBar>();
+		if (worldBar == null)
+		{
+			GD.PushError($"Entity '{Name}': could not load WorldHealthBar scene.");
+			return;
+		}
+
+		Health.AddChild(worldBar);
+		worldBar.Bind(Health);
+	}
+
+	private void CreateHealthHitboxIfNeeded()
+	{
+		if (!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion() ||
+			Health == null || HasBoneHitbox(this))
+			return;
+
+		CollisionShape3D collisionShape = GetNodeOrNull<CollisionShape3D>("CollisionShape3D");
+		if (collisionShape?.Shape == null)
+			return;
+
+		var hitbox = new BoneHitbox { Name = "HealthHitbox" };
+		hitbox.Initialize(this, "body", collisionShape.Shape, collisionShape.Transform);
+		AddChild(hitbox);
+	}
+
+	private static bool HasBoneHitbox(Node node)
+	{
+		foreach (Node child in node.GetChildren())
+		{
+			if (child is BoneHitbox || HasBoneHitbox(child))
+				return true;
+		}
+
+		return false;
 	}
 
 	public virtual void OnDied()

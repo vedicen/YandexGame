@@ -40,7 +40,7 @@ properties/7/path = NodePath(".:ReplicatedBowAimPitch")
 properties/7/spawn = true
 properties/7/replication_mode = 2
 
-[node name="AnimatedEntity" unique_id=1252529603 node_paths=PackedStringArray("Health") instance=ExtResource("1_entity")]
+[node name="AnimatedEntity" unique_id=1252529603 instance=ExtResource("1_entity")]
 script = ExtResource("2_uiq6r")
 ReplicatedAttack = ""
 BowDebugLogging = false
@@ -65,12 +65,9 @@ BlendDuration = 0.2
 ModelTurnSpeed = 10.0
 ReplicatedModelFacing = 0.0
 ReplicatedAnimation = "Idle"
-HealthBarHeight = 2.2
 HeadHitboxRadius = 0.208
 FootHitboxRadius = 0.13
 DefaultHitboxRadius = 0.169
-Health = NodePath("HealthComponent")
-
 [node name="EquipmentComponent" type="Node" parent="." index="1" unique_id=2078828129]
 script = ExtResource("10_yrrmq")
 MaxSlots = 24

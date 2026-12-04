@@ -11,24 +11,24 @@ albedo_color = Color(0.601223, 0.601223, 0.60122293, 1)
 [node name="BasePickAxeScene" unique_id=169345995 instance=ExtResource("1_l5f2s")]
 
 [node name="CollisionShape3D" parent="DamageZone" parent_id_path=PackedInt32Array(30249733) index="0" unique_id=1720090740]
-transform = Transform3D(-3.054535e-08, -1, 0, 0.69879615, -4.371139e-08, 0, 0, 0, 0.62859917, 0, 0.30221263, 0)
+transform = Transform3D(-1.1733971e-07, -1.3687528, 0, 2.6844196, -5.9830086e-08, 0, 0, 0, 1.4545989, 0, 0.09856883, 0)
 
 [node name="CSGBox3D" type="CSGBox3D" parent="." index="4" unique_id=1223869748]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.38635254, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12747192, 0)
 size = Vector3(0.07128906, 0.8869629, 0.06640625)
 material = SubResource("StandardMaterial3D_eg6r0")
 
 [node name="CSGBox3D2" type="CSGBox3D" parent="." index="5" unique_id=155665823]
-transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.8548209, 0)
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0, 0.5959403, 0)
 size = Vector3(0.07128906, 0.2763672, 0.10449219)
 material = SubResource("StandardMaterial3D_m8fjf")
 
 [node name="CSGBox3D3" type="CSGBox3D" parent="." index="6" unique_id=197923609]
-transform = Transform3D(0.49999997, -0.8660254, 0, 0.8660254, 0.49999997, 0, 0, 0, 1, 0.24168283, 0.77832156, 0)
+transform = Transform3D(0.49999997, -0.8660254, 0, 0.8660254, 0.49999997, 0, 0, 0, 1, 0.24168283, 0.51944095, 0)
 size = Vector3(0.07128906, 0.328125, 0.10449219)
 material = SubResource("StandardMaterial3D_m8fjf")
 
 [node name="CSGBox3D4" type="CSGBox3D" parent="." index="7" unique_id=1010878143]
-transform = Transform3D(-0.5, -0.8660253, 0, 0.8660253, -0.5, 0, 0, 0, 1, -0.25743598, 0.77832156, 0)
+transform = Transform3D(-0.5, -0.8660253, 0, 0.8660253, -0.5, 0, 0, 0, 1, -0.25743598, 0.51944095, 0)
 size = Vector3(0.07128906, 0.328125, 0.10449219)
 material = SubResource("StandardMaterial3D_m8fjf")

@@ -1,0 +1,33 @@
+[gd_scene format=3 uid="uid://dvpwq51gsbosr"]
+
+[ext_resource type="PackedScene" uid="uid://bq7iql7r6fjci" path="res://entity/entity.tscn" id="1_cc0pp"]
+[ext_resource type="Script" uid="uid://dphinbxpjrjsy" path="res://inventory/InventoryComponent.cs" id="2_u8o3v"]
+[ext_resource type="PackedScene" uid="uid://c6i0vrkllrs4g" path="res://entity/components/health_component.tscn" id="3_e4gia"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_s4xye"]
+size = Vector3(1.4960938, 1.2632446, 1.4882813)
+
+[sub_resource type="SceneReplicationConfig" id="BuildingReplication"]
+properties/0/path = NodePath(".:position")
+properties/0/spawn = true
+properties/0/replication_mode = 2
+properties/1/path = NodePath(".:rotation")
+properties/1/spawn = true
+properties/1/replication_mode = 2
+
+[node name="BaseBuilding" unique_id=1924824913 instance=ExtResource("1_cc0pp")]
+ApplyGravity = false
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5804138, 0)
+shape = SubResource("BoxShape3D_s4xye")
+
+[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="1" unique_id=1879392143]
+replication_config = SubResource("BuildingReplication")
+
+[node name="InventoryComponent" type="Node" parent="." index="2" unique_id=1914823812]
+script = ExtResource("2_u8o3v")
+
+[node name="HealthComponent" parent="." index="3" unique_id=1182051469 instance=ExtResource("3_e4gia")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2545776, 0)
+MaxHealth = 50.0
