@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://felcm0f7u21q"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
+size = Vector3(0.5, 0.5, 0.5)
+
+[node name="Marker" type="Area3D" unique_id=1652331057]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1665792580]
+shape = SubResource("BoxShape3D_eg6r0")
+debug_color = Color(9.397645, 0, 3.31301, 0.42)

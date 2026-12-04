@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://3abydmxacwow"]
+
+[ext_resource type="PackedScene" uid="uid://dlrdgx8dhcuyy" path="res://entity/buildings/StoneWall.tscn" id="1_e8amp"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_761dr"]
+[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="3_e60tp"]
+[ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="4_gmnt8"]
+
+[sub_resource type="Resource" id="StoneCost"]
+script = ExtResource("2_761dr")
+Item = ExtResource("3_e60tp")
+
+[resource]
+script = ExtResource("4_gmnt8")
+DisplayName = "Каменная Стена"
+BuildingScene = ExtResource("1_e8amp")
+Costs = Array[ExtResource("2_761dr")]([SubResource("StoneCost")])

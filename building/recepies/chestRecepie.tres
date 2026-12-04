@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://cg3ovqknos0we"]
+
+[ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="1_bwt7r"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="1_f53ls"]
+[ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="2_cgbb0"]
+[ext_resource type="Resource" uid="uid://8sv2s0abe1lg" path="res://inventory/items/wood.tres" id="3_5e4u8"]
+
+[sub_resource type="Resource" id="Resource_t5nbs"]
+script = ExtResource("1_f53ls")
+Item = ExtResource("3_5e4u8")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[resource]
+script = ExtResource("2_cgbb0")
+DisplayName = "Сундук"
+BuildingScene = ExtResource("1_bwt7r")
+Costs = Array[ExtResource("1_f53ls")]([SubResource("Resource_t5nbs")])
+metadata/_custom_type_script = "uid://clna3bfjy7y7i"

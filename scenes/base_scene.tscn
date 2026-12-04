@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://b3qj4v0jgak45" path="res://entity/AnimatedEnemy/animated_enemy.tscn" id="3_enemy"]
 [ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="6_chest"]
 [ext_resource type="PackedScene" uid="uid://cy3gqhpnhp0mf" path="res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn" id="7_e5sna"]
+[ext_resource type="PackedScene" uid="uid://dlrdgx8dhcuyy" path="res://entity/buildings/StoneWall.tscn" id="8_vjnli"]
 [ext_resource type="PackedScene" uid="uid://c67t3hjqpmc6a" path="res://entity/interact/trading_stand.tscn" id="11_1stcl"]
 [ext_resource type="PackedScene" uid="uid://b4ndwt36f464f" path="res://entity/AnimatedEnemy/npc.tscn" id="11_sybwi"]
 
@@ -101,3 +102,10 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7910838, 0.85694325, 4.2841
 
 [node name="EnemySkeleton" parent="." unique_id=1051724412 instance=ExtResource("7_e5sna")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.315491, 0.8570043, 24.600708)
+
+[node name="StoneWall" parent="." unique_id=1924824913 instance=ExtResource("8_vjnli")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.392151, -0.13824463, 13.668579)
+
+[editable path="Chest"]
+[editable path="Chest/HealthComponent"]
+[editable path="StoneWall"]

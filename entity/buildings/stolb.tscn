@@ -1,0 +1,40 @@
+[gd_scene format=3 uid="uid://dh1qinsg2f5jr"]
+
+[ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_8h46g"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_lleu5"]
+[ext_resource type="PackedScene" uid="uid://felcm0f7u21q" path="res://entity/buildings/marker.tscn" id="2_oxrxd"]
+[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="3_uiaer"]
+[ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="4_uiaer"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
+size = Vector3(0.4873047, 1.9373779, 0.51953125)
+
+[sub_resource type="Resource" id="Resource_aox22"]
+script = ExtResource("2_lleu5")
+Item = ExtResource("3_uiaer")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[node name="Stolb" unique_id=1924824913 instance=ExtResource("1_8h46g")]
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0491028, 0)
+shape = SubResource("BoxShape3D_eg6r0")
+
+[node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
+Slots = Array[ExtResource("2_lleu5")]([SubResource("Resource_aox22")])
+DropOnDeath = 1
+MinSlotsForDeathChest = 20
+
+[node name="CSGBox3D" type="CSGBox3D" parent="." index="5" unique_id=1575722992]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
+material_override = ExtResource("4_uiaer")
+size = Vector3(0.5, 2, 0.5)
+
+[node name="Marker" parent="." index="6" unique_id=1652331057 instance=ExtResource("2_oxrxd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.5707191, 0, 0, 0)
+
+[node name="Marker2" parent="." index="7" unique_id=860779654 instance=ExtResource("2_oxrxd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.5707191, 0, 2, 0)
+
+[node name="Marker3" parent="." index="8" unique_id=119597972 instance=ExtResource("2_oxrxd")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1.5707191, 0, 1, 0)

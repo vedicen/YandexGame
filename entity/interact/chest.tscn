@@ -3,8 +3,6 @@
 [ext_resource type="PackedScene" uid="uid://dlbkq3q66tapy" path="res://entity/interact/Interact_Obj.tscn" id="1"]
 [ext_resource type="Script" uid="uid://kq0mja8ahmmy" path="res://entity/interact/Chest.cs" id="2"]
 [ext_resource type="Script" uid="uid://dphinbxpjrjsy" path="res://inventory/InventoryComponent.cs" id="3"]
-[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="4"]
-[ext_resource type="Resource" uid="uid://bqpjb4apnjsu4" path="res://inventory/items/crystal.tres" id="5"]
 [ext_resource type="Script" uid="uid://b45hkwy82jpnl" path="res://scripts/TaskData.cs" id="6"]
 [ext_resource type="PackedScene" uid="uid://c6i0vrkllrs4g" path="res://entity/components/health_component.tscn" id="7_hgbel"]
 
@@ -18,17 +16,12 @@ properties/0/path = NodePath(".:position")
 properties/0/spawn = true
 properties/0/replication_mode = 2
 
-[sub_resource type="Resource" id="Stack"]
-script = ExtResource("4")
-ItemCount = 12
-Item = ExtResource("5")
-
 [sub_resource type="StandardMaterial3D" id="Material"]
 albedo_color = Color(0.38, 0.22, 0.08, 1)
 
 [sub_resource type="BoxMesh" id="Mesh"]
 material = SubResource("Material")
-size = Vector3(1.2, 0.7, 0.7)
+size = Vector3(1.2, 0.9951172, 0.7)
 
 [node name="Chest" unique_id=815436020 instance=ExtResource("1")]
 script = ExtResource("2")
@@ -36,6 +29,7 @@ DeadLoot = false
 DeadLootLifetime = 60.0
 disable_input_on_interact = true
 interaction_name = "Сундук"
+ApplyGravity = false
 Task = SubResource("LootTask")
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="2" unique_id=153940313]
@@ -44,13 +38,15 @@ replication_config = SubResource("SceneReplicationConfig_chest")
 [node name="InventoryComponent" type="Node" parent="." index="3" unique_id=1055442671]
 script = ExtResource("3")
 MaxSlots = 16
-Slots = Array[ExtResource("4")]([SubResource("Stack")])
 MinSlotsForDeathChest = 100
 
 [node name="Model" type="MeshInstance3D" parent="." index="4" unique_id=2147013594]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 mesh = SubResource("Mesh")
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469 instance=ExtResource("7_hgbel")]
 MaxHealth = 10.0
+RequiredToolType = null
+HideHealthBar = null
 
 [editable path="HealthComponent"]

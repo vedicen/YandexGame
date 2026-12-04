@@ -60,6 +60,14 @@ public partial class Player : AnimatedEntity
     private BuildingRecipe _selectedBuilding;
     private Node3D _buildingGhost;
     private double _buildInputLogTimer;
+    private float _buildingRotation;
+    private float _buildingSnapLockRemaining;
+    private bool _buildingSnapLocked;
+    private bool _buildingSnapInputMoved;
+    private bool _buildingSnapOverlapsInitialized;
+    private readonly HashSet<(ulong GhostAreaId, ulong BuildingAreaId)> _buildingSnapOverlaps = new();
+    private const float BuildingRotationStep = Mathf.Pi / 6.0f;
+    private const float BuildingSnapMinimumLockDuration = 0.4f;
     public bool IsBuildPlacementActive => _selectedBuilding != null;
     private readonly Item[] _hotbarItems = new Item[4];
     public event System.Action<int> HotbarChanged;
@@ -158,6 +166,9 @@ public partial class Player : AnimatedEntity
             return;
 
         Vector2 mouseMotion = playerInputComponent.ConsumeLookMotion();
+        if (IsBuildPlacementActive && _buildingSnapLocked &&
+            _buildingSnapLockRemaining <= 0 && mouseMotion != Vector2.Zero)
+            _buildingSnapInputMoved = true;
         if (!States.CanLook) return;
         if (playerInputComponent.IsMouseCaptured && mouseMotion != Vector2.Zero)
         {
@@ -188,7 +199,7 @@ public partial class Player : AnimatedEntity
         if (playerInputComponent == null || !playerInputComponent.HasInputAuthority)
             return;
 
-        UpdateBuildingGhost();
+        UpdateBuildingGhost((float)delta);
 
         if (IsBuildPlacementActive)
         {
@@ -813,7 +824,22 @@ public partial class Player : AnimatedEntity
 
         if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp })
         {
-            if (States.Current == PlayerStateMachine.State.Locomotion &&
+            if (IsBuildPlacementActive &&
+                States.Current == PlayerStateMachine.State.Locomotion &&
+                playerInputComponent.IsInputEnabled)
+            {
+                if (_buildingSnapLocked)
+                {
+                    _buildingSnapLockRemaining = 0;
+                    _buildingSnapInputMoved = true;
+                }
+                _buildingRotation = Mathf.Wrap(
+                    _buildingRotation + BuildingRotationStep,
+                    -Mathf.Pi,
+                    Mathf.Pi);
+                GetViewport().SetInputAsHandled();
+            }
+            else if (States.Current == PlayerStateMachine.State.Locomotion &&
                 playerInputComponent.IsInputEnabled && _nearbyInteractables.Count > 1)
             {
                 CycleInteractable(-1);
@@ -823,7 +849,22 @@ public partial class Player : AnimatedEntity
         }
         if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelDown })
         {
-            if (States.Current == PlayerStateMachine.State.Locomotion &&
+            if (IsBuildPlacementActive &&
+                States.Current == PlayerStateMachine.State.Locomotion &&
+                playerInputComponent.IsInputEnabled)
+            {
+                if (_buildingSnapLocked)
+                {
+                    _buildingSnapLockRemaining = 0;
+                    _buildingSnapInputMoved = true;
+                }
+                _buildingRotation = Mathf.Wrap(
+                    _buildingRotation - BuildingRotationStep,
+                    -Mathf.Pi,
+                    Mathf.Pi);
+                GetViewport().SetInputAsHandled();
+            }
+            else if (States.Current == PlayerStateMachine.State.Locomotion &&
                 playerInputComponent.IsInputEnabled && _nearbyInteractables.Count > 1)
             {
                 CycleInteractable(1);
@@ -897,6 +938,7 @@ public partial class Player : AnimatedEntity
             GD.Print($"[BuildDebug][Select] menuVisible={_buildMenu?.Visible}");
             _selectedBuilding = recipe;
             GD.Print("[BuildDebug][Select] step=create-ghost");
+            _buildingRotation = 0;
             if (!CreateBuildingGhost())
             {
                 _selectedBuilding = null;
@@ -929,10 +971,23 @@ public partial class Player : AnimatedEntity
             return false;
         }
         GD.Print($"[BuildDebug][Ghost] instantiated type={_buildingGhost?.GetType().Name ?? "<null>"}");
+        if (_buildingGhost is Entity ghostEntity)
+            ghostEntity.ApplyGravity = false;
+        Shader ghostShader = GD.Load<Shader>("res://entity/buildings/building_ghost.gdshader");
+        if (ghostShader == null)
+        {
+            GD.PushError("[BuildDebug][Ghost] Could not load the building ghost shader.");
+            _buildingGhost.QueueFree();
+            _buildingGhost = null;
+            return false;
+        }
+
+        var ghostMaterial = new ShaderMaterial { Shader = ghostShader };
+        ghostMaterial.SetShaderParameter("ghost_color", new Color(0.4f, 0.85f, 1f, 0.5f));
         _buildingGhost.Name = "LocalBuildingGhost";
         _buildingGhost.SetPhysicsProcess(false);
         GD.Print("[BuildDebug][Ghost] step=visuals");
-        SetGhostVisual(_buildingGhost);
+        SetGhostVisual(_buildingGhost, ghostMaterial);
         GD.Print("[BuildDebug][Ghost] step=find-world-parent");
         Node3D worldParent = null;
         for (Node ancestor = this; ancestor != null; ancestor = ancestor.GetParent())
@@ -958,7 +1013,7 @@ public partial class Player : AnimatedEntity
         return true;
     }
 
-    private void UpdateBuildingGhost()
+    private void UpdateBuildingGhost(float delta)
     {
         if (!GodotObject.IsInstanceValid(_buildingGhost) || _selectedBuilding == null) return;
         if (!CanAfford(_selectedBuilding))
@@ -966,6 +1021,15 @@ public partial class Player : AnimatedEntity
             GD.Print($"[BuildDebug][Ghost] removed because materials are exhausted for '{_selectedBuilding.DisplayName}'.");
             ClearBuildingGhost();
             return;
+        }
+
+        if (_buildingSnapLocked)
+        {
+            _buildingSnapLockRemaining = Mathf.Max(0, _buildingSnapLockRemaining - delta);
+            if (_buildingSnapLockRemaining > 0 || !_buildingSnapInputMoved)
+                return;
+
+            _buildingSnapLocked = false;
         }
 
         Vector3 origin = _camera.GlobalPosition;
@@ -988,22 +1052,101 @@ public partial class Player : AnimatedEntity
             target = (Vector3)groundHit["position"];
         else
             target.Y = GlobalPosition.Y - 1.0f;
+        _buildingGhost.GlobalRotation = new Vector3(0, _buildingRotation, 0);
         _buildingGhost.GlobalPosition = target;
-        _buildingGhost.GlobalRotation = new Vector3(0, _cameraRotationY, 0);
+        TrySnapBuildingGhost();
     }
 
-    private static void SetGhostVisual(Node node)
+    private void TrySnapBuildingGhost()
+    {
+        Node connectionMarkers = _buildingGhost.GetNodeOrNull("ConnectionMarkers");
+        if (connectionMarkers == null) return;
+
+        Area3D bestGhostArea = null;
+        Area3D bestConnectionArea = null;
+        float bestDistanceSquared = float.MaxValue;
+        var currentOverlaps = new HashSet<(ulong GhostAreaId, ulong BuildingAreaId)>();
+        PhysicsDirectSpaceState3D spaceState = GetWorld3D().DirectSpaceState;
+
+        foreach (Node markerNode in connectionMarkers.GetChildren())
+        {
+            if (markerNode is not Area3D ghostArea)
+                continue;
+
+            var collisionShapes = new List<CollisionShape3D>();
+            CollectCollisionShapes(ghostArea, collisionShapes);
+            foreach (CollisionShape3D collisionShape in collisionShapes)
+            {
+                if (collisionShape.Shape == null)
+                    continue;
+
+                var query = new PhysicsShapeQueryParameters3D
+                {
+                    Shape = collisionShape.Shape,
+                    Transform = collisionShape.GlobalTransform,
+                    CollisionMask = ghostArea.CollisionMask,
+                    CollideWithAreas = true,
+                    CollideWithBodies = false,
+                    Exclude = new Godot.Collections.Array<Rid> { ghostArea.GetRid() }
+                };
+
+                foreach (Godot.Collections.Dictionary overlap in spaceState.IntersectShape(query, 32))
+                {
+                    if (overlap["collider"].AsGodotObject() is not Area3D connectionArea ||
+                        connectionArea.GetParent()?.Name != "ConnectionMarkers")
+                        continue;
+
+                    var overlapPair = (ghostArea.GetInstanceId(), connectionArea.GetInstanceId());
+                    currentOverlaps.Add(overlapPair);
+                    if (!_buildingSnapOverlapsInitialized || _buildingSnapOverlaps.Contains(overlapPair))
+                        continue;
+
+                    float distanceSquared = ghostArea.GlobalPosition.DistanceSquaredTo(connectionArea.GlobalPosition);
+                    if (distanceSquared >= bestDistanceSquared)
+                        continue;
+
+                    bestDistanceSquared = distanceSquared;
+                    bestGhostArea = ghostArea;
+                    bestConnectionArea = connectionArea;
+                }
+            }
+        }
+
+        _buildingSnapOverlaps.Clear();
+        _buildingSnapOverlaps.UnionWith(currentOverlaps);
+        if (!_buildingSnapOverlapsInitialized)
+        {
+            _buildingSnapOverlapsInitialized = true;
+            return;
+        }
+
+        if (bestConnectionArea == null)
+            return;
+
+        _buildingGhost.GlobalPosition += bestConnectionArea.GlobalPosition - bestGhostArea.GlobalPosition;
+        _buildingSnapLocked = true;
+        _buildingSnapLockRemaining = BuildingSnapMinimumLockDuration;
+        _buildingSnapInputMoved = false;
+    }
+
+    private static void CollectCollisionShapes(Node node, List<CollisionShape3D> shapes)
+    {
+        foreach (Node child in node.GetChildren())
+        {
+            if (child is CollisionShape3D collisionShape)
+                shapes.Add(collisionShape);
+            else
+                CollectCollisionShapes(child, shapes);
+        }
+    }
+
+    private static void SetGhostVisual(Node node, ShaderMaterial ghostMaterial)
     {
         if (node is CollisionObject3D collision) collision.CollisionLayer = 0;
         if (node is CollisionShape3D shape) shape.Disabled = true;
         if (node is MeshInstance3D mesh)
-            mesh.MaterialOverride = new StandardMaterial3D
-            {
-                Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-                AlbedoColor = new Color(0.4f, 0.85f, 1f, 0.5f),
-                ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-            };
-        foreach (Node child in node.GetChildren()) SetGhostVisual(child);
+            mesh.MaterialOverride = ghostMaterial;
+        foreach (Node child in node.GetChildren()) SetGhostVisual(child, ghostMaterial);
     }
 
     private bool CanAfford(BuildingRecipe recipe) => recipe?.Costs?.All(cost =>
@@ -1018,6 +1161,11 @@ public partial class Player : AnimatedEntity
     {
         if (GodotObject.IsInstanceValid(_buildingGhost)) _buildingGhost.QueueFree();
         _buildingGhost = null;
+        _buildingSnapLocked = false;
+        _buildingSnapInputMoved = false;
+        _buildingSnapLockRemaining = 0;
+        _buildingSnapOverlaps.Clear();
+        _buildingSnapOverlapsInitialized = false;
     }
 
     private void OnBuildEquipmentChanged()

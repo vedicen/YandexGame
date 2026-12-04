@@ -7,3 +7,9 @@
 script = ExtResource("2_416cs")
 Slot = null
 AIGatherable = false
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
+transform = Transform3D(1, 0, 0, 0, 0.71488065, 0, 0, 0, 1, 0, 0.77027893, 0)
+
+[node name="CollisionShape3D" parent="zone_using" parent_id_path=PackedInt32Array(1613733364) index="0" unique_id=1123178704]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4187622, 0)

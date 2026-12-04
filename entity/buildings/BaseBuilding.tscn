@@ -27,7 +27,15 @@ replication_config = SubResource("BuildingReplication")
 
 [node name="InventoryComponent" type="Node" parent="." index="2" unique_id=1914823812]
 script = ExtResource("2_u8o3v")
+MaxSlots = null
+Slots = null
+DropOnDeath = null
+MinSlotsForDeathChest = null
 
 [node name="HealthComponent" parent="." index="3" unique_id=1182051469 instance=ExtResource("3_e4gia")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2545776, 0)
 MaxHealth = 50.0
+RequiredToolType = null
+HideHealthBar = null
+
+[node name="ConnectionMarkers" type="Node3D" parent="." index="4" unique_id=1156961845]

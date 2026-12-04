@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://b31kc5g0uy3n"]
+
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="1_r5sub"]
+[ext_resource type="PackedScene" uid="uid://7objd2ls3t3u" path="res://entity/buildings/platform.tscn" id="1_xqsjw"]
+[ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="2_xqsjw"]
+[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="3_jb7et"]
+
+[sub_resource type="Resource" id="Resource_lleu5"]
+script = ExtResource("1_r5sub")
+Item = ExtResource("3_jb7et")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[resource]
+script = ExtResource("2_xqsjw")
+DisplayName = "Каменная платформа"
+BuildingScene = ExtResource("1_xqsjw")
+Costs = Array[ExtResource("1_r5sub")]([SubResource("Resource_lleu5")])
+metadata/_custom_type_script = "uid://clna3bfjy7y7i"
