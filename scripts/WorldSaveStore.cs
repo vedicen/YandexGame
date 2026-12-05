@@ -2,6 +2,8 @@ using Godot;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 public static class WorldSaveStore
@@ -34,6 +36,7 @@ public static class WorldSaveStore
         public List<InventoryData> Inventories { get; set; } = new();
         public List<BuildingData> Buildings { get; set; } = new();
         public List<PickupData> Pickups { get; set; } = new();
+        public List<PlayerInventoryData> PlayerInventories { get; set; } = new();
     }
 
     public sealed class EntityData
@@ -84,6 +87,14 @@ public static class WorldSaveStore
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }
+    }
+
+    public sealed class PlayerInventoryData
+    {
+        public string Nickname { get; set; } = "";
+        public int Money { get; set; }
+        public int MaxSlots { get; set; }
+        public List<StackData> Slots { get; set; } = new();
     }
 
     public sealed class SlotInfo
@@ -184,6 +195,42 @@ public static class WorldSaveStore
             .ToArray();
     }
 
+    public static bool DeleteSlot(int slot)
+    {
+        if (!IsValidSlot(slot))
+            return false;
+
+        string directory = ProjectSettings.GlobalizePath(GetSlotDirectory(slot));
+        if (System.IO.Directory.Exists(directory))
+        {
+            try
+            {
+                System.IO.Directory.Delete(directory, recursive: true);
+            }
+            catch (System.IO.IOException exception)
+            {
+                GD.PushError($"Cannot delete world slot {slot}: {exception.Message}");
+                return false;
+            }
+            catch (UnauthorizedAccessException exception)
+            {
+                GD.PushError($"Cannot delete world slot {slot}: {exception.Message}");
+                return false;
+            }
+        }
+
+        if (ActiveSlot == slot)
+        {
+            ActiveSlot = -1;
+            ActiveWorld = null;
+            IsNewWorld = false;
+            PendingStartupAction = StartupAction.None;
+            DeadEntityPaths.Clear();
+        }
+
+        return true;
+    }
+
     public static void MarkEntityDead(Entity entity)
     {
         if (ActiveSlot < 1 || entity == null || !GodotObject.IsInstanceValid(entity))
@@ -196,6 +243,116 @@ public static class WorldSaveStore
         DeadEntityPaths.Add(worldRoot.GetPathTo(entity).ToString());
     }
 
+    public static void CapturePlayerInventory(Player player, string nickname)
+    {
+        if (ActiveWorld == null || player?.Inventory?.Slots == null ||
+            !NicknameManager.IsValidNickname(nickname))
+            return;
+
+        string normalizedNickname = NicknameManager.Normalize(nickname);
+        PlayerInventoryData savedInventory = ActiveWorld.PlayerInventories.FirstOrDefault(entry =>
+            string.Equals(entry.Nickname, normalizedNickname, StringComparison.OrdinalIgnoreCase));
+        if (savedInventory == null)
+        {
+            savedInventory = new PlayerInventoryData { Nickname = normalizedNickname };
+            ActiveWorld.PlayerInventories.Add(savedInventory);
+        }
+
+        savedInventory.Money = player.Money;
+        savedInventory.MaxSlots = player.Inventory.MaxSlots;
+        savedInventory.Slots = player.Inventory.Slots.Select(stack => new StackData
+        {
+            ItemPath = stack?.Item?.ResourcePath ?? "",
+            Count = stack?.Item == null ? 0 : stack.ItemCount
+        }).ToList();
+
+        PersistPlayerInventory(savedInventory);
+    }
+
+    public static bool RestorePlayerInventory(Player player, string nickname)
+    {
+        if (ActiveWorld == null || player?.Inventory == null ||
+            !NicknameManager.IsValidNickname(nickname))
+            return false;
+
+        string normalizedNickname = NicknameManager.Normalize(nickname);
+        PlayerInventoryData savedInventory = ActiveWorld.PlayerInventories.FirstOrDefault(entry =>
+            string.Equals(entry.Nickname, normalizedNickname,
+                StringComparison.OrdinalIgnoreCase));
+        savedInventory ??= LoadPlayerInventory(normalizedNickname);
+        if (savedInventory == null)
+            return false;
+
+        player.Inventory.MaxSlots = savedInventory.MaxSlots;
+        player.Inventory.Slots.Clear();
+        foreach (StackData slot in savedInventory.Slots)
+        {
+            Item item = string.IsNullOrEmpty(slot.ItemPath) ? null : GD.Load<Item>(slot.ItemPath);
+            player.Inventory.Slots.Add(item == null
+                ? null
+                : new Stack { Item = item, ItemCount = slot.Count });
+        }
+
+        player.Inventory.NotifyChanged();
+        InventoryService.Instance?.RestorePlayerMoney(player.GetMultiplayerAuthority(), savedInventory.Money);
+        player.SetMoney(savedInventory.Money);
+        return true;
+    }
+
+    private static void PersistPlayerInventory(PlayerInventoryData playerInventory)
+    {
+        string directory = $"{GetSlotDirectory(ActiveSlot)}/players";
+        Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
+        if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
+        {
+            GD.PushError($"Cannot create player inventory directory '{directory}': {mkdir}.");
+            return;
+        }
+
+        string path = GetPlayerInventoryPath(playerInventory.Nickname);
+        using FileAccess file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
+        if (file == null)
+        {
+            GD.PushError($"Cannot write inventory for '{playerInventory.Nickname}': {FileAccess.GetOpenError()}.");
+            return;
+        }
+
+        file.StoreString(JsonSerializer.Serialize(playerInventory, JsonOptions));
+        file.Flush();
+    }
+
+    private static PlayerInventoryData LoadPlayerInventory(string nickname)
+    {
+        string path = GetPlayerInventoryPath(nickname);
+        if (!FileAccess.FileExists(path))
+            return null;
+
+        using FileAccess file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
+        if (file == null)
+        {
+            GD.PushWarning($"Cannot open player inventory '{path}': {FileAccess.GetOpenError()}.");
+            return null;
+        }
+
+        try
+        {
+            PlayerInventoryData data = JsonSerializer.Deserialize<PlayerInventoryData>(file.GetAsText());
+            if (data == null || !string.Equals(data.Nickname, nickname, StringComparison.OrdinalIgnoreCase))
+            {
+                GD.PushWarning($"Player inventory '{path}' is invalid.");
+                return null;
+            }
+
+            data.Slots ??= new();
+            return data;
+        }
+        catch (JsonException exception)
+        {
+            GD.PushWarning($"Player inventory '{path}' is corrupted: {exception.Message}");
+            return null;
+        }
+    }
+
     public static bool SaveWorld(NetworkManager manager, Image screenshot)
     {
         if (ActiveSlot < 1 || manager == null || !GodotObject.IsInstanceValid(manager))
@@ -204,6 +361,13 @@ public static class WorldSaveStore
         WorldData data = CaptureWorld(manager, ActiveSlot, ActiveWorld?.WorldName);
         data.LastSavedUtc = DateTimeOffset.UtcNow;
         data.DeadEntities = DeadEntityPaths.OrderBy(path => path, StringComparer.Ordinal).ToList();
+        foreach (Node node in manager.GetTree().GetNodesInGroup("players"))
+        {
+            if (node is Player player &&
+                manager.TryGetPlayerNickname(player.GetMultiplayerAuthority(), out string nickname))
+                CapturePlayerInventory(player, nickname);
+        }
+        data.PlayerInventories = ActiveWorld?.PlayerInventories ?? data.PlayerInventories;
 
         string directory = GetSlotDirectory(ActiveSlot);
         Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
@@ -462,6 +626,7 @@ public static class WorldSaveStore
             data.Inventories ??= new();
             data.Buildings ??= new();
             data.Pickups ??= new();
+            data.PlayerInventories ??= new();
             return true;
         }
         catch (JsonException exception)
@@ -482,4 +647,10 @@ public static class WorldSaveStore
     private static string GetSlotDirectory(int slot) => $"{SaveDirectory}/slot_{slot}";
     private static string GetSavePath(int slot) => $"{GetSlotDirectory(slot)}/{JsonName}";
     private static string GetScreenshotPath(int slot) => $"{GetSlotDirectory(slot)}/{ScreenshotName}";
+    private static string GetPlayerInventoryPath(string nickname)
+    {
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(nickname.ToUpperInvariant()));
+        string key = Convert.ToHexString(hash);
+        return $"{GetSlotDirectory(ActiveSlot)}/players/{key}.json";
+    }
 }

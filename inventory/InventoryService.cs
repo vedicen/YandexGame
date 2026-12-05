@@ -541,6 +541,14 @@ public partial class InventoryService : Node
         return balance;
     }
 
+    public void RestorePlayerMoney(int peerId, int amount)
+    {
+        if (!IsServer)
+            return;
+
+        _money[peerId] = Math.Max(0, amount);
+    }
+
     private void DeliverTradeOffer(int peer, Player player, string itemIds, int price, string itemNames)
     {
         if (!Multiplayer.HasMultiplayerPeer() || peer == Multiplayer.GetUniqueId())
@@ -870,6 +878,9 @@ public partial class InventoryService : Node
         {
             if (p.Health != null) snapshot.Health[p.GetMultiplayerAuthority()] = p.Health.CurrentHealth;
             snapshot.Money[p.GetMultiplayerAuthority()] = GetMoney(p);
+            if (IsServer && GetParent() is NetworkManager manager &&
+                manager.TryGetPlayerNickname(p.GetMultiplayerAuthority(), out string nickname))
+                WorldSaveStore.CapturePlayerInventory(p, nickname);
         }
         ApplySessions(snapshot);
         if (Multiplayer.HasMultiplayerPeer()) Rpc(nameof(Receive), JsonSerializer.Serialize(snapshot));

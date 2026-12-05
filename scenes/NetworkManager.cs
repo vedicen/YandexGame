@@ -131,6 +131,11 @@ public partial class NetworkManager : Node3D
 			Rpc(nameof(ReceiveEntityDestroyed), entityPath);
 	}
 
+	public bool TryGetPlayerNickname(long peerId, out string nickname)
+	{
+		return _playerNicknames.TryGetValue(peerId, out nickname);
+	}
+
 	public void RequestSaveWorld()
 	{
 		if (!Multiplayer.HasMultiplayerPeer() || Multiplayer.IsServer())
@@ -304,6 +309,12 @@ public partial class NetworkManager : Node3D
 	private void OnPeerDisconnected(long id)
 	{
 		GD.Print($"Игрок отключился: {id}");
+		if (_playerNicknames.TryGetValue(id, out string nickname) &&
+			PlayersContainer?.GetNodeOrNull<Player>(id.ToString()) is Player disconnectedPlayer)
+		{
+			WorldSaveStore.CapturePlayerInventory(disconnectedPlayer, nickname);
+			_ = SaveActiveWorld();
+		}
 		_playerNicknames.Remove(id);
 
 		if (PlayersContainer == null)
@@ -364,6 +375,8 @@ public partial class NetworkManager : Node3D
 		_playerNicknames[senderId] = nickname;
 		SpawnPlayer(senderId);
 		SetPlayerDisplayName(senderId, nickname);
+		if (PlayersContainer?.GetNodeOrNull<Player>(senderId.ToString()) is Player player)
+			WorldSaveStore.RestorePlayerInventory(player, nickname);
 
 		foreach (KeyValuePair<long, string> entry in _playerNicknames)
 			RpcId(senderId, nameof(ReceivePlayerDisplayName), entry.Key, entry.Value);

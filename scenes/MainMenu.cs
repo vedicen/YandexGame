@@ -13,6 +13,7 @@ public partial class MainMenu : Control
     private Control _mainContent;
     private Control _saveMenu;
     private Label _saveStatus;
+    private PopupPanel _slotContextMenu;
     private MenuScreen _currentScreen = MenuScreen.Main;
     private int _selectedSlot;
 
@@ -38,6 +39,13 @@ public partial class MainMenu : Control
     {
         if (@event is not InputEventKey { Pressed: true, Keycode: Key.Escape })
             return;
+
+        if (_slotContextMenu != null)
+        {
+            CloseSlotContextMenu();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         if (_currentScreen == MenuScreen.CreateWorld)
             ShowSaveSelection();
@@ -129,6 +137,9 @@ public partial class MainMenu : Control
             return button;
         }
 
+        button.ButtonMask = MouseButtonMask.Left;
+        button.GuiInput += @event => OnOccupiedSlotGuiInput(@event, slot.Slot, button);
+
         if (slot.IsCorrupted)
         {
             button.Text = $"Слот {slot.Slot}\nСохранение повреждено\nНажмите, чтобы создать заново";
@@ -148,6 +159,7 @@ public partial class MainMenu : Control
         details.OffsetTop = 8;
         details.OffsetRight = -8;
         details.OffsetBottom = -8;
+        details.MouseFilter = Control.MouseFilterEnum.Ignore;
         button.AddChild(details);
 
         TextureRect screenshot = new()
@@ -163,22 +175,81 @@ public partial class MainMenu : Control
         {
             Text = slot.WorldName,
             HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         });
         details.AddChild(new Label
         {
             Text = slot.LastSavedUtc.ToLocalTime().ToString("g"),
-            HorizontalAlignment = HorizontalAlignment.Center
+            HorizontalAlignment = HorizontalAlignment.Center,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         });
         details.AddChild(new Label
         {
             Text = slot.SettingsSummary,
             HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word
+            AutowrapMode = TextServer.AutowrapMode.Word,
+            MouseFilter = Control.MouseFilterEnum.Ignore
         });
 
         button.Pressed += () => LoadWorld(slot.Slot);
         return button;
+    }
+
+    private void OnOccupiedSlotGuiInput(InputEvent @event, int slot, Control slotControl)
+    {
+        if (@event is not InputEventMouseButton
+            {
+                ButtonIndex: MouseButton.Right,
+                Pressed: true
+            })
+            return;
+
+        ShowSlotContextMenu(slot, slotControl.GetGlobalMousePosition());
+        slotControl.AcceptEvent();
+    }
+
+    private void ShowSlotContextMenu(int slot, Vector2 position)
+    {
+        CloseSlotContextMenu();
+
+        _slotContextMenu = new PopupPanel
+        {
+            Name = "SlotContextMenu",
+            Size = new Vector2I(190, 54)
+        };
+        var deleteButton = new Button
+        {
+            Text = "Удалить мир",
+            CustomMinimumSize = new Vector2(180, 44),
+            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
+        };
+        deleteButton.Pressed += () =>
+        {
+            CloseSlotContextMenu();
+            if (WorldSaveStore.DeleteSlot(slot))
+            {
+                ShowSaveSelection();
+                if (_saveStatus != null)
+                    _saveStatus.Text = "Мир удалён.";
+            }
+            else if (_saveStatus != null)
+            {
+                _saveStatus.Text = "Не удалось удалить мир.";
+            }
+        };
+        _slotContextMenu.AddChild(deleteButton);
+        AddChild(_slotContextMenu);
+        _slotContextMenu.Popup(new Rect2I((int)position.X, (int)position.Y, 190, 54));
+    }
+
+    private void CloseSlotContextMenu()
+    {
+        if (_slotContextMenu == null)
+            return;
+
+        _slotContextMenu.QueueFree();
+        _slotContextMenu = null;
     }
 
     private void ShowCreateWorld()
