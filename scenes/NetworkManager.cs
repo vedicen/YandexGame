@@ -15,6 +15,8 @@ public partial class NetworkManager : Node3D
 	private readonly Dictionary<string, Node3D> _buildings = new();
 	private readonly Dictionary<string, string> _buildingScenePaths = new();
 	private readonly Dictionary<long, string> _playerNicknames = new();
+	private readonly HashSet<string> _destroyedEntityPaths = new();
+	private readonly HashSet<ulong> _registeredEntities = new();
 	private long _nextBuildingId;
 
 	public override void _Ready()
@@ -35,6 +37,78 @@ public partial class NetworkManager : Node3D
 			SpawnPointsContainer = GetNodeOrNull<Node3D>("SpawnPoints");
 		if (BuildingsContainer == null)
 			BuildingsContainer = GetNodeOrNull<Node3D>("Buildings");
+
+		GetTree().NodeAdded += OnNodeAdded;
+		Callable.From(RegisterExistingEntities).CallDeferred();
+	}
+
+	private void OnNodeAdded(Node node)
+	{
+		if (node is Entity entity && Multiplayer.IsServer())
+			Callable.From(() => RegisterEntity(entity)).CallDeferred();
+	}
+
+	public override void _ExitTree()
+	{
+		GetTree().NodeAdded -= OnNodeAdded;
+		Multiplayer.PeerConnected -= OnPeerConnected;
+		Multiplayer.PeerDisconnected -= OnPeerDisconnected;
+		Multiplayer.ConnectedToServer -= OnConnectedToServer;
+		Multiplayer.ConnectionFailed -= OnConnectionFailed;
+	}
+
+	private void RegisterExistingEntities()
+	{
+		if (!Multiplayer.IsServer())
+			return;
+
+		foreach (Node node in GetTree().GetNodesInGroup("animated_entities"))
+		{
+			if (node is Entity entity)
+				RegisterEntity(entity);
+		}
+
+		RegisterEntityInSubtree(GetTree().Root);
+	}
+
+	private void RegisterEntityInSubtree(Node node)
+	{
+		if (node is Entity entity)
+			RegisterEntity(entity);
+
+		foreach (Node child in node.GetChildren())
+			RegisterEntityInSubtree(child);
+	}
+
+	private void RegisterEntity(Entity entity)
+	{
+		if (!Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity) ||
+			_registeredEntities.Contains(entity.GetInstanceId()))
+			return;
+
+		_registeredEntities.Add(entity.GetInstanceId());
+		HealthComponent health = entity.Health ??
+			entity.GetNodeOrNull<HealthComponent>("HealthComponent");
+		if (health != null)
+			health.Died += () => OnEntityDied(entity);
+	}
+
+	private void OnEntityDied(Entity entity)
+	{
+		if (!Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity))
+			return;
+
+		string entityPath = entity.GetPath().ToString();
+		if (!_destroyedEntityPaths.Add(entityPath))
+			return;
+
+		Rpc(nameof(ReceiveEntityDestroyed), entityPath);
+	}
+
+	private void SendDestroyedEntitiesToPeer(long peerId)
+	{
+		foreach (string entityPath in _destroyedEntityPaths)
+			RpcId(peerId, nameof(ReceiveEntityDestroyed), entityPath);
 	}
 
     private void AutoStartNetwork()
@@ -108,6 +182,7 @@ public partial class NetworkManager : Node3D
 			return;
 
 		SendBuildingsToPeer(id);
+		SendDestroyedEntitiesToPeer(id);
 		RpcId(id, nameof(RequestPlayerNickname));
 	}
 
@@ -203,6 +278,17 @@ public partial class NetworkManager : Node3D
 		Node playerNode = PlayersContainer.GetNodeOrNull(peerId.ToString());
 		if (playerNode is Entity entity)
 			entity.display_name = NicknameManager.Normalize(nickname);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveEntityDestroyed(string entityPath)
+	{
+		if (Multiplayer.IsServer())
+			return;
+
+		Node entity = GetNodeOrNull(entityPath);
+		if (entity != null && !entity.IsQueuedForDeletion())
+			entity.QueueFree();
 	}
 
 	private void SpawnPlayer(long id)
