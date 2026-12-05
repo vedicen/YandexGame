@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://cs85d182hfq6u"]
+
+[ext_resource type="PackedScene" uid="uid://bs5841ek3rbph" path="res://entity/buildings/stayers.tscn" id="1_pi5qi"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_tohgy"]
+[ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="3_hlbg6"]
+
+[resource]
+script = ExtResource("3_hlbg6")
+DisplayName = "Лестница"
+BuildingScene = ExtResource("1_pi5qi")
+metadata/_custom_type_script = "uid://clna3bfjy7y7i"

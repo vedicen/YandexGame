@@ -1,0 +1,92 @@
+[gd_scene format=3 uid="uid://bs5841ek3rbph"]
+
+[ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_r0smq"]
+[ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="2_1xx0u"]
+[ext_resource type="PackedScene" uid="uid://felcm0f7u21q" path="res://entity/buildings/marker.tscn" id="2_8udm0"]
+
+[sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_r0smq"]
+points = PackedVector3Array(1, 0, 1, 1, 0, -1.1, -1, 0, -1.1, -1, 0, 1, -1, 2.11, 1, 1, 2.11, 1)
+
+[node name="Stayers" unique_id=1924824913 instance=ExtResource("1_r0smq")]
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
+transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 0, -0.0019426346, 0)
+shape = SubResource("ConvexPolygonShape3D_r0smq")
+
+[node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1)
+
+[node name="Marker2" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="1" unique_id=1238161064 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 1)
+
+[node name="Marker3" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="2" unique_id=638499040 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -1)
+
+[node name="Marker4" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="3" unique_id=233988358 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -1)
+
+[node name="Marker5" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="4" unique_id=653067842 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 2, -1)
+
+[node name="Marker6" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="5" unique_id=1360819363 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, -1)
+
+[node name="Marker7" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="6" unique_id=1996596591 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, -1)
+
+[node name="Marker8" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="7" unique_id=2077261548 instance=ExtResource("2_8udm0")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, -1)
+
+[node name="CSGCombiner3D" type="CSGCombiner3D" parent="." index="5" unique_id=1903627771]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
+
+[node name="CSGBox3D" type="CSGBox3D" parent="CSGCombiner3D" index="0" unique_id=627849172]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0032909, 0)
+material_override = ExtResource("2_1xx0u")
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D2" type="CSGBox3D" parent="CSGCombiner3D" index="1" unique_id=3745246]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, -1)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D3" type="CSGBox3D" parent="CSGCombiner3D" index="2" unique_id=1867422623]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.5, -1.5)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D8" type="CSGBox3D" parent="CSGCombiner3D" index="3" unique_id=1679071716]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.75, -0.25)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D4" type="CSGBox3D" parent="CSGCombiner3D" index="4" unique_id=614025722]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.5, -0.5)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D5" type="CSGBox3D" parent="CSGCombiner3D" index="5" unique_id=505793512]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.75, -1.25)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D6" type="CSGBox3D" parent="CSGCombiner3D" index="6" unique_id=1789906502]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.25, -1.75)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="CSGBox3D7" type="CSGBox3D" parent="CSGCombiner3D" index="7" unique_id=424302066]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, -0.75)
+operation = 2
+size = Vector3(2, 2, 2)
+material = ExtResource("2_1xx0u")
+
+[node name="StartPoint" parent="Pivot" parent_id_path=PackedInt32Array(1641156263) index="0" unique_id=1039650940]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.1268921)

@@ -1,0 +1,66 @@
+[gd_scene format=3 uid="uid://gpr2lfpt6pc1"]
+
+[ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_dg42t"]
+[ext_resource type="PackedScene" uid="uid://felcm0f7u21q" path="res://entity/buildings/marker.tscn" id="2_o8ixs"]
+[ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="3_06ddq"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_fo7ta"]
+size = Vector3(2.0039063, 0.6097412, 0.2553711)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_mp0jw"]
+size = Vector3(1.9990234, 0.52093506, 0.2548828)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_8s10a"]
+size = Vector3(0.46520996, 0.87475586, 0.2548828)
+
+[node name="StoneWindow" unique_id=1924824913 instance=ExtResource("1_dg42t")]
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.30596924, 0.11694336)
+shape = SubResource("BoxShape3D_fo7ta")
+
+[node name="CollisionShape3D2" type="CollisionShape3D" parent="." index="1" unique_id=330483578]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7444239, 0.11621094)
+shape = SubResource("BoxShape3D_mp0jw")
+
+[node name="CollisionShape3D3" type="CollisionShape3D" parent="." index="2" unique_id=1866983530]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7659302, 1.0465534, 0.12207031)
+shape = SubResource("BoxShape3D_8s10a")
+
+[node name="CollisionShape3D4" type="CollisionShape3D" parent="." index="3" unique_id=1027880905]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.76934814, 1.0465534, 0.12207031)
+shape = SubResource("BoxShape3D_8s10a")
+
+[node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("2_o8ixs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
+
+[node name="Marker2" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="1" unique_id=920066060 instance=ExtResource("2_o8ixs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, 0)
+
+[node name="Marker3" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="2" unique_id=635958043 instance=ExtResource("2_o8ixs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 2, 0)
+
+[node name="Marker4" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="3" unique_id=1290653294 instance=ExtResource("2_o8ixs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 2, 0)
+
+[node name="Marker5" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="4" unique_id=127271179 instance=ExtResource("2_o8ixs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0)
+
+[node name="Marker6" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="5" unique_id=559415940 instance=ExtResource("2_o8ixs")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 1, 0)
+
+[node name="CSGCombiner3D" type="CSGCombiner3D" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="6" unique_id=499239470]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0361023, 0)
+
+[node name="CSGBox3D3" type="CSGBox3D" parent="ConnectionMarkers/CSGCombiner3D" index="0" unique_id=237711822]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03360188, 0.12394333)
+material_override = ExtResource("3_06ddq")
+size = Vector3(2, 2, 0.25)
+material = ExtResource("3_06ddq")
+
+[node name="CSGBox3D2" type="CSGBox3D" parent="ConnectionMarkers/CSGCombiner3D" index="1" unique_id=1276817805]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0126953125, 0.12231445)
+material_override = ExtResource("3_06ddq")
+operation = 2
+size = Vector3(1.0622559, 0.87524414, 0.66845703)
+material = ExtResource("3_06ddq")

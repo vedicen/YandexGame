@@ -38,6 +38,8 @@ replication_config = SubResource("SceneReplicationConfig_chest")
 [node name="InventoryComponent" type="Node" parent="." index="3" unique_id=1055442671]
 script = ExtResource("3")
 MaxSlots = 16
+Slots = null
+DropOnDeath = null
 MinSlotsForDeathChest = 100
 
 [node name="Model" type="MeshInstance3D" parent="." index="4" unique_id=2147013594]
@@ -48,5 +50,9 @@ mesh = SubResource("Mesh")
 MaxHealth = 10.0
 RequiredToolType = null
 HideHealthBar = null
+
+[node name="Pivot" type="Node3D" parent="." index="6" unique_id=2076331306]
+
+[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=2147474914]
 
 [editable path="HealthComponent"]

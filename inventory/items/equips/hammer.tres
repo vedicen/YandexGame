@@ -7,10 +7,12 @@
 [ext_resource type="Resource" uid="uid://cosa52gq2ucnq" path="res://building/recepies/StoneStolb.tres" id="3_y30vx"]
 [ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="4_recipe_script"]
 [ext_resource type="Resource" uid="uid://cg3ovqknos0we" path="res://building/recepies/chestRecepie.tres" id="5_y30vx"]
+[ext_resource type="Resource" uid="uid://cs85d182hfq6u" path="res://building/recepies/stayersRecepie.tres" id="6_blqvy"]
+[ext_resource type="Resource" uid="uid://bts0m81upqu0c" path="res://building/recepies/stoneWindowRecepie.tres" id="7_3qrcf"]
 
 [resource]
 script = ExtResource("1_hammer")
-BuildingRecipes = Array[ExtResource("4_recipe_script")]([ExtResource("3_2hcn3"), ExtResource("3_y30vx"), ExtResource("2_7yl8k"), ExtResource("5_y30vx")])
+BuildingRecipes = Array[ExtResource("4_recipe_script")]([ExtResource("3_2hcn3"), ExtResource("3_y30vx"), ExtResource("2_7yl8k"), ExtResource("5_y30vx"), ExtResource("6_blqvy"), ExtResource("7_3qrcf")])
 DisplayName = "Молоток"
 Description = "ПКМ открывает меню строительства."
 Model = ExtResource("2_model")

@@ -7,7 +7,7 @@
 [ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="3_b4eqh"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
-size = Vector3(2, 0.11328125, 2)
+size = Vector3(2, 0.07409668, 2)
 
 [sub_resource type="Resource" id="Resource_lleu5"]
 script = ExtResource("2_p7nj3")
@@ -17,12 +17,11 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 [node name="Platform" unique_id=1924824913 instance=ExtResource("1_wgsyu")]
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.063812256, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.044, 0)
 shape = SubResource("BoxShape3D_eg6r0")
 
 [node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
 Slots = Array[ExtResource("2_p7nj3")]([SubResource("Resource_lleu5")])
-DropOnDeath = 1
 MinSlotsForDeathChest = 67
 
 [node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("2_b4eqh")]
@@ -38,6 +37,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0, -1)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -1)
 
 [node name="CSGBox3D" type="CSGBox3D" parent="." index="5" unique_id=68956028]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06161499, 0)
-size = Vector3(2, 0.109313965, 2)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.008, 0)
+size = Vector3(2, 0.20039062, 2)
 material = ExtResource("3_b4eqh")
+
+[node name="StartPoint" parent="Pivot" parent_id_path=PackedInt32Array(1641156263) index="0" unique_id=1039650940]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.0033875)
