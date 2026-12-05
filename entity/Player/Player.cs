@@ -13,7 +13,6 @@ public partial class Player : AnimatedEntity
     public TradingStand ActiveTradingStand => _tradingStand;
     [Export] public PackedScene InventoryUIScene { get; set; }
     [Export] public PackedScene BuildMenuScene { get; set; }
-    [Export] public PackedScene PauseMenuScene { get; set; }
     
     private Chest _openChest;
     private TradingStand _tradingStand;
@@ -57,7 +56,6 @@ public partial class Player : AnimatedEntity
     private float _cameraRotationX = 0f;
     private Control _tempUi;
     private BuildMenu _buildMenu;
-    private PauseMenu _pauseMenu;
     private PlayerHUD _playerHUD;
     private BuildingRecipe _selectedBuilding;
     private Node3D _buildingGhost;
@@ -71,7 +69,6 @@ public partial class Player : AnimatedEntity
     private const float BuildingRotationStep = Mathf.Pi / 6.0f;
     private const float BuildingSnapMinimumLockDuration = 0.4f;
     public bool IsBuildPlacementActive => _selectedBuilding != null;
-    public bool IsPauseMenuOpen => GodotObject.IsInstanceValid(_pauseMenu) && _pauseMenu.IsOpen;
     private readonly Item[] _hotbarItems = new Item[4];
     public event System.Action<int> HotbarChanged;
     
@@ -126,19 +123,6 @@ public partial class Player : AnimatedEntity
                 _playerHUD.Player = this;
                 GetNode<Control>("UI").AddChild(_playerHUD);
             }
-            if (PauseMenuScene == null)
-                GD.PushError("Player requires a PauseMenuScene.");
-            else
-            {
-                _pauseMenu = PauseMenuScene.Instantiate<PauseMenu>();
-                if (_pauseMenu == null)
-                    GD.PushError("Player could not instantiate its PauseMenuScene as PauseMenu.");
-                else
-                {
-                    _pauseMenu.Configure(this, !Multiplayer.HasMultiplayerPeer() || Multiplayer.IsServer());
-                    GetNode<Control>("UI").AddChild(_pauseMenu);
-                }
-            }
             Equipment.Changed += OnBuildEquipmentChanged;
             if (BuildMenuScene != null && _tempUi != null)
             {
@@ -172,20 +156,6 @@ public partial class Player : AnimatedEntity
             if (item != null && FindInventoryItemSlot(item) < 0 && !SameItem(EquippedHandItem, item))
                 SetHotbarItem(i, null);
         }
-    }
-
-    public void TogglePauseMenu()
-    {
-        if (playerInputComponent?.HasInputAuthority != true || States?.CanLook != true)
-            return;
-
-        if (!GodotObject.IsInstanceValid(_pauseMenu))
-        {
-            GD.PushError("Cannot toggle pause menu: PauseMenuScene was not instantiated.");
-            return;
-        }
-
-        _pauseMenu.Toggle();
     }
 
     public override void _Process(double delta)
@@ -1003,23 +973,20 @@ public partial class Player : AnimatedEntity
         GD.Print($"[BuildDebug][Ghost] instantiated type={_buildingGhost?.GetType().Name ?? "<null>"}");
         if (_buildingGhost is Entity ghostEntity)
             ghostEntity.ApplyGravity = false;
-        if (_buildingGhost.GetNodeOrNull<Node3D>("Pivot/StartPoint") == null)
+        Shader ghostShader = GD.Load<Shader>("res://entity/buildings/building_ghost.gdshader");
+        if (ghostShader == null)
         {
-            GD.PushError($"[BuildDebug][Ghost] Building scene '{_selectedBuilding.BuildingScene.ResourcePath}' " +
-                "requires a Pivot/StartPoint node.");
+            GD.PushError("[BuildDebug][Ghost] Could not load the building ghost shader.");
             _buildingGhost.QueueFree();
             _buildingGhost = null;
             return false;
         }
+
+        var ghostMaterial = new ShaderMaterial { Shader = ghostShader };
+        ghostMaterial.SetShaderParameter("ghost_color", new Color(0.4f, 0.85f, 1f, 0.5f));
         _buildingGhost.Name = "LocalBuildingGhost";
         _buildingGhost.SetPhysicsProcess(false);
         GD.Print("[BuildDebug][Ghost] step=visuals");
-        var ghostMaterial = new StandardMaterial3D
-        {
-            Transparency = BaseMaterial3D.TransparencyEnum.Alpha,
-            AlbedoColor = new Color(0.4f, 0.85f, 1f, 0.5f),
-            ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded
-        };
         SetGhostVisual(_buildingGhost, ghostMaterial);
         GD.Print("[BuildDebug][Ghost] step=find-world-parent");
         Node3D worldParent = null;
@@ -1059,10 +1026,6 @@ public partial class Player : AnimatedEntity
         if (_buildingSnapLocked)
         {
             _buildingSnapLockRemaining = Mathf.Max(0, _buildingSnapLockRemaining - delta);
-            if (_buildingSnapLockRemaining <= 0 &&
-                playerInputComponent.Movement != Vector2.Zero)
-                _buildingSnapInputMoved = true;
-
             if (_buildingSnapLockRemaining > 0 || !_buildingSnapInputMoved)
                 return;
 
@@ -1090,14 +1053,7 @@ public partial class Player : AnimatedEntity
         else
             target.Y = GlobalPosition.Y - 1.0f;
         _buildingGhost.GlobalRotation = new Vector3(0, _buildingRotation, 0);
-        Node3D pivot = _buildingGhost.GetNode<Node3D>("Pivot");
-        pivot.Rotation = new Vector3(
-            pivot.Rotation.X,
-            Mathf.Wrap(_cameraRotationY - _buildingRotation, -Mathf.Pi, Mathf.Pi),
-            pivot.Rotation.Z);
-        Node3D startPoint = _buildingGhost.GetNode<Node3D>("Pivot/StartPoint");
-        Vector3 startPointOffset = startPoint.GlobalPosition - _buildingGhost.GlobalPosition;
-        _buildingGhost.GlobalPosition = target - startPointOffset;
+        _buildingGhost.GlobalPosition = target;
         TrySnapBuildingGhost();
     }
 
@@ -1184,17 +1140,12 @@ public partial class Player : AnimatedEntity
         }
     }
 
-    private static void SetGhostVisual(Node node, StandardMaterial3D ghostMaterial)
+    private static void SetGhostVisual(Node node, ShaderMaterial ghostMaterial)
     {
         if (node is CollisionObject3D collision) collision.CollisionLayer = 0;
         if (node is CollisionShape3D shape) shape.Disabled = true;
         if (node is MeshInstance3D mesh)
             mesh.MaterialOverride = ghostMaterial;
-        if (node is CsgShape3D csgShape)
-        {
-            csgShape.Set("material", ghostMaterial);
-            csgShape.MaterialOverride = ghostMaterial;
-        }
         foreach (Node child in node.GetChildren()) SetGhostVisual(child, ghostMaterial);
     }
 

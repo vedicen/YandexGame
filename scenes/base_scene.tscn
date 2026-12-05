@@ -3,7 +3,6 @@
 [ext_resource type="Script" uid="uid://pr8tdsxdyuau" path="res://scenes/NetworkManager.cs" id="1_gf1bn"]
 [ext_resource type="PackedScene" uid="uid://htqvsyysi2k4" path="res://entity/Player/player.tscn" id="2_ha2ph"]
 [ext_resource type="PackedScene" uid="uid://b3qj4v0jgak45" path="res://entity/AnimatedEnemy/animated_enemy.tscn" id="3_enemy"]
-[ext_resource type="Material" uid="uid://catur8cfr74cw" path="res://VFX/WATERFALLMETERIAL.tres" id="5_oelfw"]
 [ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="6_chest"]
 [ext_resource type="PackedScene" uid="uid://cy3gqhpnhp0mf" path="res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn" id="7_e5sna"]
 [ext_resource type="PackedScene" uid="uid://dlrdgx8dhcuyy" path="res://entity/buildings/StoneWall.tscn" id="8_vjnli"]
@@ -21,8 +20,6 @@ sky_material = SubResource("ProceduralSkyMaterial_qcxwf")
 background_mode = 2
 sky = SubResource("Sky_2puwf")
 glow_enabled = true
-
-[sub_resource type="QuadMesh" id="QuadMesh_eg6r0"]
 
 [sub_resource type="NavigationMesh" id="NavigationMesh_oelfw"]
 vertices = PackedVector3Array(1.7353516, 0.25, -2.159668, 3.4853516, 0.25, -2.409668, 3.4853516, 0.25, -37.909668, -34.51465, 0.25, -37.909668, -34.51465, 0.25, -0.90966797, 1.7353516, 0.25, -0.65966797, 4.9853516, 0.25, -2.409668, 5.2353516, 0.25, -0.65966797, 34.48535, 0.25, -0.90966797, 34.48535, 0.25, -37.909668, 2.7353516, 1, -1.409668, 2.7353516, 1, 1.340332, 4.2353516, 1, 1.340332, 4.2353516, 1, -1.409668, -34.51465, 0.25, 0.84033203, 1.7353516, 0.25, 0.59033203, 5.2353516, 0.25, 0.59033203, 34.48535, 0.25, 0.84033203, 3.4853516, 0.25, 37.840332, 3.4853516, 0.25, 2.340332, 1.7353516, 0.25, 2.090332, -34.51465, 0.25, 37.840332, 4.9853516, 0.25, 2.340332, 34.48535, 0.25, 37.840332)
@@ -82,13 +79,7 @@ spawn_path = NodePath("../Buildings")
 [node name="Chest" parent="." unique_id=1261187228 instance=ExtResource("6_chest")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9688804, 0.4, 5.77059)
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Chest/InventoryComponent" parent_id_path=PackedInt32Array(1261187228, 1055442671) index="0" unique_id=1515148189]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6734619, 0)
-mesh = SubResource("QuadMesh_eg6r0")
-surface_material_override/0 = ExtResource("5_oelfw")
-
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="." unique_id=905667666]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0040283203, 0)
 navigation_mesh = SubResource("NavigationMesh_oelfw")
 
 [node name="CSGCombiner3D" type="CSGCombiner3D" parent="NavigationRegion3D" unique_id=39526524]
@@ -100,9 +91,7 @@ size = Vector3(70.0293, 0.3618164, 76.819336)
 
 [node name="CSGBox3D2" type="CSGBox3D" parent="NavigationRegion3D/CSGCombiner3D" unique_id=1234182579]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.4746094, 0.15734863, 0)
-material_override = ExtResource("5_oelfw")
 size = Vector3(2.227539, 0.7902832, 3.4589844)
-material = ExtResource("5_oelfw")
 
 [node name="TradingStand" parent="." unique_id=1533664349 node_paths=PackedStringArray("npc_owner") instance=ExtResource("11_1stcl")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5576172, 0.36187744, 8.411316)
@@ -116,14 +105,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.315491, 0.8570043, 24.600
 
 [node name="StoneWall" parent="." unique_id=1924824913 instance=ExtResource("8_vjnli")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.392151, -0.13824463, 13.668579)
-
-[node name="InventoryComponent" parent="StoneWall" index="2" unique_id=1914823812]
-DropOnDeath = null
-MinSlotsForDeathChest = null
-
-[node name="HealthComponent" parent="StoneWall" index="3" unique_id=1182051469]
-RequiredToolType = null
-HideHealthBar = null
 
 [editable path="Chest"]
 [editable path="Chest/HealthComponent"]

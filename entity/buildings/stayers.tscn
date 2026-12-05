@@ -1,8 +1,9 @@
-[gd_scene format=3 uid="uid://bs5841ek3rbph"]
+[gd_scene format=3 uid="uid://cax8jspv7r2uh"]
 
 [ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_r0smq"]
 [ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="2_1xx0u"]
 [ext_resource type="PackedScene" uid="uid://felcm0f7u21q" path="res://entity/buildings/marker.tscn" id="2_8udm0"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_syton"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_r0smq"]
 points = PackedVector3Array(1, 0, 1, 1, 0, -1.1, -1, 0, -1.1, -1, 0, 1, -1, 2.11, 1, 1, 2.11, 1)
@@ -12,6 +13,16 @@ points = PackedVector3Array(1, 0, 1, 1, 0, -1.1, -1, 0, -1.1, -1, 0, 1, -1, 2.11
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 0, -0.0019426346, 0)
 shape = SubResource("ConvexPolygonShape3D_r0smq")
+
+[node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
+MaxSlots = 20
+Slots = Array[ExtResource("2_syton")]([])
+DropOnDeath = 1
+MinSlotsForDeathChest = 4
+
+[node name="HealthComponent" parent="." index="3" unique_id=1182051469]
+RequiredToolType = 0
+HideHealthBar = false
 
 [node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("2_8udm0")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1)
@@ -88,5 +99,7 @@ operation = 2
 size = Vector3(2, 2, 2)
 material = ExtResource("2_1xx0u")
 
-[node name="StartPoint" parent="Pivot" parent_id_path=PackedInt32Array(1641156263) index="0" unique_id=1039650940]
+[node name="Pivot" type="Node3D" parent="." index="6" unique_id=1641156263]
+
+[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1039650940]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.1268921)

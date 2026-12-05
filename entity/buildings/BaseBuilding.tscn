@@ -39,7 +39,3 @@ RequiredToolType = null
 HideHealthBar = null
 
 [node name="ConnectionMarkers" type="Node3D" parent="." index="4" unique_id=1156961845]
-
-[node name="Pivot" type="Node3D" parent="." index="5" unique_id=1641156263]
-
-[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1039650940]
