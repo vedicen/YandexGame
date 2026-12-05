@@ -274,6 +274,8 @@ public partial class WeaponProjectileScene : Entity
         if (target == null || target == _attacker || target.Health == null ||
             target.Health.CurrentHealth <= 0)
             return;
+        if (_attacker is Player && target is Player && !WorldSaveStore.FriendlyFireEnabled)
+            return;
 
         target.Health.TakeDamage(_damage);
         InventoryService.Instance?.Publish();

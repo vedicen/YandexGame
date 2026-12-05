@@ -9,6 +9,7 @@ using System.Text.Json;
 public static class WorldSaveStore
 {
     public const int SlotCount = 3;
+    public const int MaxWorldNameLength = 40;
     private const int CurrentVersion = 1;
     private const string SaveDirectory = "user://worlds";
     private const string JsonName = "world.json";
@@ -30,6 +31,7 @@ public static class WorldSaveStore
         public int Slot { get; set; }
         public string WorldName { get; set; } = "";
         public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
+        public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
         public List<EntityData> Entities { get; set; } = new();
         public List<string> DeadEntities { get; set; } = new();
@@ -104,6 +106,7 @@ public static class WorldSaveStore
         public bool IsCorrupted { get; init; }
         public string WorldName { get; init; } = "";
         public string SettingsSummary { get; init; } = "";
+        public bool FriendlyFireEnabled { get; init; }
         public DateTimeOffset LastSavedUtc { get; init; }
         public string ScreenshotPath { get; init; } = "";
     }
@@ -112,8 +115,12 @@ public static class WorldSaveStore
     public static StartupAction PendingStartupAction { get; private set; }
     public static bool IsNewWorld { get; private set; }
     public static WorldData ActiveWorld { get; private set; }
+    public static bool FriendlyFireEnabled { get; private set; } = true;
 
-    public static void PrepareNewWorld(int slot)
+    public static void PrepareNewWorld(
+        int slot,
+        bool friendlyFireEnabled = true,
+        string worldName = "Мой мир")
     {
         if (!IsValidSlot(slot))
             throw new ArgumentOutOfRangeException(nameof(slot));
@@ -123,8 +130,10 @@ public static class WorldSaveStore
         ActiveWorld = new WorldData
         {
             Slot = slot,
-            WorldName = $"Мир {slot}"
+            WorldName = NormalizeWorldName(worldName, slot),
+            FriendlyFireEnabled = friendlyFireEnabled
         };
+        FriendlyFireEnabled = friendlyFireEnabled;
         DeadEntityPaths.Clear();
         PendingStartupAction = StartupAction.HostNewWorld;
     }
@@ -136,12 +145,26 @@ public static class WorldSaveStore
 
         ActiveSlot = slot;
         ActiveWorld = data;
+        FriendlyFireEnabled = data.FriendlyFireEnabled;
         IsNewWorld = false;
         DeadEntityPaths.Clear();
         foreach (string deadPath in data.DeadEntities)
             DeadEntityPaths.Add(deadPath);
         PendingStartupAction = StartupAction.HostSavedWorld;
         return true;
+    }
+
+    public static void SetPendingFriendlyFire(bool enabled)
+    {
+        FriendlyFireEnabled = enabled;
+    }
+
+    private static string NormalizeWorldName(string worldName, int slot)
+    {
+        string normalized = worldName?.Trim() ?? "";
+        if (normalized.Length > MaxWorldNameLength)
+            normalized = normalized[..MaxWorldNameLength].Trim();
+        return string.IsNullOrWhiteSpace(normalized) ? $"Мир {slot}" : normalized;
     }
 
     public static void PrepareJoin()
@@ -184,6 +207,7 @@ public static class WorldSaveStore
                 IsOccupied = true,
                 WorldName = data.WorldName,
                 SettingsSummary = data.SettingsSummary,
+                FriendlyFireEnabled = data.FriendlyFireEnabled,
                 LastSavedUtc = data.LastSavedUtc,
                 ScreenshotPath = GetScreenshotPath(slot)
             });
@@ -193,6 +217,44 @@ public static class WorldSaveStore
             .ThenByDescending(slot => slot.IsOccupied ? slot.LastSavedUtc : DateTimeOffset.MinValue)
             .ThenBy(slot => slot.Slot)
             .ToArray();
+    }
+
+    public static bool SetWorldFriendlyFire(int slot, bool enabled)
+    {
+        if (!TryReadSlot(slot, out WorldData data))
+            return false;
+
+        data.FriendlyFireEnabled = enabled;
+        if (!WriteWorldData(slot, data))
+            return false;
+
+        if (ActiveSlot == slot)
+        {
+            ActiveWorld = data;
+            FriendlyFireEnabled = enabled;
+        }
+
+        return true;
+    }
+
+    public static bool SetWorldName(int slot, string worldName)
+    {
+        string normalizedName = NormalizeWorldName(worldName, slot);
+        if (string.IsNullOrWhiteSpace(worldName) ||
+            string.IsNullOrWhiteSpace(normalizedName))
+            return false;
+
+        if (!TryReadSlot(slot, out WorldData data))
+            return false;
+
+        data.WorldName = normalizedName;
+        if (!WriteWorldData(slot, data))
+            return false;
+
+        if (ActiveSlot == slot)
+            ActiveWorld = data;
+
+        return true;
     }
 
     public static bool DeleteSlot(int slot)
@@ -224,6 +286,7 @@ public static class WorldSaveStore
             ActiveSlot = -1;
             ActiveWorld = null;
             IsNewWorld = false;
+            FriendlyFireEnabled = false;
             PendingStartupAction = StartupAction.None;
             DeadEntityPaths.Clear();
         }
@@ -398,7 +461,30 @@ public static class WorldSaveStore
         file.StoreString(json);
         file.Flush();
         ActiveWorld = data;
+        FriendlyFireEnabled = data.FriendlyFireEnabled;
         IsNewWorld = false;
+        return true;
+    }
+
+    private static bool WriteWorldData(int slot, WorldData data)
+    {
+        string directory = GetSlotDirectory(slot);
+        Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
+        if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
+        {
+            GD.PushError($"Cannot create save directory '{directory}': {mkdir}.");
+            return false;
+        }
+
+        using FileAccess file = FileAccess.Open(GetSavePath(slot), FileAccess.ModeFlags.Write);
+        if (file == null)
+        {
+            GD.PushError($"Cannot write world save for slot {slot}: {FileAccess.GetOpenError()}.");
+            return false;
+        }
+
+        file.StoreString(JsonSerializer.Serialize(data, JsonOptions));
+        file.Flush();
         return true;
     }
 
@@ -473,7 +559,8 @@ public static class WorldSaveStore
         var data = new WorldData
         {
             Slot = slot,
-            WorldName = string.IsNullOrWhiteSpace(worldName) ? $"Мир {slot}" : worldName
+            WorldName = string.IsNullOrWhiteSpace(worldName) ? $"Мир {slot}" : worldName,
+            FriendlyFireEnabled = FriendlyFireEnabled
         };
 
         foreach (Node node in manager.GetTree().GetNodesInGroup("entities"))

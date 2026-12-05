@@ -86,6 +86,8 @@ public partial class WeaponDamageZone : Area3D
         Entity target = boneHitbox.TargetEntity;
         if (target == null || target == _attacker)
             return;
+        if (_attacker is Player && target is Player && !WorldSaveStore.FriendlyFireEnabled)
+            return;
 
         HealthComponent health = target.Health;
 
