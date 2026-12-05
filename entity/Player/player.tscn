@@ -154,3 +154,4 @@ Slots = [SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResour
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0
+to_display_name = true

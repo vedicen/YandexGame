@@ -3,25 +3,30 @@ using Godot;
 public partial class WorldHealthBar : Node3D
 {
     private HealthComponent _health;
+    private Entity _entity;
     private ProgressBar _bar;
     private Sprite3D _sprite;
+    private Label _nameLabel;
 
     public override void _Ready()
     {
         SubViewport viewport = GetNode<SubViewport>("Viewport");
         _sprite = GetNode<Sprite3D>("Sprite");
         _sprite.Texture = viewport.GetTexture();
-        _sprite.Visible = false;
         _bar = GetNode<ProgressBar>("Viewport/HealthBar");
+        _nameLabel = GetNode<Label>("Viewport/NameLabel");
+        _sprite.Visible = false;
     }
 
-    public void Bind(HealthComponent health)
+    public void Bind(HealthComponent health, Entity entity)
     {
         _health = health;
+        _entity = entity;
         if (_bar == null)
             Callable.From(UpdateFromHealth).CallDeferred();
         _health.HealthChanged += UpdateHealth;
         UpdateHealth(_health.CurrentHealth, _health.MaxHealth);
+        RefreshDisplayName();
     }
 
     public override void _ExitTree()
@@ -42,7 +47,26 @@ public partial class WorldHealthBar : Node3D
             return;
         _bar.MaxValue = maximum;
         _bar.Value = current;
-        if (current < maximum)
+        if (!_health.HideHealthBar && current < maximum)
             _sprite.Visible = true;
+        else if (_health.HideHealthBar)
+            RefreshDisplayName();
+    }
+
+    public void RefreshDisplayName()
+    {
+        if (_nameLabel == null)
+            return;
+
+        bool isLocalPlayer = _entity is Player player &&
+            player.playerInputComponent?.HasInputAuthority == true;
+        bool canShowName = _health?.to_display_name == true &&
+            !isLocalPlayer &&
+            _entity != null &&
+            NicknameManager.IsValidNickname(_entity.display_name);
+
+        _nameLabel.Text = canShowName ? _entity.display_name : "";
+        _nameLabel.Visible = canShowName;
+        _sprite.Visible = canShowName || (!_health.HideHealthBar && _health.CurrentHealth < _health.MaxHealth);
     }
 }

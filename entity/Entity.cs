@@ -1,11 +1,22 @@
 using Godot;
+using System;
 
 public partial class Entity : CharacterBody3D
 {
-
-
 	public HealthComponent Health { get; private set; }
 	[Export] public bool ApplyGravity = true;
+	private string _displayName = "";
+
+	[Export]
+	public string display_name
+	{
+		get => _displayName;
+		set
+		{
+			_displayName = NicknameManager.Normalize(value);
+			RefreshDisplayName();
+		}
+	}
 
     [ExportGroup("AI")]
     [Export] public TaskData Task { get; set; } = null;
@@ -48,7 +59,7 @@ public partial class Entity : CharacterBody3D
 
 	private void CreateHealthBar()
 	{
-		if (Health.HideHealthBar ||
+		if ((!Health.HideHealthBar || Health.to_display_name) == false ||
 			(this is Player player && player.playerInputComponent?.HasInputAuthority == true))
 			return;
 
@@ -61,7 +72,19 @@ public partial class Entity : CharacterBody3D
 		}
 
 		Health.AddChild(worldBar);
-		worldBar.Bind(Health);
+		worldBar.Bind(Health, this);
+	}
+
+	private void RefreshDisplayName()
+	{
+		if (Health == null)
+			return;
+
+		foreach (Node child in Health.GetChildren())
+		{
+			if (child is WorldHealthBar worldBar)
+				worldBar.RefreshDisplayName();
+		}
 	}
 
 	private void CreateHealthHitboxIfNeeded()

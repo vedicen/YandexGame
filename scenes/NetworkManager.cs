@@ -14,6 +14,7 @@ public partial class NetworkManager : Node3D
 	private const string DefaultIp = "127.0.0.1";
 	private readonly Dictionary<string, Node3D> _buildings = new();
 	private readonly Dictionary<string, string> _buildingScenePaths = new();
+	private readonly Dictionary<long, string> _playerNicknames = new();
 	private long _nextBuildingId;
 
 	public override void _Ready()
@@ -79,7 +80,10 @@ public partial class NetworkManager : Node3D
 		GD.Print("Сервер успешно запущен!");
 
 		// Спавним хоста
+		NicknameManager.LoadOrCreate();
 		SpawnPlayer(1);
+		SetPlayerDisplayName(1, NicknameManager.CurrentNickname);
+		_playerNicknames[1] = NicknameManager.CurrentNickname;
 	}
 
 	public void JoinGame(string ip = DefaultIp)
@@ -100,17 +104,17 @@ public partial class NetworkManager : Node3D
 	private void OnPeerConnected(long id)
 	{
 		GD.Print($"Игрок подключился: {id}");
+		if (!Multiplayer.IsServer())
+			return;
 
-		if (Multiplayer.IsServer())
-		{
-			SpawnPlayer(id);
-			SendBuildingsToPeer(id);
-		}
+		SendBuildingsToPeer(id);
+		RpcId(id, nameof(RequestPlayerNickname));
 	}
 
 	private void OnPeerDisconnected(long id)
 	{
 		GD.Print($"Игрок отключился: {id}");
+		_playerNicknames.Remove(id);
 
 		if (PlayersContainer == null)
 			return;
@@ -135,6 +139,70 @@ public partial class NetworkManager : Node3D
 	private void OnConnectionFailed()
 	{
 		GD.PrintErr("Не удалось подключиться к серверу.");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void RequestPlayerNickname()
+	{
+		RpcId(1, nameof(SubmitPlayerNickname), NicknameManager.LoadOrCreate());
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void SubmitPlayerNickname(string nickname)
+	{
+		if (!Multiplayer.IsServer())
+			return;
+
+		long senderId = Multiplayer.GetRemoteSenderId();
+		if (!NicknameManager.IsValidNickname(nickname))
+		{
+			RpcId(senderId, nameof(RejectPlayerNickname), "Некорректный никнейм.");
+			return;
+		}
+
+		nickname = NicknameManager.Normalize(nickname);
+		foreach (KeyValuePair<long, string> entry in _playerNicknames)
+		{
+			if (entry.Key != senderId &&
+				string.Equals(entry.Value, nickname, System.StringComparison.OrdinalIgnoreCase))
+			{
+				RpcId(senderId, nameof(RejectPlayerNickname), "Этот никнейм уже используется.");
+				return;
+			}
+		}
+
+		_playerNicknames[senderId] = nickname;
+		SpawnPlayer(senderId);
+		SetPlayerDisplayName(senderId, nickname);
+
+		foreach (KeyValuePair<long, string> entry in _playerNicknames)
+			RpcId(senderId, nameof(ReceivePlayerDisplayName), entry.Key, entry.Value);
+
+		Rpc(nameof(ReceivePlayerDisplayName), senderId, nickname);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void RejectPlayerNickname(string reason)
+	{
+		GD.PrintErr($"Подключение отклонено: {reason}");
+		Multiplayer.MultiplayerPeer?.Close();
+		GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceivePlayerDisplayName(long peerId, string nickname)
+	{
+		SetPlayerDisplayName(peerId, nickname);
+	}
+
+	private void SetPlayerDisplayName(long peerId, string nickname)
+	{
+		if (PlayersContainer == null)
+			return;
+
+		Node playerNode = PlayersContainer.GetNodeOrNull(peerId.ToString());
+		if (playerNode is Entity entity)
+			entity.display_name = NicknameManager.Normalize(nickname);
 	}
 
 	private void SpawnPlayer(long id)

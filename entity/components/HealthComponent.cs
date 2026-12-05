@@ -8,6 +8,7 @@ public partial class HealthComponent : Node
     [Export] public float MaxHealth { get; private set; } = 100f;
     [Export] public ToolType RequiredToolType { get; set; } = ToolType.None;
     [Export] public bool HideHealthBar { get; set; }
+    [Export] public bool to_display_name { get; set; } = false;
     public float CurrentHealth { get; private set; }
 
     public override void _Ready()

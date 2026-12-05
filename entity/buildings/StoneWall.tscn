@@ -23,7 +23,6 @@ shape = SubResource("BoxShape3D_t5nbs")
 [node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
 MaxSlots = 1
 Slots = Array[ExtResource("2_6nc83")]([SubResource("Resource_sp8n2")])
-DropOnDeath = 1
 MinSlotsForDeathChest = 4
 
 [node name="HealthComponent" parent="." index="3" unique_id=1182051469]
