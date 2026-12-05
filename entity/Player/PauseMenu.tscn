@@ -57,6 +57,16 @@ custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
 text = "Продолжить"
 
+[node name="SaveButton" type="Button" parent="Sidebar/Margin/VBox"]
+custom_minimum_size = Vector2(0, 48)
+layout_mode = 2
+text = "Сохранить"
+
+[node name="SaveStatus" type="Label" parent="Sidebar/Margin/VBox"]
+layout_mode = 2
+autowrap_mode = 2
+horizontal_alignment = 1
+
 [node name="SettingsButton" type="Button" parent="Sidebar/Margin/VBox"]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2

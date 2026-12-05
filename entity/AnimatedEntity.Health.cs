@@ -72,6 +72,7 @@ public partial class AnimatedEntity : Entity
 		if (_deathDissolveStarted)
 			return;
 		_deathDissolveStarted = true;
+		WorldSaveStore.MarkEntityDead(this);
 		_appearanceTween?.Kill();
 		RestoreAppearanceMaterials();
 		SetPhysicsProcess(false);

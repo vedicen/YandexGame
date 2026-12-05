@@ -15,6 +15,7 @@ Item = ExtResource("3_pqmwf")
 metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="StoneWall" unique_id=1924824913 instance=ExtResource("1_2on1i")]
+display_name = null
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(1, 0, 0, 0, 0.8215649, 0, 0, 0, 0.2737435, 0, 1.0367491, 0)
@@ -23,11 +24,11 @@ shape = SubResource("BoxShape3D_t5nbs")
 [node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
 MaxSlots = 1
 Slots = Array[ExtResource("2_6nc83")]([SubResource("Resource_sp8n2")])
-MinSlotsForDeathChest = 4
+DropOnDeath = null
+MinSlotsForDeathChest = null
 
 [node name="HealthComponent" parent="." index="3" unique_id=1182051469]
-RequiredToolType = 0
-HideHealthBar = false
+to_display_name = null
 
 [node name="CSGBox3D" type="CSGBox3D" parent="." index="4" unique_id=1939711751]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0025004, 0.12394333)

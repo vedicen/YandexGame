@@ -17,8 +17,10 @@ public partial class PauseMenu : Control
     public override void _Ready()
     {
         GetNode<Button>("Sidebar/Margin/VBox/ContinueButton").Pressed += CloseMenu;
-        GetNode<Button>("Sidebar/Margin/VBox/ExitButton").Text =
-            _isHost ? "Сохранить и выйти" : "Выйти";
+        GetNode<Button>("Sidebar/Margin/VBox/SaveButton").Pressed += SaveWorld;
+        Button exitButton = GetNode<Button>("Sidebar/Margin/VBox/ExitButton");
+        exitButton.Text = _isHost ? "Сохранить и выйти" : "Выйти";
+        exitButton.Pressed += ExitWorld;
         Hide();
     }
 
@@ -46,5 +48,60 @@ public partial class PauseMenu : Control
         Hide();
         if (GodotObject.IsInstanceValid(_player?.playerInputComponent))
             _player.playerInputComponent.SetInputEnabled(_inputWasEnabled);
+    }
+
+    private async void SaveWorld()
+    {
+        NetworkManager manager = GetTree().CurrentScene as NetworkManager;
+        if (manager == null || (_isHost && WorldSaveStore.ActiveSlot < 1))
+        {
+            ShowSaveStatus("Для этого мира нет активного слота сохранения.");
+            return;
+        }
+
+        Hide();
+        await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+        bool saved = false;
+        if (_isHost)
+            saved = await manager.SaveActiveWorld();
+        else
+        {
+            manager.RequestSaveWorld();
+            saved = true;
+        }
+
+        Show();
+        ShowSaveStatus(saved
+            ? (_isHost ? "Мир сохранён." : "Запрос сохранения отправлен серверу.")
+            : "Не удалось сохранить мир.");
+    }
+
+    private async void ExitWorld()
+    {
+        NetworkManager manager = GetTree().CurrentScene as NetworkManager;
+        if (_isHost && manager != null && WorldSaveStore.ActiveSlot > 0)
+        {
+            Hide();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!await manager.SaveActiveWorld())
+                GD.PushWarning("Не удалось сохранить мир перед выходом.");
+        }
+
+        if (Multiplayer.HasMultiplayerPeer())
+        {
+            Multiplayer.MultiplayerPeer.Close();
+            Multiplayer.MultiplayerPeer = null;
+        }
+
+        Error error = GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
+        if (error != Error.Ok)
+            GD.PushError($"Не удалось вернуться в главное меню: {error}.");
+    }
+
+    private void ShowSaveStatus(string text)
+    {
+        Label status = GetNodeOrNull<Label>("Sidebar/Margin/VBox/SaveStatus");
+        if (status != null)
+            status.Text = text;
     }
 }

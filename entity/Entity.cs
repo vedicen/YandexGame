@@ -47,6 +47,7 @@ public partial class Entity : CharacterBody3D
 
 	public override void _Ready()
 	{
+		AddToGroup("entities");
 		Health = GetNodeOrNull<HealthComponent>("HealthComponent");
 
 		if (Health != null)
@@ -116,6 +117,7 @@ public partial class Entity : CharacterBody3D
 	public virtual void OnDied()
 
 	{
+		WorldSaveStore.MarkEntityDead(this);
 		QueueFree(); // Удаляем объект из сцены при смерти
 		// Базовая логика смерти (например, проигрывание эффекта или QueueFree)
 	}

@@ -1,5 +1,6 @@
 using Godot;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 public partial class NetworkManager : Node3D
 {
@@ -40,6 +41,17 @@ public partial class NetworkManager : Node3D
 
 		GetTree().NodeAdded += OnNodeAdded;
 		Callable.From(RegisterExistingEntities).CallDeferred();
+
+		switch (WorldSaveStore.ConsumeStartupAction())
+		{
+			case WorldSaveStore.StartupAction.HostNewWorld:
+			case WorldSaveStore.StartupAction.HostSavedWorld:
+				HostGame();
+				break;
+			case WorldSaveStore.StartupAction.JoinServer:
+				JoinGame();
+				break;
+		}
 	}
 
 	private void OnNodeAdded(Node node)
@@ -111,6 +123,34 @@ public partial class NetworkManager : Node3D
 			RpcId(peerId, nameof(ReceiveEntityDestroyed), entityPath);
 	}
 
+	public void RegisterRestoredDeadEntity(string entityPath)
+	{
+		if (!string.IsNullOrWhiteSpace(entityPath) && _destroyedEntityPaths.Add(entityPath) &&
+			Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer() &&
+			Multiplayer.GetPeers().Length > 0)
+			Rpc(nameof(ReceiveEntityDestroyed), entityPath);
+	}
+
+	public void RequestSaveWorld()
+	{
+		if (!Multiplayer.HasMultiplayerPeer() || Multiplayer.IsServer())
+		{
+			_ = SaveActiveWorld();
+			return;
+		}
+
+		RpcId(1, nameof(RequestSaveWorldFromClient));
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private async void RequestSaveWorldFromClient()
+	{
+		if (!Multiplayer.IsServer() || Multiplayer.GetRemoteSenderId() <= 1)
+			return;
+
+		await SaveActiveWorld();
+	}
+
     private void AutoStartNetwork()
     {
         // Получаем аргументы командной строки через OS
@@ -158,6 +198,81 @@ public partial class NetworkManager : Node3D
 		SpawnPlayer(1);
 		SetPlayerDisplayName(1, NicknameManager.CurrentNickname);
 		_playerNicknames[1] = NicknameManager.CurrentNickname;
+		Callable.From(InitializeActiveWorld).CallDeferred();
+	}
+
+	private async void InitializeActiveWorld()
+	{
+		if (!Multiplayer.IsServer() || WorldSaveStore.ActiveSlot < 1)
+			return;
+
+		if (!WorldSaveStore.IsNewWorld)
+			WorldSaveStore.RestoreWorld(this);
+
+		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		if (!await SaveActiveWorld())
+			GD.PushError($"Failed to initialize save slot {WorldSaveStore.ActiveSlot}.");
+	}
+
+	public async Task<bool> SaveActiveWorld()
+	{
+		if (WorldSaveStore.ActiveSlot < 1 ||
+			(Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer()))
+			return false;
+
+		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		Image screenshot = GetViewport().GetTexture().GetImage();
+		return WorldSaveStore.SaveWorld(this, screenshot);
+	}
+
+	public List<WorldSaveStore.BuildingData> CaptureBuildings()
+	{
+		var savedBuildings = new List<WorldSaveStore.BuildingData>();
+		foreach (KeyValuePair<string, Node3D> entry in _buildings)
+		{
+			Node3D building = entry.Value;
+			if (!GodotObject.IsInstanceValid(building) || building.IsQueuedForDeletion() ||
+				string.IsNullOrEmpty(_buildingScenePaths.GetValueOrDefault(entry.Key)))
+				continue;
+
+			WorldSaveStore.BuildingData savedBuilding = new()
+			{
+				Name = entry.Key,
+				ScenePath = _buildingScenePaths[entry.Key],
+				X = building.GlobalPosition.X,
+				Y = building.GlobalPosition.Y,
+				Z = building.GlobalPosition.Z,
+				RotationY = building.GlobalRotation.Y,
+				Health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1
+			};
+			savedBuildings.Add(savedBuilding);
+		}
+		return savedBuildings;
+	}
+
+	public void RestoreBuilding(WorldSaveStore.BuildingData savedBuilding)
+	{
+		if (!Multiplayer.IsServer() || savedBuilding == null || BuildingsContainer == null ||
+			BuildingsContainer.GetNodeOrNull(savedBuilding.Name) != null)
+			return;
+
+		if (savedBuilding.Name.StartsWith("Building_", System.StringComparison.Ordinal) &&
+			long.TryParse(savedBuilding.Name.Substring("Building_".Length), out long buildingId))
+			_nextBuildingId = System.Math.Max(_nextBuildingId, buildingId);
+
+		PackedScene scene = GD.Load<PackedScene>(savedBuilding.ScenePath);
+		if (scene == null)
+		{
+			GD.PushWarning($"Cannot restore building '{savedBuilding.Name}': scene '{savedBuilding.ScenePath}' is unavailable.");
+			return;
+		}
+
+		Node3D building = CreateBuilding(scene, savedBuilding.Name,
+			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY);
+		if (building != null && savedBuilding.Health >= 0)
+			building.GetNodeOrNull<HealthComponent>("HealthComponent")?
+				.SetReplicatedHealth(savedBuilding.Health);
 	}
 
 	public void JoinGame(string ip = DefaultIp)
