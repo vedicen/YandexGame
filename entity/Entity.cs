@@ -2,10 +2,20 @@ using Godot;
 
 public partial class Entity : CharacterBody3D
 {
-
-
+	private Label3D _displayNameLabel;
 	public HealthComponent Health { get; private set; }
 	[Export] public bool ApplyGravity = true;
+	private string _displayName = "";
+	[Export]
+	public string DisplayName
+	{
+		get => _displayName;
+		set
+		{
+			_displayName = string.IsNullOrWhiteSpace(value) ? "" : value.Trim();
+			UpdateDisplayNameLabel();
+		}
+	}
 
     [ExportGroup("AI")]
     [Export] public TaskData Task { get; set; } = null;
@@ -43,7 +53,41 @@ public partial class Entity : CharacterBody3D
 			Health.Died += OnDied;
 			Callable.From(CreateHealthHitboxIfNeeded).CallDeferred();
 			CreateHealthBar();
+			CreateDisplayNameLabel();
 		}
+	}
+
+	private void CreateDisplayNameLabel()
+	{
+		_displayNameLabel = new Label3D
+		{
+			Name = "DisplayName",
+			Billboard = BaseMaterial3D.BillboardModeEnum.Enabled,
+			NoDepthTest = true,
+			FontSize = 32,
+			OutlineSize = 8,
+			Position = new Vector3(0, 0.55f, 0)
+		};
+		Health.AddChild(_displayNameLabel);
+		UpdateDisplayNameLabel();
+	}
+
+	private void UpdateDisplayNameLabel()
+	{
+		if (_displayNameLabel == null || Health == null)
+			return;
+
+		bool isLocalPlayer = this is Player player &&
+			player.playerInputComponent?.HasInputAuthority == true;
+		_displayNameLabel.Text = isLocalPlayer ? "" : DisplayName;
+		_displayNameLabel.Visible = Health.ToDisplayName &&
+			!isLocalPlayer &&
+			!string.IsNullOrWhiteSpace(DisplayName);
+	}
+
+	public void RefreshDisplayName()
+	{
+		UpdateDisplayNameLabel();
 	}
 
 	private void CreateHealthBar()

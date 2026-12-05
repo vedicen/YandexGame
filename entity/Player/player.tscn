@@ -149,8 +149,18 @@ VisualHandItemPosition = Vector3(-0.1, 0.12, -0.1)
 VisualHandItemRotationDegrees = Vector3(0, 0, -135)
 VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
 VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
+VisualUseItemRotationDegrees = null
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
-Slots = [SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui")]
+Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui")])
+DropOnDeath = null
+MinSlotsForDeathChest = null
+
+[node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
+Strength = null
+Constitution = null
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0
+RequiredToolType = null
+HideHealthBar = null
+ToDisplayName = true

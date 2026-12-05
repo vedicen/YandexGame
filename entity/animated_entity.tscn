@@ -68,6 +68,7 @@ ReplicatedAnimation = "Idle"
 HeadHitboxRadius = 0.208
 FootHitboxRadius = 0.13
 DefaultHitboxRadius = 0.169
+
 [node name="EquipmentComponent" type="Node" parent="." index="1" unique_id=2078828129]
 script = ExtResource("10_yrrmq")
 MaxSlots = 24

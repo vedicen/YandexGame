@@ -28,6 +28,12 @@ layout_mode = 2
 text = "The RPG Game"
 horizontal_alignment = 1
 
+[node name="NicknameEdit" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=2068667142]
+custom_minimum_size = Vector2(220, 0)
+layout_mode = 2
+placeholder_text = "Никнейм"
+max_length = 24
+
 [node name="CreateGameButton" type="Button" parent="CenterContainer/VBoxContainer" unique_id=1003171796]
 custom_minimum_size = Vector2(220, 0)
 layout_mode = 2

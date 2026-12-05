@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 
 public partial class NetworkManager : Node3D
 {
@@ -11,6 +12,7 @@ public partial class NetworkManager : Node3D
 
 	private const int Port = 7000;
 	private const string DefaultIp = "127.0.0.1";
+	private readonly Dictionary<long, string> _peerDisplayNames = new();
 
 	public override void _Ready()
 	{
@@ -75,6 +77,7 @@ public partial class NetworkManager : Node3D
 		GD.Print("Сервер успешно запущен!");
 
 		// Спавним хоста
+		_peerDisplayNames[1] = NicknameService.GetLocalNickname();
 		SpawnPlayer(1);
 	}
 
@@ -96,16 +99,12 @@ public partial class NetworkManager : Node3D
 	private void OnPeerConnected(long id)
 	{
 		GD.Print($"Игрок подключился: {id}");
-
-		if (Multiplayer.IsServer())
-		{
-			SpawnPlayer(id);
-		}
 	}
 
 	private void OnPeerDisconnected(long id)
 	{
 		GD.Print($"Игрок отключился: {id}");
+		_peerDisplayNames.Remove(id);
 
 		if (PlayersContainer == null)
 			return;
@@ -122,14 +121,92 @@ public partial class NetworkManager : Node3D
 	{
 		GD.Print("Подключение к серверу установлено. Ожидаем репликацию игрока...");
 		// MultiplayerSpawner replicates the server-created player, including late joins.
+		RpcId(1, nameof(RegisterDisplayName), NicknameService.GetLocalNickname());
 		foreach (Node node in GetTree().GetNodesInGroup("animated_entities"))
 			if (node is AnimatedEntity entity)
 				entity.RequestHealthSync();
 	}
 
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveNicknameRejected(string reason)
+	{
+		GD.PrintErr($"Подключение отклонено сервером: {reason}");
+		Callable.From(ReturnToMainMenu).CallDeferred();
+	}
+
+	private void ReturnToMainMenu()
+	{
+		Multiplayer.MultiplayerPeer = null;
+		PackedScene mainMenu = GD.Load<PackedScene>("res://scenes/MainMenu.tscn");
+		Node scene = mainMenu?.Instantiate();
+		if (scene == null)
+		{
+			GD.PushError("Не удалось загрузить главное меню после отклонения никнейма.");
+			return;
+		}
+		GetTree().ChangeSceneToPacked(mainMenu);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveNicknameAccepted(string nickname)
+	{
+		GD.Print($"Сервер подтвердил никнейм: {nickname}");
+	}
+
 	private void OnConnectionFailed()
 	{
 		GD.PrintErr("Не удалось подключиться к серверу.");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void RegisterDisplayName(string requestedName)
+	{
+		if (!Multiplayer.IsServer())
+			return;
+
+		long senderId = Multiplayer.GetRemoteSenderId();
+		if (senderId < 1)
+			return;
+
+		string nickname = NicknameService.NormalizeNickname(requestedName);
+		if (!NicknameService.IsValidNickname(nickname))
+			nickname = $"Player_{senderId.ToString("D6")}";
+
+		foreach ((long peerId, string existingName) in _peerDisplayNames)
+		{
+			if (peerId != senderId &&
+				existingName.Equals(nickname, System.StringComparison.OrdinalIgnoreCase))
+			{
+				GD.PrintErr($"Nick '{nickname}' is already used by peer {peerId}");
+				RpcId(senderId, nameof(ReceiveNicknameRejected),
+					$"Nick '{nickname}' is already in use");
+				Callable.From(() => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)senderId))
+					.CallDeferred();
+				return;
+			}
+		}
+
+		_peerDisplayNames[senderId] = nickname;
+		RpcId(senderId, nameof(ReceiveNicknameAccepted), nickname);
+		Rpc(nameof(ReceiveDisplayName), senderId, nickname);
+
+		SpawnPlayer(senderId);
+		foreach ((long peerId, string peerName) in _peerDisplayNames)
+			RpcId(senderId, nameof(ReceiveDisplayName), peerId, peerName);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveDisplayName(long peerId, string nickname)
+	{
+		if (Multiplayer.GetRemoteSenderId() != 1)
+			return;
+
+		string normalized = NicknameService.NormalizeNickname(nickname);
+		if (!NicknameService.IsValidNickname(normalized))
+			return;
+
+		if (PlayersContainer?.GetNodeOrNull(peerId.ToString()) is Entity entity)
+			entity.DisplayName = normalized;
 	}
 
 	private void SpawnPlayer(long id)
@@ -150,6 +227,14 @@ public partial class NetworkManager : Node3D
 		var player = PlayerScene.Instantiate<CharacterBody3D>();
 		player.Name = id.ToString();
 		player.SetMultiplayerAuthority((int)id, true);
+		if (player is Entity entity)
+		{
+			entity.DisplayName = _peerDisplayNames.TryGetValue(id, out string nickname)
+				? nickname
+				: $"Player_{id.ToString("D6")}";
+			entity.GetNodeOrNull<HealthComponent>("HealthComponent")?.Set(
+				nameof(HealthComponent.ToDisplayName), true);
+		}
 
 		Vector3 spawnPosition = Vector3.Zero;
 		if (SpawnPointsContainer != null && SpawnPointsContainer.GetChildCount() > 0)
