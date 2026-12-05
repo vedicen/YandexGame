@@ -1,4 +1,5 @@
 using Godot;
+using System.Collections.Generic;
 
 public partial class NetworkManager : Node3D
 {
@@ -11,6 +12,9 @@ public partial class NetworkManager : Node3D
 
 	private const int Port = 7000;
 	private const string DefaultIp = "127.0.0.1";
+	private readonly Dictionary<string, Node3D> _buildings = new();
+	private readonly Dictionary<string, string> _buildingScenePaths = new();
+	private long _nextBuildingId;
 
 	public override void _Ready()
 	{
@@ -100,6 +104,7 @@ public partial class NetworkManager : Node3D
 		if (Multiplayer.IsServer())
 		{
 			SpawnPlayer(id);
+			SendBuildingsToPeer(id);
 		}
 	}
 
@@ -187,13 +192,112 @@ public partial class NetworkManager : Node3D
 
 	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY)
 	{
-		if (!Multiplayer.IsServer() || scene == null || BuildingsContainer == null)
+		if (!Multiplayer.IsServer() || scene == null || BuildingsContainer == null ||
+			string.IsNullOrEmpty(scene.ResourcePath))
 			return false;
-		Node3D building = scene.Instantiate<Node3D>();
-		building.Name = $"Building_{BuildingsContainer.GetChildCount() + 1}";
-		building.Position = position;
-		building.Rotation = new Vector3(0, rotationY, 0);
-		BuildingsContainer.AddChild(building, true);
+
+		string buildingId = $"Building_{++_nextBuildingId}";
+		Node3D building = CreateBuilding(scene, buildingId, position, rotationY);
+		if (building == null)
+			return false;
+
+		float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
+		Rpc(nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health);
 		return true;
+	}
+
+	private void SendBuildingsToPeer(long peerId)
+	{
+		foreach (KeyValuePair<string, Node3D> entry in _buildings)
+		{
+			Node3D building = entry.Value;
+			if (!GodotObject.IsInstanceValid(building) || building.IsQueuedForDeletion())
+				continue;
+
+			float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
+			RpcId(peerId, nameof(ReceiveBuildingSpawn), _buildingScenePaths[entry.Key], entry.Key,
+				building.GlobalPosition, building.GlobalRotation.Y, health);
+		}
+	}
+
+	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY)
+	{
+		if (BuildingsContainer.GetNodeOrNull(buildingId) != null)
+			return null;
+
+		Node3D building = scene.Instantiate<Node3D>();
+		if (building == null)
+		{
+			GD.PushError($"Building scene '{scene.ResourcePath}' must have a Node3D root.");
+			return null;
+		}
+
+		building.Name = buildingId;
+		BuildingsContainer.AddChild(building, true);
+		building.GlobalPosition = position;
+		building.GlobalRotation = new Vector3(0, rotationY, 0);
+		_buildings.Add(buildingId, building);
+		_buildingScenePaths.Add(buildingId, scene.ResourcePath);
+
+		if (Multiplayer.IsServer() && building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent health)
+		{
+			health.HealthChanged += (currentHealth, _) =>
+			{
+				if (_buildings.ContainsKey(buildingId))
+					Rpc(nameof(ReceiveBuildingHealth), buildingId, currentHealth);
+			};
+			health.Died += () => OnBuildingDestroyed(buildingId);
+		}
+
+		return building;
+	}
+
+	private void OnBuildingDestroyed(string buildingId)
+	{
+		if (!Multiplayer.IsServer() || !_buildings.Remove(buildingId))
+			return;
+
+		_buildingScenePaths.Remove(buildingId);
+		Rpc(nameof(ReceiveBuildingDestroyed), buildingId);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveBuildingSpawn(string scenePath, string buildingId, Vector3 position, float rotationY, float health)
+	{
+		if (Multiplayer.IsServer() || _buildings.ContainsKey(buildingId))
+			return;
+
+		PackedScene scene = GD.Load<PackedScene>(scenePath);
+		if (scene == null)
+		{
+			GD.PushError($"Cannot sync building '{buildingId}': scene '{scenePath}' could not be loaded.");
+			return;
+		}
+
+		Node3D building = CreateBuilding(scene, buildingId, position, rotationY);
+		if (building != null && health >= 0 &&
+			building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent healthComponent)
+			healthComponent.SetReplicatedHealth(health);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveBuildingHealth(string buildingId, float currentHealth)
+	{
+		if (Multiplayer.IsServer() || !_buildings.TryGetValue(buildingId, out Node3D building) ||
+			!GodotObject.IsInstanceValid(building))
+			return;
+
+		building.GetNodeOrNull<HealthComponent>("HealthComponent")?.SetReplicatedHealth(currentHealth);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveBuildingDestroyed(string buildingId)
+	{
+		if (Multiplayer.IsServer())
+			return;
+
+		_buildingScenePaths.Remove(buildingId);
+		if (_buildings.Remove(buildingId, out Node3D building) && GodotObject.IsInstanceValid(building))
+			building.QueueFree();
 	}
 }
