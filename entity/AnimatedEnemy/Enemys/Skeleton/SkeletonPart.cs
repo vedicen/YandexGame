@@ -28,7 +28,7 @@ public partial class SkeletonPart : Node3D
 		ModelContainer ??= GetNodeOrNull<Node3D>("Model");
 		if (ModelContainer == null)
 		{
-			GD.PushError("SkeletonPart scene is missing its Model container.");
+			GameLogger.Error("SkeletonPart", "SkeletonPart scene is missing its Model container.");
 			return;
 		}
 		foreach (Node child in ModelContainer.GetChildren())
@@ -82,7 +82,7 @@ public partial class SkeletonPart : Node3D
 			Shader shader = GD.Load<Shader>("res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part_fade.gdshader");
 			if (shader == null)
 			{
-				GD.PushError("Skeleton part dissolve shader could not be loaded.");
+				GameLogger.Error("SkeletonPart", "Skeleton part dissolve shader could not be loaded.");
 				return;
 			}
 			for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)

@@ -7,8 +7,12 @@
 [ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="6_chest"]
 [ext_resource type="PackedScene" uid="uid://cy3gqhpnhp0mf" path="res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn" id="7_e5sna"]
 [ext_resource type="PackedScene" uid="uid://dlrdgx8dhcuyy" path="res://entity/buildings/StoneWall.tscn" id="8_vjnli"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="10_q36gs"]
 [ext_resource type="PackedScene" uid="uid://c67t3hjqpmc6a" path="res://entity/interact/trading_stand.tscn" id="11_1stcl"]
+[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="11_n4wr7"]
 [ext_resource type="PackedScene" uid="uid://b4ndwt36f464f" path="res://entity/AnimatedEnemy/npc.tscn" id="11_sybwi"]
+[ext_resource type="Resource" uid="uid://dsfneviu7f7nf" path="res://inventory/items/equips/bow.tres" id="12_70npj"]
+[ext_resource type="Resource" uid="uid://v1wdihyiqcbq" path="res://inventory/items/arrow.tres" id="13_7hj75"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qcxwf"]
 sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
@@ -27,6 +31,22 @@ glow_enabled = true
 [sub_resource type="NavigationMesh" id="NavigationMesh_oelfw"]
 vertices = PackedVector3Array(1.7353516, 0.25, -2.159668, 3.4853516, 0.25, -2.409668, 3.4853516, 0.25, -37.909668, -34.51465, 0.25, -37.909668, -34.51465, 0.25, -0.90966797, 1.7353516, 0.25, -0.65966797, 4.9853516, 0.25, -2.409668, 5.2353516, 0.25, -0.65966797, 34.48535, 0.25, -0.90966797, 34.48535, 0.25, -37.909668, 2.7353516, 1, -1.409668, 2.7353516, 1, 1.340332, 4.2353516, 1, 1.340332, 4.2353516, 1, -1.409668, -34.51465, 0.25, 0.84033203, 1.7353516, 0.25, 0.59033203, 5.2353516, 0.25, 0.59033203, 34.48535, 0.25, 0.84033203, 3.4853516, 0.25, 37.840332, 3.4853516, 0.25, 2.340332, 1.7353516, 0.25, 2.090332, -34.51465, 0.25, 37.840332, 4.9853516, 0.25, 2.340332, 34.48535, 0.25, 37.840332)
 polygons = [PackedInt32Array(1, 0, 2), PackedInt32Array(2, 0, 3), PackedInt32Array(3, 0, 4), PackedInt32Array(0, 5, 4), PackedInt32Array(7, 6, 8), PackedInt32Array(8, 6, 9), PackedInt32Array(9, 6, 2), PackedInt32Array(6, 1, 2), PackedInt32Array(13, 12, 10), PackedInt32Array(10, 12, 11), PackedInt32Array(15, 14, 5), PackedInt32Array(5, 14, 4), PackedInt32Array(7, 8, 16), PackedInt32Array(16, 8, 17), PackedInt32Array(19, 18, 20), PackedInt32Array(20, 18, 21), PackedInt32Array(20, 21, 14), PackedInt32Array(14, 15, 20), PackedInt32Array(16, 17, 22), PackedInt32Array(22, 17, 23), PackedInt32Array(22, 23, 18), PackedInt32Array(18, 19, 22)]
+
+[sub_resource type="Resource" id="Resource_sp8n2"]
+script = ExtResource("10_q36gs")
+Item = ExtResource("11_n4wr7")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[sub_resource type="Resource" id="Resource_6d1oi"]
+script = ExtResource("10_q36gs")
+Item = ExtResource("12_70npj")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[sub_resource type="Resource" id="Resource_34rea"]
+script = ExtResource("10_q36gs")
+ItemCount = 101
+Item = ExtResource("13_7hj75")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="BaseScene" type="Node3D" unique_id=944606836]
 script = ExtResource("1_gf1bn")
@@ -78,10 +98,18 @@ spawn_path = NodePath("../LootChests")
 [node name="Chest" parent="." unique_id=1261187228 instance=ExtResource("6_chest")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9688804, 0.4, 5.77059)
 
-[node name="MeshInstance3D" type="MeshInstance3D" parent="Chest/InventoryComponent" parent_id_path=PackedInt32Array(1261187228, 1055442671) index="0" unique_id=1515148189]
+[node name="InventoryComponent" parent="Chest" index="3" unique_id=1055442671]
+MaxSlots = null
+Slots = null
+DropOnDeath = null
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chest/InventoryComponent" index="0" unique_id=1515148189]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6734619, 0)
 mesh = SubResource("QuadMesh_eg6r0")
 surface_material_override/0 = ExtResource("5_oelfw")
+
+[node name="HealthComponent" parent="Chest" index="5" unique_id=1182051469]
+to_display_name = null
 
 [node name="NavigationRegion3D" type="NavigationRegion3D" parent="." unique_id=905667666]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.0040283203, 0)
@@ -109,18 +137,51 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7910838, 0.85694325, 4.2841
 
 [node name="EnemySkeleton" parent="." unique_id=1051724412 instance=ExtResource("7_e5sna")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.315491, 0.8570043, 24.600708)
+Race = 2
+Skills = Array[int]([2])
+
+[node name="EnemyAIComponent" parent="EnemySkeleton" index="1" unique_id=1704726324]
+MoveSpeed = null
+CollectionRange = null
+PickupRetryDelayMs = null
+RescanInterval = null
+KillPriority = null
+CollectPriority = null
+LootPriority = null
+RepairPriority = null
+
+[node name="EquipmentComponent" parent="EnemySkeleton" index="2" unique_id=2078828129]
+VisualHandItemPosition = null
+VisualHandItemRotationDegrees = null
+VisualHandItemScale = null
+VisualUseItemPosition = null
+VisualUseItemRotationDegrees = null
+VisualUseItemScale = null
+Slots = Array[ExtResource("10_q36gs")]([SubResource("Resource_sp8n2"), SubResource("Resource_6d1oi"), SubResource("Resource_34rea")])
+DropOnDeath = null
+MinSlotsForDeathChest = null
+
+[node name="CombatStatsComponent" parent="EnemySkeleton" index="4" unique_id=850477259]
+Constitution = null
+
+[node name="HealthComponent" parent="EnemySkeleton" index="5" unique_id=1182051469]
+RequiredToolType = null
+HideHealthBar = null
+to_display_name = null
+
+[node name="EnemyCombatAIComponent" parent="EnemySkeleton" index="10" unique_id=491662571]
+MoveSpeed = null
+BowMaxRange = null
+AttackCooldown = null
 
 [node name="StoneWall" parent="." unique_id=1924824913 instance=ExtResource("8_vjnli")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -13.392151, -0.13824463, 13.668579)
 
 [node name="InventoryComponent" parent="StoneWall" index="2" unique_id=1914823812]
+Slots = Array[ExtResource("10_q36gs")]([SubResource("Resource_sp8n2"), SubResource("Resource_6d1oi"), SubResource("Resource_34rea")])
 DropOnDeath = null
-MinSlotsForDeathChest = null
-
-[node name="HealthComponent" parent="StoneWall" index="3" unique_id=1182051469]
-RequiredToolType = null
-HideHealthBar = null
 
 [editable path="Chest"]
 [editable path="Chest/HealthComponent"]
+[editable path="EnemySkeleton"]
 [editable path="StoneWall"]

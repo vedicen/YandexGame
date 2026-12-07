@@ -20,7 +20,7 @@ public partial class WeaponDamageZone : Area3D
 
         AreaEntered += OnAreaEntered;
 
-        GD.Print($"[Combat] Damage zone ready: {GetPath()}, mask={CollisionMask}.");
+        GameLogger.Info("WeaponDamageZone", $"[Combat] Damage zone ready: {GetPath()}, mask={CollisionMask}.");
     }
 
     public void Configure(AnimatedEntity attacker, Weapon weapon)
@@ -39,7 +39,7 @@ public partial class WeaponDamageZone : Area3D
 
         if (_attacker == null || _weapon is not MeleeWeapon)
         {
-            GD.Print("[Combat] Swing rejected: missing attacker or melee weapon.");
+            GameLogger.Info("WeaponDamageZone", "[Combat] Swing rejected: missing attacker or melee weapon.");
             SetActive(false);
             return;
         }
@@ -48,7 +48,7 @@ public partial class WeaponDamageZone : Area3D
 
         if (_impulse <= 0)
         {
-            GD.Print("[Combat] Swing rejected: non-positive impulse.");
+            GameLogger.Info("WeaponDamageZone", "[Combat] Swing rejected: non-positive impulse.");
             SetActive(false);
             return;
         }
@@ -57,14 +57,14 @@ public partial class WeaponDamageZone : Area3D
         _attackId = ++_nextAttackId;
         SetActive(true);
 
-        GD.Print($"[Combat] Swing started: attacker={_attacker.Name}, " +
+        GameLogger.Info("WeaponDamageZone", $"[Combat] Swing started: attacker={_attacker.Name}, " +
             $"weapon={_weapon.DisplayName}, impulse={_impulse:0.##}.");
     }
 
     public void EndSwing()
     {
         if (_swingActive)
-            GD.Print($"[Combat] Swing ended: remaining impulse={_impulse:0.##}.");
+            GameLogger.Info("WeaponDamageZone", $"[Combat] Swing ended: remaining impulse={_impulse:0.##}.");
 
         _swingActive = false;
         _impulse = 0;
@@ -116,7 +116,7 @@ public partial class WeaponDamageZone : Area3D
 
         _impulse -= (target as AnimatedEntity)?.CombatStats?.Constitution ?? 0;
 
-        GD.Print($"[Combat] HIT: attacker={_attacker.Name}, " +
+        GameLogger.Info("WeaponDamageZone", $"[Combat] HIT: attacker={_attacker.Name}, " +
             $"target={target.Name}, bone={boneHitbox.BoneName}, " +
             $"damage={damage:0.##}, remainingImpulse={_impulse:0.##}.");
 
@@ -127,7 +127,7 @@ public partial class WeaponDamageZone : Area3D
             _swingActive = false;
             SetActive(false);
 
-            GD.Print("[Combat] Damage zone disabled: impulse depleted.");
+            GameLogger.Info("WeaponDamageZone", "[Combat] Damage zone disabled: impulse depleted.");
         }
     }
 

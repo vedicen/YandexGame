@@ -17,7 +17,7 @@ public partial class AnimatedEntity : Entity
 		AnimationPlayer sourcePlayer = FindAnimationPlayer(sourceRoot);
 		if (sourcePlayer == null)
 		{
-			GD.PushWarning($"Animation source for '{targetName}' has no AnimationPlayer.");
+			GameLogger.Warning("AnimatedEntity.Animation", $"Animation source for '{targetName}' has no AnimationPlayer.");
 			sourceRoot.Free();
 			return false;
 		}
@@ -32,7 +32,7 @@ public partial class AnimatedEntity : Entity
 			if (attackAnimation == null)
 			{
 				sourceRoot.Free();
-				GD.PushWarning($"Animation source for '{targetName}' could not be duplicated.");
+				GameLogger.Warning("AnimatedEntity.Animation", $"Animation source for '{targetName}' could not be duplicated.");
 				return false;
 			}
 
@@ -50,14 +50,14 @@ public partial class AnimatedEntity : Entity
 			if (turnBowBodyRight && !RotateFirstUpperBodyBoneRight(attackAnimation, targetName))
 			{
 				sourceRoot.Free();
-				GD.PushWarning($"Bow animation '{targetName}' has no upper-body rotation track to turn.");
+				GameLogger.Warning("AnimatedEntity.Animation", $"Bow animation '{targetName}' has no upper-body rotation track to turn.");
 				return false;
 			}
 
 			if (!hasUpperBodyTrack)
 			{
 				sourceRoot.Free();
-				GD.PushWarning($"Animation source for '{targetName}' has no recognizable upper-body bone tracks.");
+				GameLogger.Warning("AnimatedEntity.Animation", $"Animation source for '{targetName}' has no recognizable upper-body bone tracks.");
 				return false;
 			}
 
@@ -69,7 +69,7 @@ public partial class AnimatedEntity : Entity
 					!RaiseFirstUpperBodyBone(crouchedAnimation, crouchedTargetName))
 				{
 					sourceRoot.Free();
-					GD.PushWarning($"Bow animation '{targetName}' has no upper-body rotation track to raise.");
+					GameLogger.Warning("AnimatedEntity.Animation", $"Bow animation '{targetName}' has no upper-body rotation track to raise.");
 					return false;
 				}
 			}
@@ -81,7 +81,7 @@ public partial class AnimatedEntity : Entity
 			return true;
 		}
 
-		GD.PushWarning($"Animation source for '{targetName}' has no playable animation.");
+		GameLogger.Warning("AnimatedEntity.Animation", $"Animation source for '{targetName}' has no playable animation.");
 		sourceRoot.Free();
 		return false;
 	}
@@ -144,7 +144,7 @@ public partial class AnimatedEntity : Entity
 
 		if (availableAnimations.Count == 0)
 		{
-			GD.PushError("No usable locomotion animations were assigned to AnimatedEntity.");
+			GameLogger.Error("AnimatedEntity.Animation", "No usable locomotion animations were assigned to AnimatedEntity.");
 			return;
 		}
 		_availableAnimationNames = availableAnimations.ToArray();
@@ -305,11 +305,11 @@ public partial class AnimatedEntity : Entity
 		if ((animationName is "Attack1" or "Attack2") && EquippedHandItem?.ActionAnimationScene != null)
 			animationName = "ItemAction";
 
-		GD.Print($"[Animation] One-shot requested: entity={Name}, animation={animationName}.");
+		GameLogger.Info("AnimatedEntity.Animation", $"[Animation] One-shot requested: entity={Name}, animation={animationName}.");
 		if (string.IsNullOrWhiteSpace(animationName) || _animationPlayer == null ||
 			!_animationPlayer.HasAnimation(RuntimeLibraryPrefix + animationName))
 		{
-			GD.PushWarning($"No one-shot animation '{animationName}' is configured for {Name}.");
+			GameLogger.Warning("AnimatedEntity.Animation", $"No one-shot animation '{animationName}' is configured for {Name}.");
 			return;
 		}
 		if (Multiplayer.HasMultiplayerPeer() && GetMultiplayerAuthority() != Multiplayer.GetUniqueId())
@@ -327,7 +327,7 @@ public partial class AnimatedEntity : Entity
 		if (Multiplayer.HasMultiplayerPeer() && Multiplayer.GetRemoteSenderId() != 0 &&
 			Multiplayer.GetRemoteSenderId() != GetMultiplayerAuthority())
 		{
-			GD.PushWarning($"Rejected one-shot animation '{animationName}' from peer {Multiplayer.GetRemoteSenderId()}.");
+			GameLogger.Warning("AnimatedEntity.Animation", $"Rejected one-shot animation '{animationName}' from peer {Multiplayer.GetRemoteSenderId()}.");
 			return;
 		}
 		if (_animationTree == null || _animationPlayer == null ||
@@ -367,7 +367,7 @@ public partial class AnimatedEntity : Entity
 		AnimationPlayer sourcePlayer = FindAnimationPlayer(sourceRoot);
 		if (sourcePlayer == null)
 		{
-			GD.PushWarning($"Animation source for '{targetName}' has no AnimationPlayer.");
+			GameLogger.Warning("AnimatedEntity.Animation", $"Animation source for '{targetName}' has no AnimationPlayer.");
 			sourceRoot.Free();
 			return;
 		}
@@ -384,7 +384,7 @@ public partial class AnimatedEntity : Entity
 			return;
 		}
 
-		GD.PushWarning($"Animation source for '{targetName}' has no playable animation.");
+		GameLogger.Warning("AnimatedEntity.Animation", $"Animation source for '{targetName}' has no playable animation.");
 		sourceRoot.Free();
 	}
 
@@ -429,11 +429,11 @@ public partial class AnimatedEntity : Entity
 		if (animationName is "Attack1" or "Attack2")
 		{
 			WeaponDamageZone damageZone = GetWeaponDamageZone();
-			GD.Print($"[Combat] Applying attack: entity={Name}, attack={animationName}, " +
+			GameLogger.Info("AnimatedEntity.Animation", $"[Combat] Applying attack: entity={Name}, attack={animationName}, " +
 				$"authority={GetMultiplayerAuthority()}, localPeer={(Multiplayer.HasMultiplayerPeer() ? Multiplayer.GetUniqueId() : 1)}, " +
 				$"damageZone={damageZone?.GetPath().ToString() ?? "<missing>"}, animationTreeReady=True.");
 			if (damageZone == null)
-				GD.PushWarning($"[Combat] Cannot start attack: entity '{GetPath()}' has no WeaponDamageZone under it.");
+				GameLogger.Warning("AnimatedEntity.Animation", $"[Combat] Cannot start attack: entity '{GetPath()}' has no WeaponDamageZone under it.");
 			else
 			{
 				WeaponScene weaponScene = EquippedWeaponScene;

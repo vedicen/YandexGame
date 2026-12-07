@@ -174,12 +174,12 @@ public partial class NetworkManager : Node3D
 
         if (isClient)
         {
-            GD.Print("[AutoStart] Запуск в режиме КЛИЕНТА...");
+            GameLogger.Info("NetworkManager", "[AutoStart] Запуск в режиме КЛИЕНТА...");
             JoinGame(DefaultIp);
         }
         else
         {
-            GD.Print("[AutoStart] Запуск в режиме ХОСТА...");
+            GameLogger.Info("NetworkManager", "[AutoStart] Запуск в режиме ХОСТА...");
             HostGame();
         }
     }
@@ -191,12 +191,12 @@ public partial class NetworkManager : Node3D
 
 		if (error != Error.Ok)
 		{
-			GD.PrintErr($"Не удалось создать сервер: {error}");
+			GameLogger.Error("NetworkManager", $"Не удалось создать сервер: {error}");
 			return;
 		}
 
 		Multiplayer.MultiplayerPeer = peer;
-		GD.Print("Сервер успешно запущен!");
+		GameLogger.Info("NetworkManager", "Сервер успешно запущен!");
 
 		// Спавним хоста
 		NicknameManager.LoadOrCreate();
@@ -217,7 +217,7 @@ public partial class NetworkManager : Node3D
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		if (!await SaveActiveWorld())
-			GD.PushError($"Failed to initialize save slot {WorldSaveStore.ActiveSlot}.");
+			GameLogger.Error("NetworkManager", $"Failed to initialize save slot {WorldSaveStore.ActiveSlot}.");
 	}
 
 	public async Task<bool> SaveActiveWorld()
@@ -269,7 +269,7 @@ public partial class NetworkManager : Node3D
 		PackedScene scene = GD.Load<PackedScene>(savedBuilding.ScenePath);
 		if (scene == null)
 		{
-			GD.PushWarning($"Cannot restore building '{savedBuilding.Name}': scene '{savedBuilding.ScenePath}' is unavailable.");
+			GameLogger.Warning("NetworkManager", $"Cannot restore building '{savedBuilding.Name}': scene '{savedBuilding.ScenePath}' is unavailable.");
 			return;
 		}
 
@@ -287,17 +287,17 @@ public partial class NetworkManager : Node3D
 
 		if (error != Error.Ok)
 		{
-			GD.PrintErr($"Не удалось подключиться: {error}");
+			GameLogger.Error("NetworkManager", $"Не удалось подключиться: {error}");
 			return;
 		}
 
 		Multiplayer.MultiplayerPeer = peer;
-		GD.Print($"Подключение к {ip}...");
+		GameLogger.Info("NetworkManager", $"Подключение к {ip}...");
 	}
 
 	private void OnPeerConnected(long id)
 	{
-		GD.Print($"Игрок подключился: {id}");
+		GameLogger.Info("NetworkManager", $"Игрок подключился: {id}");
 		if (!Multiplayer.IsServer())
 			return;
 
@@ -308,7 +308,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnPeerDisconnected(long id)
 	{
-		GD.Print($"Игрок отключился: {id}");
+		GameLogger.Info("NetworkManager", $"Игрок отключился: {id}");
 		if (_playerNicknames.TryGetValue(id, out string nickname) &&
 			PlayersContainer?.GetNodeOrNull<Player>(id.ToString()) is Player disconnectedPlayer)
 		{
@@ -330,7 +330,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnConnectedToServer()
 	{
-		GD.Print("Подключение к серверу установлено. Ожидаем репликацию игрока...");
+		GameLogger.Info("NetworkManager", "Подключение к серверу установлено. Ожидаем репликацию игрока...");
 		// MultiplayerSpawner replicates the server-created player, including late joins.
 		foreach (Node node in GetTree().GetNodesInGroup("animated_entities"))
 			if (node is AnimatedEntity entity)
@@ -339,7 +339,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnConnectionFailed()
 	{
-		GD.PrintErr("Не удалось подключиться к серверу.");
+		GameLogger.Error("NetworkManager", "Не удалось подключиться к серверу.");
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -387,7 +387,7 @@ public partial class NetworkManager : Node3D
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void RejectPlayerNickname(string reason)
 	{
-		GD.PrintErr($"Подключение отклонено: {reason}");
+		GameLogger.Error("NetworkManager", $"Подключение отклонено: {reason}");
 		Multiplayer.MultiplayerPeer?.Close();
 		GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
 	}
@@ -424,13 +424,13 @@ public partial class NetworkManager : Node3D
 		if (PlayersContainer?.GetNodeOrNull(id.ToString()) != null) return;
 		if (PlayerScene == null)
 		{
-			GD.PrintErr("PlayerScene не назначена в Инспекторе!");
+			GameLogger.Error("NetworkManager", "PlayerScene не назначена в Инспекторе!");
 			return;
 		}
 
 		if (PlayersContainer == null)
 		{
-			GD.PrintErr("PlayersContainer не найден. Проверь узел 'Players' в сцене.");
+			GameLogger.Error("NetworkManager", "PlayersContainer не найден. Проверь узел 'Players' в сцене.");
 			return;
 		}
 
@@ -455,13 +455,13 @@ public partial class NetworkManager : Node3D
 	{
 		if (!Multiplayer.IsServer())
 		{
-			GD.PrintErr("Enemies can only be spawned by the server.");
+			GameLogger.Error("NetworkManager", "Enemies can only be spawned by the server.");
 			return;
 		}
 
 		if (EnemyScene == null || EnemiesContainer == null)
 		{
-			GD.PrintErr("EnemyScene or EnemiesContainer is not assigned.");
+			GameLogger.Error("NetworkManager", "EnemyScene or EnemiesContainer is not assigned.");
 			return;
 		}
 
@@ -510,7 +510,7 @@ public partial class NetworkManager : Node3D
 		Node3D building = scene.Instantiate<Node3D>();
 		if (building == null)
 		{
-			GD.PushError($"Building scene '{scene.ResourcePath}' must have a Node3D root.");
+			GameLogger.Error("NetworkManager", $"Building scene '{scene.ResourcePath}' must have a Node3D root.");
 			return null;
 		}
 
@@ -552,7 +552,7 @@ public partial class NetworkManager : Node3D
 		PackedScene scene = GD.Load<PackedScene>(scenePath);
 		if (scene == null)
 		{
-			GD.PushError($"Cannot sync building '{buildingId}': scene '{scenePath}' could not be loaded.");
+			GameLogger.Error("NetworkManager", $"Cannot sync building '{buildingId}': scene '{scenePath}' could not be loaded.");
 			return;
 		}
 

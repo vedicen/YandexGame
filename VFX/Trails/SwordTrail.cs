@@ -68,7 +68,7 @@ public partial class SwordTrail : MeshInstance3D
 
         if (_bladeBase == null || _bladeTip == null)
         {
-            GD.PushError("[SwordTrail] Blade markers are not configured!");
+            GameLogger.Error("SwordTrail", "[SwordTrail] Blade markers are not configured!");
             return;
         }
 

@@ -51,7 +51,7 @@ public partial class RangedWeapon : Weapon
     {
         if (ProjectileScene == null || projectile?.Model == null)
         {
-            GD.PushError(
+            GameLogger.Error("RangedWeapon", 
                 $"Ranged weapon '{DisplayName}' cannot spawn a projectile: " +
                 $"weapon={ResourcePath}, scene={ProjectileScene?.ResourcePath ?? "<null>"}, " +
                 $"projectile={projectile?.ResourcePath ?? "<null>"}, " +
@@ -62,14 +62,14 @@ public partial class RangedWeapon : Weapon
         if (!float.IsFinite(direction.X) || !float.IsFinite(direction.Y) || !float.IsFinite(direction.Z) ||
             direction.LengthSquared() <= 0.0001f)
         {
-            GD.PushError($"Ranged weapon '{DisplayName}': projectile direction is invalid ({direction}).");
+            GameLogger.Error("RangedWeapon", $"Ranged weapon '{DisplayName}': projectile direction is invalid ({direction}).");
             return null;
         }
 
         Node spawnParent = ResolveSpawnParent(attacker, parent);
         if (spawnParent == null)
         {
-            GD.PushError(
+            GameLogger.Error("RangedWeapon", 
                 $"Ranged weapon '{DisplayName}': no valid parent found for projectile '{projectileName}' " +
                 $"(passed parent={DescribeNode(parent)}, attacker={DescribeNode(attacker)}).");
             return null;
@@ -77,7 +77,7 @@ public partial class RangedWeapon : Weapon
 
         if (!ReferenceEquals(spawnParent, parent))
         {
-            GD.Print($"[Ranged] Passed parent was invalid ({DescribeNode(parent)}); " +
+            GameLogger.Info("RangedWeapon", $"[Ranged] Passed parent was invalid ({DescribeNode(parent)}); " +
                 $"using fallback parent {spawnParent.GetPath()}.");
         }
 
@@ -86,7 +86,7 @@ public partial class RangedWeapon : Weapon
             Node node = ProjectileScene.Instantiate();
             if (node is not WeaponProjectileScene instance)
             {
-                GD.PushError(
+                GameLogger.Error("RangedWeapon", 
                     $"Projectile scene '{ProjectileScene.ResourcePath}' root is '{node?.GetType().Name ?? "<null>"}', " +
                     "expected WeaponProjectileScene (на корне сцены должен висеть скрипт WeaponProjectileScene).");
                 node?.QueueFree();
@@ -103,7 +103,7 @@ public partial class RangedWeapon : Weapon
         }
         catch (System.Exception e)
         {
-            GD.PushError($"Ranged weapon '{DisplayName}': exception while spawning projectile '{projectileName}': {e}");
+            GameLogger.Error("RangedWeapon", $"Ranged weapon '{DisplayName}': exception while spawning projectile '{projectileName}': {e}");
             return null;
         }
     }

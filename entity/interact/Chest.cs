@@ -48,7 +48,7 @@ public partial class Chest : interact_obj
     {
         if (InventoryService.Instance == null)
         {
-            GD.PushError("Cannot open chest: InventoryService is unavailable.");
+            GameLogger.Error("Chest", "Cannot open chest: InventoryService is unavailable.");
             return;
         }
 

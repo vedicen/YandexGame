@@ -51,22 +51,22 @@ public partial class EnemyAIComponent : Node
         _owner = GetParent() as AnimatedEntity;
         if (_owner == null)
         {
-            GD.PushError("EnemyAIComponent must be a child of AnimatedEntity.");
+            GameLogger.Error("EnemyAIComponent", "EnemyAIComponent must be a child of AnimatedEntity.");
             return;
         }
 
         if (DetectionArea == null)
         {
-            GD.PushError("DetectionArea is not assigned.");
+            GameLogger.Error("EnemyAIComponent", "DetectionArea is not assigned.");
             return;
         }
 
         _navigationAgent = _owner.GetNodeOrNull<NavigationAgent3D>("NavigationAgent3D");
         _combatAI = _owner.GetNodeOrNull<EnemyCombatAIComponent>("EnemyCombatAIComponent");
         if (_combatAI == null)
-            GD.PushError($"Enemy '{_owner.Name}' requires an EnemyCombatAIComponent child.");
+            GameLogger.Error("EnemyAIComponent", $"Enemy '{_owner.Name}' requires an EnemyCombatAIComponent child.");
         if (_navigationAgent == null)
-            GD.PushWarning($"Enemy '{_owner.Name}' has no NavigationAgent3D; AI will move directly toward tasks.");
+            GameLogger.Warning("EnemyAIComponent", $"Enemy '{_owner.Name}' has no NavigationAgent3D; AI will move directly toward tasks.");
 
         DetectionArea.BodyEntered += OnBodyEntered;
         DetectionArea.BodyExited += OnBodyExited;
@@ -323,7 +323,7 @@ public partial class EnemyAIComponent : Node
         target.CurrentTaskOwner = _owner;
         data.State = TaskData.TaskStates.InProgress;
         SetActiveTask(new AITask(target, data));
-        GD.Print($"{_owner.Name} accepted collection task from {target.Name}");
+        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} accepted collection task from {target.Name}");
     }
 
     private void TryAcceptLootTask(Chest target)
@@ -343,7 +343,7 @@ public partial class EnemyAIComponent : Node
         target.CurrentTaskOwner = _owner;
         data.State = TaskData.TaskStates.InProgress;
         SetActiveTask(new AITask(target, data));
-        GD.Print($"{_owner.Name} accepted loot task from {target.Name}");
+        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} accepted loot task from {target.Name}");
     }
 
     private void AssignKillTask(AnimatedEntity target)
@@ -355,7 +355,7 @@ public partial class EnemyAIComponent : Node
         };
 
         SetActiveTask(new AITask(target, data));
-        GD.Print($"{_owner.Name} assigned kill task for {target.Name}");
+        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} assigned kill task for {target.Name}");
     }
 
     private void SetActiveTask(AITask task)
@@ -447,7 +447,7 @@ public partial class EnemyAIComponent : Node
     {
         if (target is not PickUpObj pickup)
         {
-            GD.PushError($"Collection task target '{target.Name}' is not a PickUpObj.");
+            GameLogger.Error("EnemyAIComponent", $"Collection task target '{target.Name}' is not a PickUpObj.");
             ReleaseActiveTask(completed: false);
             return;
         }
@@ -455,7 +455,7 @@ public partial class EnemyAIComponent : Node
         InventoryService inventoryService = InventoryService.Instance;
         if (inventoryService == null)
         {
-            GD.PushError("Cannot collect item: InventoryService is unavailable.");
+            GameLogger.Error("EnemyAIComponent", "Cannot collect item: InventoryService is unavailable.");
             ReleaseActiveTask(completed: false);
             return;
         }
@@ -472,7 +472,7 @@ public partial class EnemyAIComponent : Node
         }
 
         ReleaseActiveTask(completed: true);
-        GD.Print($"{_owner.Name} collected {targetName}");
+        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} collected {targetName}");
     }
 
     private void LootChest(Entity target)
@@ -486,7 +486,7 @@ public partial class EnemyAIComponent : Node
         InventoryService inventoryService = InventoryService.Instance;
         if (inventoryService == null)
         {
-            GD.PushError("Cannot loot chest: InventoryService is unavailable.");
+            GameLogger.Error("EnemyAIComponent", "Cannot loot chest: InventoryService is unavailable.");
             IgnoreAndReleaseLootTask(chest);
             return;
         }
@@ -501,7 +501,7 @@ public partial class EnemyAIComponent : Node
         if (!ChestHasLoot(chest))
         {
             ReleaseActiveTask(completed: true);
-            GD.Print($"{_owner.Name} looted {chestName}");
+            GameLogger.Info("EnemyAIComponent", $"{_owner.Name} looted {chestName}");
         }
     }
 

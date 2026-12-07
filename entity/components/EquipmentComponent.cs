@@ -70,7 +70,7 @@ public partial class EquipmentComponent : InventoryComponent
         int index = GetArmorSlotIndex(armor.Kind);
         if (!TryGetArmorSlot(index, out ArmorSlot slot) || slot != armor.Kind)
         {
-            GD.PushError($"EquipmentComponent: cannot initialize {armor.Kind} armor; its inventory slot is unavailable.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: cannot initialize {armor.Kind} armor; its inventory slot is unavailable.");
             return;
         }
 
@@ -81,7 +81,7 @@ public partial class EquipmentComponent : InventoryComponent
     {
         if (!Valid(index))
         {
-            GD.PushError($"EquipmentComponent: cannot initialize {equipmentName}; inventory slot {index} is unavailable.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: cannot initialize {equipmentName}; inventory slot {index} is unavailable.");
             return;
         }
 
@@ -91,7 +91,7 @@ public partial class EquipmentComponent : InventoryComponent
             if (IsSameItemResource(current.Item, item))
                 return;
 
-            GD.PushError($"EquipmentComponent: cannot initialize {equipmentName}; inventory slot {index} already contains '{current.Item.DisplayName}'.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: cannot initialize {equipmentName}; inventory slot {index} already contains '{current.Item.DisplayName}'.");
             return;
         }
 
@@ -154,9 +154,9 @@ public partial class EquipmentComponent : InventoryComponent
             else if (slot is Slot.Weapon or Slot.RangedWeapon)
             {
                 if (slot == Slot.RangedWeapon)
-                    GD.PushError("EquipmentComponent: Could not find a left-hand bone; ranged weapon slot is unavailable.");
+                    GameLogger.Error("EquipmentComponent", "EquipmentComponent: Could not find a left-hand bone; ranged weapon slot is unavailable.");
                 else
-                    GD.PushError("EquipmentComponent: Could not find a right-hand bone; weapon slot is unavailable.");
+                    GameLogger.Error("EquipmentComponent", "EquipmentComponent: Could not find a right-hand bone; weapon slot is unavailable.");
                 continue;
             }
             else
@@ -164,7 +164,7 @@ public partial class EquipmentComponent : InventoryComponent
                 slotNode = new Node3D { Name = $"{slot}Slot" };
                 _modelRoot.AddChild(slotNode);
                 if (slot == Slot.Feet && _skeleton != null)
-                    GD.PushWarning("EquipmentComponent: No foot bone found; Feet slot is attached to the model root.");
+                    GameLogger.Warning("EquipmentComponent", "EquipmentComponent: No foot bone found; Feet slot is attached to the model root.");
             }
 
             _slots[slot] = slotNode;
@@ -238,7 +238,7 @@ public partial class EquipmentComponent : InventoryComponent
         {
             if (_pendingEquipment.Count > 0)
             {
-                GD.PushWarning("EquipmentComponent: Model or Skeleton3D is not ready yet; queued equipment will be applied when Equip is called again.");
+                GameLogger.Warning("EquipmentComponent", "EquipmentComponent: Model or Skeleton3D is not ready yet; queued equipment will be applied when Equip is called again.");
             }
             return;
         }
@@ -274,7 +274,7 @@ public partial class EquipmentComponent : InventoryComponent
     {
         if (clothingScene == null)
         {
-            GD.PushError($"EquipmentComponent: No scene provided for {slot}.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: No scene provided for {slot}.");
             return;
         }
 
@@ -294,14 +294,14 @@ public partial class EquipmentComponent : InventoryComponent
     {
         if (!_slots.TryGetValue(slot, out Node3D slotNode))
         {
-            GD.PushError($"EquipmentComponent: Slot {slot} is not ready; check that the model root exists.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: Slot {slot} is not ready; check that the model root exists.");
             return;
         }
 
         Node clothing = clothingScene.Instantiate();
         if (clothing == null)
         {
-            GD.PushError($"EquipmentComponent: Could not instantiate equipment scene for {slot}.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: Could not instantiate equipment scene for {slot}.");
             return;
         }
 
@@ -358,7 +358,7 @@ public partial class EquipmentComponent : InventoryComponent
         Slot weaponSlot = GetHandSlot(weapon);
         if (!_slots.TryGetValue(weaponSlot, out Node3D slotNode) || slotNode == null)
         {
-            GD.PushError($"EquipmentComponent: {weaponSlot} is unavailable; check the corresponding hand bone.");
+            GameLogger.Error("EquipmentComponent", $"EquipmentComponent: {weaponSlot} is unavailable; check the corresponding hand bone.");
             return;
         }
 
@@ -427,7 +427,7 @@ public partial class EquipmentComponent : InventoryComponent
             Node instance = item.HandItemScene.Instantiate();
             if (instance is not Node3D sceneRoot)
             {
-                GD.PushError($"Hand item scene '{item.HandItemScene.ResourcePath}' root must be Node3D.");
+                GameLogger.Error("EquipmentComponent", $"Hand item scene '{item.HandItemScene.ResourcePath}' root must be Node3D.");
                 instance?.QueueFree();
                 return null;
             }
@@ -439,7 +439,7 @@ public partial class EquipmentComponent : InventoryComponent
         }
         else
         {
-            GD.PushError($"Hand item '{item.DisplayName}' has neither HandItemScene nor Model.");
+            GameLogger.Error("EquipmentComponent", $"Hand item '{item.DisplayName}' has neither HandItemScene nor Model.");
             return null;
         }
 
@@ -475,7 +475,7 @@ public partial class EquipmentComponent : InventoryComponent
                 if (child is WeaponScene attachedWeapon && !child.IsQueuedForDeletion())
                 {
                     _equipped[slot] = attachedWeapon;
-                    GD.PushWarning($"[Combat] Recovered equipped weapon reference from slot: {attachedWeapon.GetPath()}.");
+                    GameLogger.Warning("EquipmentComponent", $"[Combat] Recovered equipped weapon reference from slot: {attachedWeapon.GetPath()}.");
                     return attachedWeapon;
                 }
             }

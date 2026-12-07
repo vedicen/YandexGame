@@ -73,7 +73,7 @@ public partial class AnimatedEntity : Entity
 		Inventory = _equipmentComponent;
 		if (_equipmentComponent == null)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' requires an EquipmentComponent.");
+			GameLogger.Error("AnimatedEntity", $"AnimatedEntity '{Name}' requires an EquipmentComponent.");
 			return;
 		}
 
@@ -96,7 +96,7 @@ public partial class AnimatedEntity : Entity
 		_animationPlayer = FindAnimationPlayer(_modelRoot);
 		if (_animationPlayer == null)
 		{
-			GD.PrintErr("The assigned model does not contain an AnimationPlayer.");
+			GameLogger.Error("AnimatedEntity", "The assigned model does not contain an AnimationPlayer.");
 			return;
 		}
 
@@ -163,7 +163,7 @@ public partial class AnimatedEntity : Entity
 		if (attackActive)
 		{
 			if (!_attackWasActive)
-				GD.Print($"[Combat] Attack animation active: entity={Name}, attack={_replicatedAttack}.");
+				GameLogger.Info("AnimatedEntity", $"[Combat] Attack animation active: entity={Name}, attack={_replicatedAttack}.");
 			_attackWasActive = true;
 			return;
 		}
@@ -172,7 +172,7 @@ public partial class AnimatedEntity : Entity
 			return;
 
 		_attackWasActive = false;
-		GD.Print($"[Combat] Attack animation finished: entity={Name}, attack={_replicatedAttack}.");
+		GameLogger.Info("AnimatedEntity", $"[Combat] Attack animation finished: entity={Name}, attack={_replicatedAttack}.");
 		WeaponScene weaponScene = EquippedWeaponScene;
 		if (weaponScene != null)
 			weaponScene.EndSwing();

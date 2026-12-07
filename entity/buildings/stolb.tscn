@@ -22,7 +22,7 @@ shape = SubResource("BoxShape3D_eg6r0")
 
 [node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
 Slots = Array[ExtResource("2_lleu5")]([SubResource("Resource_aox22")])
-DropOnDeath = 1
+DropOnDeath = 0
 MinSlotsForDeathChest = 20
 
 [node name="CSGBox3D" type="CSGBox3D" parent="." index="5" unique_id=1575722992]

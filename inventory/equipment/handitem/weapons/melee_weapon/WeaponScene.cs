@@ -29,7 +29,7 @@ public partial class WeaponScene : Node3D
 
         if (bladeBase == null || bladeTip == null)
         {
-            GD.PushError(
+            GameLogger.Error("WeaponScene", 
                 $"WeaponScene '{Name}': BladeBase or BladeTip not found."
             );
             return;
@@ -37,7 +37,7 @@ public partial class WeaponScene : Node3D
 
         if (_trail == null)
         {
-            GD.PushError(
+            GameLogger.Error("WeaponScene", 
                 $"WeaponScene '{Name}' requires a SwordTrail node."
             );
             return;

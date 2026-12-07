@@ -22,7 +22,7 @@ public partial class PlayerStateMachine : Node
         Previous = Current;
         Current = next;
         Enter(next);
-        GD.Print($"[BuildDebug][State] {previous} -> {Current}; canMove={CanMove}, canLook={CanLook}, " +
+        GameLogger.Info("PlayerStateMachine", $"[BuildDebug][State] {previous} -> {Current}; canMove={CanMove}, canLook={CanLook}, " +
             $"inputEnabled={(GetParent() as Player)?.playerInputComponent?.IsInputEnabled}, " +
             $"mouseMode={Input.MouseMode}.");
         Changed?.Invoke(next);

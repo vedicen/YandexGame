@@ -25,7 +25,7 @@ public partial class TradingStand : interact_obj
     {
         if (!GodotObject.IsInstanceValid(npc_owner))
         {
-            GD.PushError($"Trading stand '{Name}' requires a valid npc_owner.");
+            GameLogger.Error("TradingStand", $"Trading stand '{Name}' requires a valid npc_owner.");
             return;
         }
         if (npc_owner.IsTrading || !player.BeginTrading(this)) return;

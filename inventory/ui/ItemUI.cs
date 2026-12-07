@@ -166,7 +166,10 @@ public partial class ItemUI : PanelContainer
             return default;
         if (_isTradeOffer)
         {
-            SetDragPreview(new Label { Text = $"{_displayItem.DisplayName} • {_tradePrice} золотых" });
+            Label preview = UIDragPreview.Create($"{_displayItem.DisplayName} • {_tradePrice} золотых");
+            if (preview == null)
+                return default;
+            SetDragPreview(preview);
             return new Godot.Collections.Dictionary
             {
                 ["trade_offer"] = true,
@@ -178,7 +181,10 @@ public partial class ItemUI : PanelContainer
 
         if (_isTradeOffer || Inventory?.Valid(Index) != true || Inventory.Slots[Index] == null ||
             _tradeMode && Inventory.Slots[Index].Item.SalePrice <= 0) return default;
-        SetDragPreview(new Label { Text = Inventory.Slots[Index].Item.DisplayName });
+        Label itemPreview = UIDragPreview.Create(Inventory.Slots[Index].Item.DisplayName);
+        if (itemPreview == null)
+            return default;
+        SetDragPreview(itemPreview);
         return new Godot.Collections.Dictionary
         {
             ["source"] = Inventory.GetPath().ToString(),

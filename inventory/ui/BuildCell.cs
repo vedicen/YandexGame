@@ -25,7 +25,7 @@ public partial class BuildCell : Button
             .Select(s => $"{s.Item.DisplayName}: {s.ItemCount}") ?? System.Array.Empty<string>());
         Disabled = !available;
         Modulate = available ? Colors.White : new Color(0.55f, 0.55f, 0.55f, 0.8f);
-        GD.Print($"[BuildDebug][Cell] bound='{recipe?.DisplayName ?? "<null>"}', available={available}, " +
+        GameLogger.Info("BuildCell", $"[BuildDebug][Cell] bound='{recipe?.DisplayName ?? "<null>"}', available={available}, " +
             $"disabled={Disabled}, costs={_cost.Text.Replace("\n", ", ")}.");
         if (recipe?.BuildingScene == null) return;
         if (_model != null)

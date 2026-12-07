@@ -11,7 +11,7 @@ public partial class EnemyInventoryManager : Node
         _owner = GetParent() as AnimatedEnemy;
         if (_owner == null)
         {
-            GD.PushError($"EnemyInventoryManager '{GetPath()}' must be a child of AnimatedEnemy.");
+            GameLogger.Error("EnemyInventoryManager", $"EnemyInventoryManager '{GetPath()}' must be a child of AnimatedEnemy.");
             return;
         }
 
@@ -30,7 +30,7 @@ public partial class EnemyInventoryManager : Node
     {
         if (_owner.Inventory == null || _owner.Equipment == null)
         {
-            GD.PushError($"EnemyInventoryManager '{GetPath()}' requires the owner's inventory and equipment.");
+            GameLogger.Error("EnemyInventoryManager", $"EnemyInventoryManager '{GetPath()}' requires the owner's inventory and equipment.");
             return;
         }
 
@@ -60,7 +60,7 @@ public partial class EnemyInventoryManager : Node
             {
                 inventory.Slots[freeSlot] = null;
                 inventory.NotifyChanged();
-                GD.PushError($"EnemyInventoryManager: failed to equip picked-up weapon '{weapon.DisplayName}' for '{_owner.Name}'.");
+                GameLogger.Error("EnemyInventoryManager", $"EnemyInventoryManager: failed to equip picked-up weapon '{weapon.DisplayName}' for '{_owner.Name}'.");
                 return false;
             }
 
@@ -119,7 +119,7 @@ public partial class EnemyInventoryManager : Node
         if (bestSlot >= 0)
         {
             if (!_owner.TryEquipWeaponFromInventory(bestSlot))
-                GD.PushError($"EnemyInventoryManager: failed to equip inventory weapon for '{_owner.Name}'.");
+                GameLogger.Error("EnemyInventoryManager", $"EnemyInventoryManager: failed to equip inventory weapon for '{_owner.Name}'.");
             return;
         }
 

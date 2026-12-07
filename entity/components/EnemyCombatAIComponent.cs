@@ -34,16 +34,16 @@ public partial class EnemyCombatAIComponent : Node
         _owner = GetParent() as AnimatedEntity;
         if (_owner == null)
         {
-            GD.PushError("EnemyCombatAIComponent must be a child of AnimatedEntity.");
+            GameLogger.Error("EnemyCombatAIComponent", "EnemyCombatAIComponent must be a child of AnimatedEntity.");
             return;
         }
 
         _navigationAgent = _owner.GetNodeOrNull<NavigationAgent3D>("NavigationAgent3D");
         if (_navigationAgent == null)
-            GD.PushWarning($"Enemy '{_owner.Name}' has no NavigationAgent3D; combat movement will be direct.");
+            GameLogger.Warning("EnemyCombatAIComponent", $"Enemy '{_owner.Name}' has no NavigationAgent3D; combat movement will be direct.");
 
         if (BowMinRange < 0 || BowMaxRange <= BowMinRange)
-            GD.PushError($"EnemyCombatAIComponent on '{_owner.Name}' requires BowMaxRange to be greater than BowMinRange.");
+            GameLogger.Error("EnemyCombatAIComponent", $"EnemyCombatAIComponent on '{_owner.Name}' requires BowMaxRange to be greater than BowMinRange.");
     }
 
     public void ProcessTarget(AnimatedEntity target, double delta)

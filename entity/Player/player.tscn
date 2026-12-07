@@ -16,6 +16,7 @@
 [ext_resource type="Resource" uid="uid://uk32fbpnsp11" path="res://inventory/items/equips/pickaxe.tres" id="15_u20gv"]
 [ext_resource type="PackedScene" path="res://inventory/ui/PlayerHUD.tscn" id="16_player_hud"]
 [ext_resource type="PackedScene" path="res://entity/Player/PauseMenu.tscn" id="17_pause_menu"]
+[ext_resource type="PackedScene" path="res://UI/InteractButton.tscn" id="18_interact_button"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8udm0"]
 radius = 0.44921875
@@ -60,23 +61,24 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="Player" unique_id=1924824913 node_paths=PackedStringArray("playerInputComponent") instance=ExtResource("1_23bt8")]
 script = ExtResource("2_s5jwf")
-Race = 1
-Skills = Array[int]([])
-ModelScene = ExtResource("5_vuud8")
-IdleAnimationScene = ExtResource("5_vuud8")
 PlayerHUDScene = ExtResource("16_player_hud")
 InventoryUIScene = ExtResource("11_inventory_ui")
 BuildMenuScene = ExtResource("12_build_menu")
 PauseMenuScene = ExtResource("17_pause_menu")
+InteractButtonScene = ExtResource("18_interact_button")
 StartingMoney = 500
+playerInputComponent = NodePath("PlayerInputComponent")
 Speed = 5.0
 JumpVelocity = 4.5
 CrouchSpeedMultiplier = 0.5
 MouseSensitivity = 0.003
 MinPitch = -80.0
 MaxPitch = 60.0
+Race = 1
+Skills = Array[int]([])
+ModelScene = ExtResource("5_vuud8")
+IdleAnimationScene = ExtResource("5_vuud8")
 DeathDissolveDuration = 1.5
-playerInputComponent = NodePath("PlayerInputComponent")
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.125, 0)
@@ -150,7 +152,7 @@ VisualHandItemRotationDegrees = Vector3(0, 0, -135)
 VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
 VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
-Slots = [SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui")]
+Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui")])
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0

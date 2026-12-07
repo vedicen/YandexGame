@@ -10,7 +10,7 @@ public partial class AnimatedEntity : Entity
 	public void LogBowDebug(string message)
 	{
 		if (BowDebugLogging)
-			GD.Print($"[BowDebug] {message}");
+			GameLogger.Info("AnimatedEntity.Bow", $"[BowDebug] {message}");
 	}
 
 	private string _replicatedBowState = "Idle";
@@ -295,7 +295,7 @@ public partial class AnimatedEntity : Entity
 		Animation aimAnimation = source.Duplicate(true) as Animation;
 		if (aimAnimation == null)
 		{
-			GD.PushError($"Could not duplicate bow animation for aim pitch: {animationName}.");
+			GameLogger.Error("AnimatedEntity.Bow", $"Could not duplicate bow animation for aim pitch: {animationName}.");
 			return;
 		}
 
@@ -326,7 +326,7 @@ public partial class AnimatedEntity : Entity
 
 		if (selectedTrack < 0)
 		{
-			GD.PushWarning($"Bow aim animation '{animationName}' has no upper-body rotation track.");
+			GameLogger.Warning("AnimatedEntity.Bow", $"Bow aim animation '{animationName}' has no upper-body rotation track.");
 			return;
 		}
 
@@ -364,7 +364,7 @@ public partial class AnimatedEntity : Entity
 
 		if (_animationPlayer == null || _animationTree == null)
 		{
-			GD.PushWarning($"[BowDebug] Cannot apply bow state '{state}' to {Name}: " +
+			GameLogger.Warning("AnimatedEntity.Bow", $"[BowDebug] Cannot apply bow state '{state}' to {Name}: " +
 				$"animationPlayer={_animationPlayer != null}, animationTree={_animationTree != null}.");
 			return;
 		}
@@ -381,7 +381,7 @@ public partial class AnimatedEntity : Entity
 
 		if (!_bowStates.Contains(state))
 		{
-			GD.PushWarning($"[BowDebug] No animation source is assigned for bow state '{state}' on {Name}.");
+			GameLogger.Warning("AnimatedEntity.Bow", $"[BowDebug] No animation source is assigned for bow state '{state}' on {Name}.");
 			return;
 		}
 
@@ -421,14 +421,14 @@ public partial class AnimatedEntity : Entity
 			Multiplayer.GetRemoteSenderId() != 0 &&
 			Multiplayer.GetRemoteSenderId() != GetMultiplayerAuthority())
 		{
-			GD.PushWarning($"[BowDebug] Rejected bow state RPC: entity={Name}, state={state}, " +
+			GameLogger.Warning("AnimatedEntity.Bow", $"[BowDebug] Rejected bow state RPC: entity={Name}, state={state}, " +
 				$"sender={Multiplayer.GetRemoteSenderId()}, authority={GetMultiplayerAuthority()}.");
 			return;
 		}
 
 		if (state is not ("Idle" or "Pulling" or "Pulled" or "Shooting"))
 		{
-			GD.PushWarning($"Rejected unknown bow animation state '{state}'.");
+			GameLogger.Warning("AnimatedEntity.Bow", $"Rejected unknown bow animation state '{state}'.");
 			return;
 		}
 

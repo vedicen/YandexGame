@@ -64,12 +64,12 @@ public partial class InventoryService : Node
 
     public void RequestBuild(Player player, BuildingRecipe recipe, Vector3 position, float rotationY)
     {
-        GD.Print($"[BuildDebug][Service] request received locally; server={IsServer}, " +
+        GameLogger.Info("InventoryService", $"[BuildDebug][Service] request received locally; server={IsServer}, " +
             $"player={player?.Name ?? "<null>"}, recipe={recipe?.DisplayName ?? "<null>"}, " +
             $"position={position}, rotationY={rotationY}.");
         if (recipe == null || player == null)
         {
-            GD.PushWarning("[BuildDebug][Service] Build request ignored: player or recipe is null.");
+            GameLogger.Warning("InventoryService", "[BuildDebug][Service] Build request ignored: player or recipe is null.");
             return;
         }
         if (IsServer)
@@ -89,14 +89,14 @@ public partial class InventoryService : Node
 
     private void ProcessBuild(Player player, string recipePath, Vector3 position, float rotationY)
     {
-        GD.Print($"[BuildDebug][Service] processing; server={IsServer}, player={player?.Name ?? "<null>"}, " +
+        GameLogger.Info("InventoryService", $"[BuildDebug][Service] processing; server={IsServer}, player={player?.Name ?? "<null>"}, " +
             $"recipePath={recipePath}, playerPosition={player?.GlobalPosition}, buildPosition={position}.");
         if (!GodotObject.IsInstanceValid(player) || !player.IsInsideTree() ||
             player.Equipment?.EquippedHandItem is not Hammer hammer ||
             player.GlobalPosition.DistanceTo(position) > 6.0f ||
             !float.IsFinite(rotationY))
         {
-            GD.PushWarning("[BuildDebug][Service] Build request rejected: invalid player, hammer, distance, or rotation.");
+            GameLogger.Warning("InventoryService", "[BuildDebug][Service] Build request rejected: invalid player, hammer, distance, or rotation.");
             return;
         }
 
@@ -104,7 +104,7 @@ public partial class InventoryService : Node
             item != null && item.ResourcePath == recipePath);
         if (recipe?.BuildingScene == null || recipe.Costs == null || player.Inventory?.Slots == null)
         {
-            GD.PushWarning("[BuildDebug][Service] Build request rejected: recipe, costs, or inventory is missing.");
+            GameLogger.Warning("InventoryService", "[BuildDebug][Service] Build request rejected: recipe, costs, or inventory is missing.");
             return;
         }
 
@@ -118,14 +118,14 @@ public partial class InventoryService : Node
         }
         if (requiredItems.Any(pair => CountItem(player.Inventory, pair.Key) < pair.Value))
         {
-            GD.PushWarning("[BuildDebug][Service] Build request rejected: player lacks required materials.");
+            GameLogger.Warning("InventoryService", "[BuildDebug][Service] Build request rejected: player lacks required materials.");
             return;
         }
 
         NetworkManager manager = GetParent() as NetworkManager;
         if (manager == null || !manager.SpawnBuilding(recipe.BuildingScene, position, rotationY))
         {
-            GD.PushError($"[BuildDebug][Service] Failed to spawn '{recipe.DisplayName}'; manager={manager != null}.");
+            GameLogger.Error("InventoryService", $"[BuildDebug][Service] Failed to spawn '{recipe.DisplayName}'; manager={manager != null}.");
             return;
         }
 
@@ -133,7 +133,7 @@ public partial class InventoryService : Node
             RemoveItems(player.Inventory, cost.Key, cost.Value);
         player.Inventory.NotifyChanged();
         Publish();
-        GD.Print($"[BuildDebug][Service] built '{recipe.DisplayName}' and spent materials; inventory published.");
+        GameLogger.Info("InventoryService", $"[BuildDebug][Service] built '{recipe.DisplayName}' and spent materials; inventory published.");
     }
 
     private static int CountItem(InventoryComponent inventory, Item item)
@@ -603,7 +603,7 @@ public partial class InventoryService : Node
                 EnemyInventoryManager manager = enemy.InventoryManager;
                 if (manager == null)
                 {
-                    GD.PushError($"InventoryService: '{enemy.Name}' has no EnemyInventoryManager.");
+                    GameLogger.Error("InventoryService", $"InventoryService: '{enemy.Name}' has no EnemyInventoryManager.");
                     return false;
                 }
 
@@ -633,7 +633,7 @@ public partial class InventoryService : Node
                         entity.Inventory.Slots[weaponSlot] = null;
                         entity.Inventory.NotifyChanged();
                     }
-                    GD.PushError($"InventoryService: failed to equip picked-up weapon '{item.DisplayName}' for '{entity.Name}'.");
+                    GameLogger.Error("InventoryService", $"InventoryService: failed to equip picked-up weapon '{item.DisplayName}' for '{entity.Name}'.");
                     return false;
                 }
 

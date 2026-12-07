@@ -23,6 +23,10 @@ public partial class MainMenu : Control
     private LineEdit _worldNameField;
     private bool _creatingWorld;
 
+    [Export] public PackedScene SaveSelectionScene { get; set; }
+    [Export] public PackedScene SaveSlotScene { get; set; }
+    [Export] public PackedScene WorldSetupScene { get; set; }
+
     public override void _Ready()
     {
         _mainContent = GetNode<Control>("CenterContainer/VBoxContainer");
@@ -78,78 +82,49 @@ public partial class MainMenu : Control
         _mainContent.Hide();
         ClearSaveMenu();
 
-        _saveMenu = new Control { Name = "SaveMenu" };
-        _saveMenu.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _saveMenu = InstantiateMenuScene(SaveSelectionScene, "SaveSelectionScene");
+        if (_saveMenu == null)
+            return;
+
         AddChild(_saveMenu);
-
-        var backdrop = new ColorRect
-        {
-            Color = new Color(0.025f, 0.035f, 0.055f, 0.96f),
-            MouseFilter = Control.MouseFilterEnum.Stop
-        };
-        backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _saveMenu.AddChild(backdrop);
-
-        var center = new CenterContainer();
-        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _saveMenu.AddChild(center);
-
-        var content = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        content.AddThemeConstantOverride("separation", 18);
-        center.AddChild(content);
-        content.AddChild(new Label
-        {
-            Text = "Выбор мира",
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-
-        var cards = new HBoxContainer();
-        cards.AddThemeConstantOverride("separation", 14);
-        content.AddChild(cards);
+        _saveStatus = _saveMenu.GetNode<Label>("Center/Content/SaveStatus");
+        HBoxContainer cards = _saveMenu.GetNode<HBoxContainer>("Center/Content/Slots");
 
         foreach (WorldSaveStore.SlotInfo slot in WorldSaveStore.GetSlots())
-            cards.AddChild(CreateSlotButton(slot));
-
-        _saveStatus = new Label
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word
-        };
-        content.AddChild(_saveStatus);
+            AddSaveSlot(cards, slot);
     }
 
-    private Control CreateSlotButton(WorldSaveStore.SlotInfo slot)
+    private void AddSaveSlot(HBoxContainer cards, WorldSaveStore.SlotInfo slot)
     {
+        Control saveSlot = InstantiateMenuScene(SaveSlotScene, "SaveSlotScene");
+        if (saveSlot == null)
+            return;
+
+        cards.AddChild(saveSlot);
+        Button emptyButton = saveSlot.GetNode<Button>("EmptyButton");
+        PanelContainer panel = saveSlot.GetNode<PanelContainer>("CardPanel");
+        TextureRect screenshot = saveSlot.GetNode<TextureRect>("CardPanel/Details/Screenshot");
+        Label worldName = saveSlot.GetNode<Label>("CardPanel/Details/WorldName");
+        Label lastSaved = saveSlot.GetNode<Label>("CardPanel/Details/LastSaved");
+        Label settingsSummary = saveSlot.GetNode<Label>("CardPanel/Details/SettingsSummary");
+        Label corruptedMessage = saveSlot.GetNode<Label>("CardPanel/Details/CorruptedMessage");
+        Button settingsButton = saveSlot.GetNode<Button>("CardPanel/Details/Actions/SettingsButton");
+        Button recreateButton = saveSlot.GetNode<Button>("CardPanel/Details/RecreateButton");
+
         if (!slot.IsOccupied)
         {
-            var emptySlot = new Button
-            {
-                Text = "Пустой слот",
-                CustomMinimumSize = new Vector2(220, 280),
-                SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-                SizeFlagsVertical = Control.SizeFlags.ExpandFill
-            };
-            emptySlot.Pressed += () =>
+            emptyButton.Pressed += () =>
             {
                 _selectedSlot = slot.Slot;
                 ShowCreateWorld();
             };
-            return emptySlot;
+            return;
         }
 
-        var panel = new PanelContainer
-        {
-            CustomMinimumSize = new Vector2(220, 280),
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill,
-            MouseFilter = Control.MouseFilterEnum.Stop,
-            MouseDefaultCursorShape = Control.CursorShape.PointingHand
-        };
-        StyleBoxFlat normalStyle = CreateSlotStyle(new Color(0.08f, 0.1f, 0.14f),
-            new Color(0.2f, 0.24f, 0.3f));
-        StyleBoxFlat hoverStyle = CreateSlotStyle(new Color(0.15f, 0.2f, 0.28f),
-            new Color(0.42f, 0.62f, 0.88f));
-        panel.AddThemeStyleboxOverride("panel", normalStyle);
+        emptyButton.Hide();
+        panel.Show();
+        StyleBox normalStyle = panel.GetThemeStylebox("panel");
+        StyleBox hoverStyle = GD.Load<StyleBox>("res://UI/SaveSlot.tscn::StyleBoxFlat_hover");
         panel.MouseEntered += () => panel.AddThemeStyleboxOverride("panel", hoverStyle);
         panel.MouseExited += () => panel.AddThemeStyleboxOverride("panel", normalStyle);
         panel.GuiInput += @event =>
@@ -164,72 +139,30 @@ public partial class MainMenu : Control
                 panel.AcceptEvent();
             }
         };
-        var details = new VBoxContainer();
-        details.AddThemeConstantOverride("separation", 8);
-        details.MouseFilter = Control.MouseFilterEnum.Ignore;
-        panel.AddChild(details);
 
         if (slot.IsCorrupted)
         {
-            details.AddChild(new Label
-            {
-                Text = $"Слот {slot.Slot}\nСохранение повреждено",
-                HorizontalAlignment = HorizontalAlignment.Center,
-                AutowrapMode = TextServer.AutowrapMode.Word
-            });
-            var recreateButton = new Button { Text = "Создать заново" };
+            screenshot.Hide();
+            worldName.Hide();
+            lastSaved.Hide();
+            settingsSummary.Hide();
+            settingsButton.Hide();
+            corruptedMessage.Text = $"Слот {slot.Slot}\nСохранение повреждено";
+            corruptedMessage.Show();
+            recreateButton.Show();
             recreateButton.Pressed += () =>
             {
                 _selectedSlot = slot.Slot;
                 ShowCreateWorld();
             };
-            details.AddChild(recreateButton);
-            return panel;
+            return;
         }
 
-        TextureRect screenshot = new()
-        {
-            CustomMinimumSize = new Vector2(0, 130),
-            ExpandMode = TextureRect.ExpandModeEnum.IgnoreSize,
-            StretchMode = TextureRect.StretchModeEnum.KeepAspectCovered,
-            Texture = WorldSaveStore.LoadScreenshot(slot.ScreenshotPath),
-            MouseFilter = Control.MouseFilterEnum.Ignore,
-            SizeFlagsVertical = Control.SizeFlags.ExpandFill
-        };
-        details.AddChild(screenshot);
-        details.AddChild(new Label
-        {
-            Text = slot.WorldName,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        });
-        details.AddChild(new Label
-        {
-            Text = slot.LastSavedUtc.ToLocalTime().ToString("g"),
-            HorizontalAlignment = HorizontalAlignment.Center,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        });
-        details.AddChild(new Label
-        {
-            Text = slot.SettingsSummary,
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word,
-            MouseFilter = Control.MouseFilterEnum.Ignore
-        });
-
-        var actions = new HBoxContainer();
-        actions.AddThemeConstantOverride("separation", 6);
-        var settingsButton = new Button
-        {
-            Text = "Настройки",
-            SizeFlagsHorizontal = Control.SizeFlags.ExpandFill
-        };
+        screenshot.Texture = WorldSaveStore.LoadScreenshot(slot.ScreenshotPath);
+        worldName.Text = slot.WorldName;
+        lastSaved.Text = slot.LastSavedUtc.ToLocalTime().ToString("g");
+        settingsSummary.Text = slot.SettingsSummary;
         settingsButton.Pressed += () => ShowWorldSettings(slot.Slot);
-        actions.AddChild(settingsButton);
-        details.AddChild(actions);
-
-        return panel;
     }
 
     private void ShowWorldSettings(int slot)
@@ -241,36 +174,14 @@ public partial class MainMenu : Control
 
         WorldSaveStore.SlotInfo slotInfo = WorldSaveStore.GetSlots()
             .FirstOrDefault(info => info.Slot == slot);
-        _saveMenu = new Control { Name = "WorldSettingsMenu" };
-        _saveMenu.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _saveMenu = InstantiateMenuScene(WorldSetupScene, "WorldSetupScene");
+        if (_saveMenu == null)
+            return;
+
         AddChild(_saveMenu);
+        ConfigureWorldSetupScreen(slotInfo?.WorldName ?? "", slotInfo?.FriendlyFireEnabled ?? true, false);
 
-        var backdrop = new ColorRect
-        {
-            Color = new Color(0.025f, 0.035f, 0.055f, 0.96f),
-            MouseFilter = Control.MouseFilterEnum.Stop
-        };
-        backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _saveMenu.AddChild(backdrop);
-
-        var center = new CenterContainer();
-        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _saveMenu.AddChild(center);
-        var content = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        content.AddThemeConstantOverride("separation", 16);
-        center.AddChild(content);
-        AddWorldSettingsControls(content, slotInfo?.WorldName ?? "", slotInfo?.FriendlyFireEnabled ?? true);
-        AddSaveStatus(content);
-
-        var deleteButton = new Button
-        {
-            Text = "Удалить мир",
-            CustomMinimumSize = new Vector2(260, 48)
-        };
-        var redStyle = new StyleBoxFlat { BgColor = new Color(0.72f, 0.08f, 0.1f) };
-        deleteButton.AddThemeStyleboxOverride("normal", redStyle);
-        deleteButton.AddThemeStyleboxOverride("hover", new StyleBoxFlat { BgColor = new Color(0.86f, 0.1f, 0.12f) });
-        deleteButton.AddThemeStyleboxOverride("pressed", new StyleBoxFlat { BgColor = new Color(0.52f, 0.04f, 0.06f) });
+        Button deleteButton = _saveMenu.GetNode<Button>("Center/Content/DeleteButton");
         deleteButton.Pressed += () =>
         {
             if (WorldSaveStore.DeleteSlot(slot))
@@ -284,15 +195,7 @@ public partial class MainMenu : Control
                 _saveStatus.Text = "Не удалось удалить мир.";
             }
         };
-        content.AddChild(deleteButton);
-
-        var backButton = new Button
-        {
-            Text = "Назад",
-            CustomMinimumSize = new Vector2(260, 48)
-        };
-        backButton.Pressed += ShowSaveSelection;
-        content.AddChild(backButton);
+        _saveMenu.GetNode<Button>("Center/Content/BackButton").Pressed += ShowSaveSelection;
     }
 
     private void ShowCreateWorld()
@@ -302,75 +205,32 @@ public partial class MainMenu : Control
         _createFriendlyFire = true;
         ClearSaveMenu();
 
-        _saveMenu = new Control { Name = "CreateWorldMenu" };
-        _saveMenu.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+        _saveMenu = InstantiateMenuScene(WorldSetupScene, "WorldSetupScene");
+        if (_saveMenu == null)
+            return;
+
         AddChild(_saveMenu);
-
-        var backdrop = new ColorRect
-        {
-            Color = new Color(0.025f, 0.035f, 0.055f, 0.96f),
-            MouseFilter = Control.MouseFilterEnum.Stop
-        };
-        backdrop.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _saveMenu.AddChild(backdrop);
-
-        var center = new CenterContainer();
-        center.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
-        _saveMenu.AddChild(center);
-
-        var content = new VBoxContainer { Alignment = BoxContainer.AlignmentMode.Center };
-        content.AddThemeConstantOverride("separation", 16);
-        center.AddChild(content);
-        AddWorldSettingsControls(content, "Мой мир", _createFriendlyFire);
-        AddSaveStatus(content);
-
-        var createButton = new Button
-        {
-            Text = "Создать",
-            CustomMinimumSize = new Vector2(240, 56)
-        };
-        createButton.Pressed += CreateWorld;
-        content.AddChild(createButton);
+        ConfigureWorldSetupScreen("Мой мир", _createFriendlyFire, true);
+        _saveMenu.GetNode<Button>("Center/Content/CreateButton").Pressed += CreateWorld;
+        _saveMenu.GetNode<Button>("Center/Content/BackButton").Pressed += ShowSaveSelection;
     }
 
-    private void AddWorldSettingsControls(
-        VBoxContainer content,
+    private void ConfigureWorldSetupScreen(
         string worldName,
-        bool friendlyFireEnabled)
+        bool friendlyFireEnabled,
+        bool isCreatingWorld)
     {
-        content.AddChild(new Label
-        {
-            Text = "Настройки мира",
-            HorizontalAlignment = HorizontalAlignment.Center
-        });
-        _worldNameField = new LineEdit
-        {
-            PlaceholderText = "Название мира",
-            Text = worldName,
-            MaxLength = WorldSaveStore.MaxWorldNameLength,
-            CustomMinimumSize = new Vector2(260, 42)
-        };
+        _worldNameField = _saveMenu.GetNode<LineEdit>("Center/Content/WorldName");
+        _worldNameField.Text = worldName;
+        _worldNameField.MaxLength = WorldSaveStore.MaxWorldNameLength;
         _worldNameField.TextChanged += SaveWorldNameIfValid;
-        content.AddChild(_worldNameField);
-        var friendlyFire = new CheckButton
-        {
-            Text = "Огонь по игрокам",
-            ButtonPressed = friendlyFireEnabled,
-            CustomMinimumSize = new Vector2(260, 48)
-        };
-        _friendlyFireToggle = friendlyFire;
-        friendlyFire.Toggled += OnFriendlyFireToggled;
-        content.AddChild(friendlyFire);
-    }
-
-    private void AddSaveStatus(VBoxContainer content)
-    {
-        _saveStatus = new Label
-        {
-            HorizontalAlignment = HorizontalAlignment.Center,
-            AutowrapMode = TextServer.AutowrapMode.Word
-        };
-        content.AddChild(_saveStatus);
+        _friendlyFireToggle = _saveMenu.GetNode<CheckButton>("Center/Content/FriendlyFire");
+        _friendlyFireToggle.ButtonPressed = friendlyFireEnabled;
+        _friendlyFireToggle.Toggled += OnFriendlyFireToggled;
+        _saveStatus = _saveMenu.GetNode<Label>("Center/Content/SaveStatus");
+        _saveMenu.GetNode<Label>("Center/Content/Title").Text = "Настройки мира";
+        _saveMenu.GetNode<Button>("Center/Content/CreateButton").Visible = isCreatingWorld;
+        _saveMenu.GetNode<Button>("Center/Content/DeleteButton").Visible = !isCreatingWorld;
     }
 
     private void OnFriendlyFireToggled(bool enabled)
@@ -455,7 +315,7 @@ public partial class MainMenu : Control
     {
         Error error = GetTree().ChangeSceneToFile("res://scenes/base_scene.tscn");
         if (error != Error.Ok)
-            GD.PushError($"Не удалось открыть игровой мир: {error}.");
+            GameLogger.Error("MainMenu", $"Не удалось открыть игровой мир: {error}.");
     }
 
     private void ShowMainMenu()
@@ -474,20 +334,17 @@ public partial class MainMenu : Control
         _saveMenu = null;
     }
 
-    private static StyleBoxFlat CreateSlotStyle(Color background, Color border)
+    private Control InstantiateMenuScene(PackedScene scene, string sceneName)
     {
-        return new StyleBoxFlat
+        if (scene == null)
         {
-            BgColor = background,
-            BorderColor = border,
-            BorderWidthLeft = 2,
-            BorderWidthTop = 2,
-            BorderWidthRight = 2,
-            BorderWidthBottom = 2,
-            CornerRadiusTopLeft = 8,
-            CornerRadiusTopRight = 8,
-            CornerRadiusBottomLeft = 8,
-            CornerRadiusBottomRight = 8
-        };
+            GameLogger.Error("MainMenu", $"{sceneName} is required.");
+            return null;
+        }
+
+        Control instance = scene.Instantiate<Control>();
+        if (instance == null)
+            GameLogger.Error("MainMenu", $"{sceneName} could not be instantiated as a Control.");
+        return instance;
     }
 }

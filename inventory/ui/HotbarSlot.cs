@@ -79,7 +79,10 @@ public partial class HotbarSlot : PanelContainer
         if (item == null)
             return default;
 
-        SetDragPreview(new Label { Text = item.DisplayName });
+        Label preview = UIDragPreview.Create(item.DisplayName);
+        if (preview == null)
+            return default;
+        SetDragPreview(preview);
         return new Godot.Collections.Dictionary
         {
             ["hotbar_source"] = _index,

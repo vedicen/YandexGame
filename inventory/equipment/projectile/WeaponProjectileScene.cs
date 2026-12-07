@@ -43,7 +43,7 @@ public partial class WeaponProjectileScene : Entity
     {
         if (projectile?.Model == null)
         {
-            GD.PushError("WeaponProjectileScene requires a projectile resource with a model.");
+            GameLogger.Error("WeaponProjectileScene", "WeaponProjectileScene requires a projectile resource with a model.");
             return;
         }
 
@@ -51,7 +51,7 @@ public partial class WeaponProjectileScene : Entity
             !float.IsFinite(speed) || speed <= 0 ||
             !float.IsFinite(damage) || damage < 0)
         {
-            GD.PushError("WeaponProjectileScene received invalid flight or damage values.");
+            GameLogger.Error("WeaponProjectileScene", "WeaponProjectileScene received invalid flight or damage values.");
             return;
         }
 
@@ -64,7 +64,7 @@ public partial class WeaponProjectileScene : Entity
         Node3D model = projectile.Model.Instantiate<Node3D>();
         if (model == null)
         {
-            GD.PushError($"Projectile model '{projectile.Model.ResourcePath}' is not a Node3D scene.");
+            GameLogger.Error("WeaponProjectileScene", $"Projectile model '{projectile.Model.ResourcePath}' is not a Node3D scene.");
             return;
         }
 
@@ -157,7 +157,7 @@ public partial class WeaponProjectileScene : Entity
         shader ??= GD.Load<Shader>("res://VFX/SlashTrail.gdshader");
         if (shader == null)
         {
-            GD.PushError(
+            GameLogger.Error("WeaponProjectileScene", 
                 $"WeaponProjectile '{_projectile?.DisplayName}' has no trail shader and the default shader could not be loaded.");
             return;
         }

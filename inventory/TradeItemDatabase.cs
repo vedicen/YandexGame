@@ -30,14 +30,14 @@ public static class TradeItemDatabase
         using var file = FileAccess.Open(DatabasePath, FileAccess.ModeFlags.Read);
         if (file == null)
         {
-            GD.PushError($"Could not open trade database '{DatabasePath}': {FileAccess.GetOpenError()}.");
+            GameLogger.Error("TradeItemDatabase", $"Could not open trade database '{DatabasePath}': {FileAccess.GetOpenError()}.");
             return;
         }
 
         List<TradeItemRecord> entries = JsonSerializer.Deserialize<List<TradeItemRecord>>(file.GetAsText());
         if (entries == null)
         {
-            GD.PushError($"Trade database '{DatabasePath}' is empty or invalid.");
+            GameLogger.Error("TradeItemDatabase", $"Trade database '{DatabasePath}' is empty or invalid.");
             return;
         }
 
@@ -45,20 +45,20 @@ public static class TradeItemDatabase
         {
             if (entry.Id < 0 || entry.Price <= 0 || string.IsNullOrWhiteSpace(entry.ItemPath))
             {
-                GD.PushError($"Invalid trade database entry for item ID {entry.Id}.");
+                GameLogger.Error("TradeItemDatabase", $"Invalid trade database entry for item ID {entry.Id}.");
                 continue;
             }
 
             if (_records.ContainsKey(entry.Id))
             {
-                GD.PushError($"Duplicate item ID {entry.Id} in trade database.");
+                GameLogger.Error("TradeItemDatabase", $"Duplicate item ID {entry.Id} in trade database.");
                 continue;
             }
 
             entry.Item = GD.Load<Item>(entry.ItemPath);
             if (entry.Item == null)
             {
-                GD.PushError($"Could not load item '{entry.ItemPath}' for trade ID {entry.Id}.");
+                GameLogger.Error("TradeItemDatabase", $"Could not load item '{entry.ItemPath}' for trade ID {entry.Id}.");
                 continue;
             }
 

@@ -21,7 +21,7 @@ public partial class AnimatedEntity : Entity
 
 		if (weaponStack.Item is not HandItem handItem)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' equipment slot only accepts HandItem items.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' equipment slot only accepts HandItem items.");
 			return;
 		}
 
@@ -124,13 +124,13 @@ public partial class AnimatedEntity : Entity
 
 		if (EquippedWeapon is not RangedWeapon bow || !bow.HasValidConfiguration)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' cannot fire: no valid ranged weapon is equipped.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' cannot fire: no valid ranged weapon is equipped.");
 			return false;
 		}
 
 		if (!float.IsFinite(chargeTime) || chargeTime < bow.MinChargeTime)
 		{
-			GD.PushWarning($"AnimatedEntity '{Name}' cannot fire: charge time {chargeTime} is below the weapon minimum.");
+			GameLogger.Warning("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' cannot fire: charge time {chargeTime} is below the weapon minimum.");
 			return false;
 		}
 
@@ -142,7 +142,7 @@ public partial class AnimatedEntity : Entity
 		Vector3 direction = flightDirection ?? targetPosition - origin;
 		if (direction.LengthSquared() <= 0.0001f)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' cannot fire: target position is too close to the projectile origin.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' cannot fire: target position is too close to the projectile origin.");
 			return false;
 		}
 
@@ -171,7 +171,7 @@ public partial class AnimatedEntity : Entity
 			origin, direction.Normalized(), damage);
 		if (instance == null)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' failed to spawn projectile '{projectileName}'.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' failed to spawn projectile '{projectileName}'.");
 			return false;
 		}
 
@@ -199,14 +199,14 @@ public partial class AnimatedEntity : Entity
 		WeaponProjectile projectile = GD.Load<WeaponProjectile>(projectileResourcePath);
 		if (bow == null || projectile == null)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' failed to load projectile resources for '{projectileName}'.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' failed to load projectile resources for '{projectileName}'.");
 			return;
 		}
 
 		WeaponProjectileScene instance = bow.SpawnProjectile(
 			this, GetTree().CurrentScene, projectileName, projectile, origin, direction, damage);
 		if (instance == null)
-			GD.PushError($"AnimatedEntity '{Name}' failed to spawn replicated projectile '{projectileName}'.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' failed to spawn replicated projectile '{projectileName}'.");
 	}
 
 	public virtual bool TryEquipWeaponFromInventory(int inventorySlot)
@@ -229,7 +229,7 @@ public partial class AnimatedEntity : Entity
 		PackedScene model = handItem.Model;
 		if (model == null)
 		{
-			GD.PushError($"AnimatedEntity '{Name}' cannot equip hand item '{handItem.DisplayName}' without a model.");
+			GameLogger.Error("AnimatedEntity.Equipment", $"AnimatedEntity '{Name}' cannot equip hand item '{handItem.DisplayName}' without a model.");
 			return false;
 		}
 

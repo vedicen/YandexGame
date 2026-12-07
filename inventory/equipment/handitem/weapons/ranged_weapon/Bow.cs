@@ -15,7 +15,7 @@ public partial class Bow : RangedWeapon
         Node3D rightHand = owner?.Equipment?.GetRightHandAttachment();
         if (rightHand == null)
         {
-            GD.PushError($"Bow '{DisplayName}' cannot update its held projectile: right-hand attachment is unavailable.");
+            GameLogger.Error("Bow", $"Bow '{DisplayName}' cannot update its held projectile: right-hand attachment is unavailable.");
             return;
         }
 
@@ -36,14 +36,14 @@ public partial class Bow : RangedWeapon
 
         if (RequiredProjectile?.Model == null)
         {
-            GD.PushError($"Bow '{DisplayName}' cannot show its held projectile: projectile model is not configured.");
+            GameLogger.Error("Bow", $"Bow '{DisplayName}' cannot show its held projectile: projectile model is not configured.");
             return;
         }
 
         Node projectileNode = RequiredProjectile.Model.Instantiate();
         if (projectileNode is not Node3D projectileModel)
         {
-            GD.PushError(
+            GameLogger.Error("Bow", 
                 $"Bow '{DisplayName}' cannot show its held projectile: model root must be Node3D, " +
                 $"got '{projectileNode?.GetType().Name ?? "<null>"}'.");
             projectileNode?.QueueFree();

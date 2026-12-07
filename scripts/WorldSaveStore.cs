@@ -66,6 +66,7 @@ public static class WorldSaveStore
 
     public sealed class StackData
     {
+        public int Index { get; set; } = -1;
         public string ItemPath { get; set; } = "";
         public int Count { get; set; }
     }
@@ -271,12 +272,12 @@ public static class WorldSaveStore
             }
             catch (System.IO.IOException exception)
             {
-                GD.PushError($"Cannot delete world slot {slot}: {exception.Message}");
+                GameLogger.Error("WorldSaveStore", $"Cannot delete world slot {slot}: {exception.Message}");
                 return false;
             }
             catch (UnauthorizedAccessException exception)
             {
-                GD.PushError($"Cannot delete world slot {slot}: {exception.Message}");
+                GameLogger.Error("WorldSaveStore", $"Cannot delete world slot {slot}: {exception.Message}");
                 return false;
             }
         }
@@ -323,11 +324,7 @@ public static class WorldSaveStore
 
         savedInventory.Money = player.Money;
         savedInventory.MaxSlots = player.Inventory.MaxSlots;
-        savedInventory.Slots = player.Inventory.Slots.Select(stack => new StackData
-        {
-            ItemPath = stack?.Item?.ResourcePath ?? "",
-            Count = stack?.Item == null ? 0 : stack.ItemCount
-        }).ToList();
+        savedInventory.Slots = CaptureSlots(player.Inventory.Slots);
 
         PersistPlayerInventory(savedInventory);
     }
@@ -347,14 +344,7 @@ public static class WorldSaveStore
             return false;
 
         player.Inventory.MaxSlots = savedInventory.MaxSlots;
-        player.Inventory.Slots.Clear();
-        foreach (StackData slot in savedInventory.Slots)
-        {
-            Item item = string.IsNullOrEmpty(slot.ItemPath) ? null : GD.Load<Item>(slot.ItemPath);
-            player.Inventory.Slots.Add(item == null
-                ? null
-                : new Stack { Item = item, ItemCount = slot.Count });
-        }
+        player.Inventory.Slots = RestoreSlots(savedInventory.MaxSlots, savedInventory.Slots);
 
         player.Inventory.NotifyChanged();
         InventoryService.Instance?.RestorePlayerMoney(player.GetMultiplayerAuthority(), savedInventory.Money);
@@ -368,7 +358,7 @@ public static class WorldSaveStore
         Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
         if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
         {
-            GD.PushError($"Cannot create player inventory directory '{directory}': {mkdir}.");
+            GameLogger.Error("WorldSaveStore", $"Cannot create player inventory directory '{directory}': {mkdir}.");
             return;
         }
 
@@ -376,7 +366,7 @@ public static class WorldSaveStore
         using FileAccess file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
         if (file == null)
         {
-            GD.PushError($"Cannot write inventory for '{playerInventory.Nickname}': {FileAccess.GetOpenError()}.");
+            GameLogger.Error("WorldSaveStore", $"Cannot write inventory for '{playerInventory.Nickname}': {FileAccess.GetOpenError()}.");
             return;
         }
 
@@ -393,7 +383,7 @@ public static class WorldSaveStore
         using FileAccess file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
         if (file == null)
         {
-            GD.PushWarning($"Cannot open player inventory '{path}': {FileAccess.GetOpenError()}.");
+            GameLogger.Warning("WorldSaveStore", $"Cannot open player inventory '{path}': {FileAccess.GetOpenError()}.");
             return null;
         }
 
@@ -402,7 +392,7 @@ public static class WorldSaveStore
             PlayerInventoryData data = JsonSerializer.Deserialize<PlayerInventoryData>(file.GetAsText());
             if (data == null || !string.Equals(data.Nickname, nickname, StringComparison.OrdinalIgnoreCase))
             {
-                GD.PushWarning($"Player inventory '{path}' is invalid.");
+                GameLogger.Warning("WorldSaveStore", $"Player inventory '{path}' is invalid.");
                 return null;
             }
 
@@ -411,9 +401,63 @@ public static class WorldSaveStore
         }
         catch (JsonException exception)
         {
-            GD.PushWarning($"Player inventory '{path}' is corrupted: {exception.Message}");
+            GameLogger.Warning("WorldSaveStore", $"Player inventory '{path}' is corrupted: {exception.Message}");
             return null;
         }
+    }
+
+    private static List<StackData> CaptureSlots(Godot.Collections.Array<Stack> slots)
+    {
+        var savedSlots = new List<StackData>();
+        for (int index = 0; index < slots.Count; index++)
+        {
+            Stack stack = slots[index];
+            if (stack?.Item == null)
+                continue;
+
+            savedSlots.Add(new StackData
+            {
+                Index = index,
+                ItemPath = stack.Item.ResourcePath,
+                Count = stack.ItemCount
+            });
+        }
+
+        return savedSlots;
+    }
+
+    private static Godot.Collections.Array<Stack> RestoreSlots(int maxSlots, List<StackData> savedSlots)
+    {
+        savedSlots ??= new List<StackData>();
+        int slotCount = Math.Max(maxSlots, savedSlots.Count);
+        foreach (StackData slot in savedSlots)
+            if (slot != null && slot.Index >= 0)
+                slotCount = Math.Max(slotCount, slot.Index + 1);
+
+        var restoredSlots = new Godot.Collections.Array<Stack>();
+        for (int index = 0; index < slotCount; index++)
+            restoredSlots.Add(null);
+
+        for (int oldIndex = 0; oldIndex < savedSlots.Count; oldIndex++)
+        {
+            StackData slot = savedSlots[oldIndex];
+            if (slot == null || string.IsNullOrEmpty(slot.ItemPath) || slot.Count <= 0)
+                continue;
+
+            int index = slot.Index >= 0 ? slot.Index : oldIndex;
+            if (index < 0 || index >= restoredSlots.Count)
+            {
+                GameLogger.Warning("WorldSaveStore",
+                    $"Skipping saved item '{slot.ItemPath}' at invalid inventory index {index}.");
+                continue;
+            }
+
+            Item item = GD.Load<Item>(slot.ItemPath);
+            if (item != null)
+                restoredSlots[index] = new Stack { Item = item, ItemCount = slot.Count };
+        }
+
+        return restoredSlots;
     }
 
     public static bool SaveWorld(NetworkManager manager, Image screenshot)
@@ -436,7 +480,7 @@ public static class WorldSaveStore
         Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
         if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
         {
-            GD.PushError($"Cannot create save directory '{directory}': {mkdir}.");
+            GameLogger.Error("WorldSaveStore", $"Cannot create save directory '{directory}': {mkdir}.");
             return false;
         }
 
@@ -445,7 +489,7 @@ public static class WorldSaveStore
             Error screenshotError = screenshot.SavePng(GetScreenshotPath(ActiveSlot));
             if (screenshotError != Error.Ok)
             {
-                GD.PushError($"Cannot save screenshot for world slot {ActiveSlot}: {screenshotError}.");
+                GameLogger.Error("WorldSaveStore", $"Cannot save screenshot for world slot {ActiveSlot}: {screenshotError}.");
                 return false;
             }
         }
@@ -454,7 +498,7 @@ public static class WorldSaveStore
         using FileAccess file = FileAccess.Open(GetSavePath(ActiveSlot), FileAccess.ModeFlags.Write);
         if (file == null)
         {
-            GD.PushError($"Cannot write world save for slot {ActiveSlot}: {FileAccess.GetOpenError()}.");
+            GameLogger.Error("WorldSaveStore", $"Cannot write world save for slot {ActiveSlot}: {FileAccess.GetOpenError()}.");
             return false;
         }
 
@@ -472,14 +516,14 @@ public static class WorldSaveStore
         Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
         if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
         {
-            GD.PushError($"Cannot create save directory '{directory}': {mkdir}.");
+            GameLogger.Error("WorldSaveStore", $"Cannot create save directory '{directory}': {mkdir}.");
             return false;
         }
 
         using FileAccess file = FileAccess.Open(GetSavePath(slot), FileAccess.ModeFlags.Write);
         if (file == null)
         {
-            GD.PushError($"Cannot write world save for slot {slot}: {FileAccess.GetOpenError()}.");
+            GameLogger.Error("WorldSaveStore", $"Cannot write world save for slot {slot}: {FileAccess.GetOpenError()}.");
             return false;
         }
 
@@ -527,14 +571,7 @@ public static class WorldSaveStore
                 continue;
 
             inventory.MaxSlots = inventoryData.MaxSlots;
-            inventory.Slots.Clear();
-            foreach (StackData slot in inventoryData.Slots)
-            {
-                Item item = string.IsNullOrEmpty(slot.ItemPath) ? null : GD.Load<Item>(slot.ItemPath);
-                inventory.Slots.Add(item == null
-                    ? null
-                    : new Stack { Item = item, ItemCount = slot.Count });
-            }
+            inventory.Slots = RestoreSlots(inventoryData.MaxSlots, inventoryData.Slots);
             inventory.NotifyChanged();
         }
 
@@ -595,14 +632,7 @@ public static class WorldSaveStore
                 Path = worldRoot.GetPathTo(inventory).ToString(),
                 MaxSlots = inventory.MaxSlots
             };
-            foreach (Stack stack in inventory.Slots)
-            {
-                inventoryData.Slots.Add(new StackData
-                {
-                    ItemPath = stack?.Item?.ResourcePath ?? "",
-                    Count = stack?.Item == null ? 0 : stack.ItemCount
-                });
-            }
+            inventoryData.Slots = CaptureSlots(inventory.Slots);
             data.Inventories.Add(inventoryData);
         }
 
@@ -637,7 +667,7 @@ public static class WorldSaveStore
         PackedScene scene = GD.Load<PackedScene>(savedEntity.ScenePath);
         if (parent == null || scene == null)
         {
-            GD.PushWarning($"Skipping saved entity '{savedEntity.Path}': its parent or scene is unavailable.");
+            GameLogger.Warning("WorldSaveStore", $"Skipping saved entity '{savedEntity.Path}': its parent or scene is unavailable.");
             return null;
         }
 
@@ -661,7 +691,7 @@ public static class WorldSaveStore
         PackedScene scene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
         if (scene == null)
         {
-            GD.PushError("Cannot restore saved pickups: pickup scene could not be loaded.");
+            GameLogger.Error("WorldSaveStore", "Cannot restore saved pickups: pickup scene could not be loaded.");
             return;
         }
 
@@ -671,7 +701,7 @@ public static class WorldSaveStore
             Item item = GD.Load<Item>(data.ItemPath);
             if (item == null)
             {
-                GD.PushWarning($"Skipping saved pickup '{data.Name}': item '{data.ItemPath}' is unavailable.");
+                GameLogger.Warning("WorldSaveStore", $"Skipping saved pickup '{data.Name}': item '{data.ItemPath}' is unavailable.");
                 continue;
             }
 
@@ -693,7 +723,7 @@ public static class WorldSaveStore
         using FileAccess file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
         if (file == null)
         {
-            GD.PushWarning($"Cannot open world save '{path}': {FileAccess.GetOpenError()}.");
+            GameLogger.Warning("WorldSaveStore", $"Cannot open world save '{path}': {FileAccess.GetOpenError()}.");
             return false;
         }
 
@@ -703,7 +733,7 @@ public static class WorldSaveStore
             if (data == null || data.Version != CurrentVersion || data.Slot != slot ||
                 string.IsNullOrWhiteSpace(data.WorldName))
             {
-                GD.PushWarning($"World save '{path}' is invalid or uses an unsupported version.");
+                GameLogger.Warning("WorldSaveStore", $"World save '{path}' is invalid or uses an unsupported version.");
                 data = null;
                 return false;
             }
@@ -718,13 +748,13 @@ public static class WorldSaveStore
         }
         catch (JsonException exception)
         {
-            GD.PushWarning($"World save '{path}' is corrupted: {exception.Message}");
+            GameLogger.Warning("WorldSaveStore", $"World save '{path}' is corrupted: {exception.Message}");
             data = null;
             return false;
         }
         catch (System.IO.IOException exception)
         {
-            GD.PushWarning($"Cannot read world save '{path}': {exception.Message}");
+            GameLogger.Warning("WorldSaveStore", $"Cannot read world save '{path}': {exception.Message}");
             data = null;
             return false;
         }

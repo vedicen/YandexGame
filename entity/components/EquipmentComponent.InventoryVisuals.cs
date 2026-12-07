@@ -67,7 +67,7 @@ public partial class EquipmentComponent
 
         if (item.Model == null)
         {
-            GD.PushError($"EquipmentComponent: inventory visual '{item.DisplayName}' has no Model scene.");
+            GameLogger.Error("EquipmentComponent.InventoryVisuals", $"EquipmentComponent: inventory visual '{item.DisplayName}' has no Model scene.");
             return;
         }
 
@@ -78,7 +78,7 @@ public partial class EquipmentComponent
         Node instance = item.Model.Instantiate();
         if (instance is not Node3D visual)
         {
-            GD.PushError($"EquipmentComponent: inventory visual scene '{item.Model.ResourcePath}' root must be Node3D.");
+            GameLogger.Error("EquipmentComponent.InventoryVisuals", $"EquipmentComponent: inventory visual scene '{item.Model.ResourcePath}' root must be Node3D.");
             instance?.QueueFree();
             return;
         }
@@ -108,7 +108,7 @@ public partial class EquipmentComponent
 
         if (_skeleton == null || !TryResolveBoneName(bone, out string boneName))
         {
-            GD.PushError($"EquipmentComponent: bone '{bone.ToMixamoName()}' was not found; inventory visual was skipped.");
+            GameLogger.Error("EquipmentComponent.InventoryVisuals", $"EquipmentComponent: bone '{bone.ToMixamoName()}' was not found; inventory visual was skipped.");
             return null;
         }
 

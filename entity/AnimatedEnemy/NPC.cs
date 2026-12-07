@@ -17,13 +17,13 @@ public partial class NPC : AnimatedEnemy
         {
             if (!addedIds.Add(id))
             {
-                GD.PushWarning($"NPC '{Name}' has duplicate trade item ID {id}.");
+                GameLogger.Warning("NPC", $"NPC '{Name}' has duplicate trade item ID {id}.");
                 continue;
             }
 
             if (!TradeItemDatabase.TryGet(id, out TradeItemRecord entry))
             {
-                GD.PushError($"NPC '{Name}' references unknown trade item ID {id}.");
+                GameLogger.Error("NPC", $"NPC '{Name}' references unknown trade item ID {id}.");
                 continue;
             }
 

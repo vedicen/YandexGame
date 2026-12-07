@@ -65,9 +65,11 @@ BlendDuration = 0.2
 ModelTurnSpeed = 10.0
 ReplicatedModelFacing = 0.0
 ReplicatedAnimation = "Idle"
+DeathDissolveDuration = 1.5
 HeadHitboxRadius = 0.208
 FootHitboxRadius = 0.13
 DefaultHitboxRadius = 0.169
+
 [node name="EquipmentComponent" type="Node" parent="." index="1" unique_id=2078828129]
 script = ExtResource("10_yrrmq")
 MaxSlots = 24

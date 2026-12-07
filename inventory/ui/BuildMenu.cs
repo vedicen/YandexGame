@@ -15,7 +15,7 @@ public partial class BuildMenu : PanelContainer
     public void Open(Player player, Hammer hammer)
     {
         _player = player;
-        GD.Print($"[BuildDebug][Menu] open; hammer={hammer?.DisplayName ?? "<null>"}, " +
+        GameLogger.Info("BuildMenu", $"[BuildDebug][Menu] open; hammer={hammer?.DisplayName ?? "<null>"}, " +
             $"recipes={hammer?.BuildingRecipes?.Count ?? 0}, player={player?.Name}.");
         foreach (Node child in _grid.GetChildren()) child.QueueFree();
         var recipes = hammer?.BuildingRecipes?.Where(r => r?.BuildingScene != null)
@@ -26,7 +26,7 @@ public partial class BuildMenu : PanelContainer
             bool available = recipe.Costs.All(cost => Count(player.Inventory, cost.Item) >= cost.ItemCount);
             if (CellScene == null)
             {
-                GD.PushError("BuildMenu requires a BuildCell scene.");
+                GameLogger.Error("BuildMenu", "BuildMenu requires a BuildCell scene.");
                 return;
             }
             BuildCell cell = CellScene.Instantiate<BuildCell>();
@@ -34,7 +34,7 @@ public partial class BuildMenu : PanelContainer
             cell.Bind(recipe, available);
             cell.Pressed += () =>
             {
-                GD.Print($"[BuildDebug][Cell] pressed='{recipe.DisplayName}', disabled={cell.Disabled}, " +
+                GameLogger.Info("BuildMenu", $"[BuildDebug][Cell] pressed='{recipe.DisplayName}', disabled={cell.Disabled}, " +
                     $"playerState={_player?.States?.Current}, inputEnabled={_player?.playerInputComponent?.IsInputEnabled}.");
                 _player.SelectBuilding(recipe);
             };

@@ -1,0 +1,91 @@
+[gd_scene format=3 uid="uid://nps17bw2esvq"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_normal"]
+bg_color = Color(0.08, 0.1, 0.14, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.2, 0.24, 0.3, 1)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[node name="SaveSlot" type="Control" unique_id=176643666]
+custom_minimum_size = Vector2(220, 280)
+layout_mode = 3
+anchors_preset = 0
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="EmptyButton" type="Button" parent="." unique_id=586262836]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+text = "Пустой слот"
+
+[node name="CardPanel" type="PanelContainer" parent="." unique_id=789137127]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_default_cursor_shape = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_normal")
+
+[node name="Details" type="VBoxContainer" parent="CardPanel" unique_id=133484076]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Screenshot" type="TextureRect" parent="CardPanel/Details" unique_id=293520565]
+custom_minimum_size = Vector2(0, 130)
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+expand_mode = 1
+stretch_mode = 6
+
+[node name="WorldName" type="Label" parent="CardPanel/Details" unique_id=569034065]
+layout_mode = 2
+text = "Мир"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="LastSaved" type="Label" parent="CardPanel/Details" unique_id=455409063]
+layout_mode = 2
+text = " "
+horizontal_alignment = 1
+
+[node name="SettingsSummary" type="Label" parent="CardPanel/Details" unique_id=412860023]
+layout_mode = 2
+text = " "
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="CorruptedMessage" type="Label" parent="CardPanel/Details" unique_id=446356669]
+visible = false
+layout_mode = 2
+text = "Сохранение повреждено"
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="Actions" type="HBoxContainer" parent="CardPanel/Details" unique_id=1247740186]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SettingsButton" type="Button" parent="CardPanel/Details/Actions" unique_id=164778903]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Настройки"
+
+[node name="RecreateButton" type="Button" parent="CardPanel/Details" unique_id=1947917778]
+visible = false
+layout_mode = 2
+text = "Создать заново"

@@ -68,7 +68,7 @@ public partial class Entity : CharacterBody3D
 		WorldHealthBar worldBar = scene?.Instantiate<WorldHealthBar>();
 		if (worldBar == null)
 		{
-			GD.PushError($"Entity '{Name}': could not load WorldHealthBar scene.");
+			GameLogger.Error("Entity", $"Entity '{Name}': could not load WorldHealthBar scene.");
 			return;
 		}
 

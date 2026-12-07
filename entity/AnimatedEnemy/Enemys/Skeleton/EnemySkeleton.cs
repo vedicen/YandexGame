@@ -167,14 +167,14 @@ public partial class EnemySkeleton : AnimatedEnemy
 	{
 		if (partScene == null)
 		{
-			GD.PushWarning($"{Name}: no part-of-body scene assigned for {meshName}.");
+			GameLogger.Warning("EnemySkeleton", $"{Name}: no part-of-body scene assigned for {meshName}.");
 			return false;
 		}
 
 		MeshInstance3D sourceMesh = FindMesh(_modelRoot, meshName);
 		if (sourceMesh == null)
 		{
-			GD.PushWarning($"{Name}: mesh '{meshName}' was not found in the model.");
+			GameLogger.Warning("EnemySkeleton", $"{Name}: mesh '{meshName}' was not found in the model.");
 			return false;
 		}
 
@@ -183,7 +183,7 @@ public partial class EnemySkeleton : AnimatedEnemy
 
 		if (SkeletonPartScene == null)
 		{
-			GD.PushError("Skeleton part scene could not be loaded.");
+			GameLogger.Error("EnemySkeleton", "Skeleton part scene could not be loaded.");
 			return false;
 		}
 		Node3D detachedPart = SkeletonPartScene.Instantiate<Node3D>();
@@ -191,7 +191,7 @@ public partial class EnemySkeleton : AnimatedEnemy
 		parent.AddChild(detachedPart);
 		if (detachedPart is not SkeletonPart skeletonPart)
 		{
-			GD.PushError("SkeletonPartScene root must have the SkeletonPart script attached.");
+			GameLogger.Error("EnemySkeleton", "SkeletonPartScene root must have the SkeletonPart script attached.");
 			detachedPart.QueueFree();
 			return false;
 		}

@@ -84,7 +84,7 @@ public partial class PauseMenu : Control
             Hide();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (!await manager.SaveActiveWorld())
-                GD.PushWarning("Не удалось сохранить мир перед выходом.");
+                GameLogger.Warning("PauseMenu", "Не удалось сохранить мир перед выходом.");
         }
 
         if (Multiplayer.HasMultiplayerPeer())
@@ -95,7 +95,7 @@ public partial class PauseMenu : Control
 
         Error error = GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
         if (error != Error.Ok)
-            GD.PushError($"Не удалось вернуться в главное меню: {error}.");
+            GameLogger.Error("PauseMenu", $"Не удалось вернуться в главное меню: {error}.");
     }
 
     private void ShowSaveStatus(string text)

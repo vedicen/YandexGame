@@ -148,7 +148,7 @@ public partial class AnimatedEntity : Entity
 	{
 		if (Multiplayer.IsServer() || Multiplayer.GetRemoteSenderId() != 1)
 		{
-			GD.PushWarning($"[Combat] Rejected health update from peer {Multiplayer.GetRemoteSenderId()} for {GetPath()}.");
+			GameLogger.Warning("AnimatedEntity.Health", $"[Combat] Rejected health update from peer {Multiplayer.GetRemoteSenderId()} for {GetPath()}.");
 			return;
 		}
 
@@ -179,7 +179,7 @@ public partial class AnimatedEntity : Entity
 		_skeleton = FindSkeleton(_modelRoot);
 		if (_skeleton == null)
 		{
-			GD.PushWarning($"AnimatedEntity '{Name}' has no Skeleton3D; bone hitboxes were not created.");
+			GameLogger.Warning("AnimatedEntity.Health", $"AnimatedEntity '{Name}' has no Skeleton3D; bone hitboxes were not created.");
 			return;
 		}
 

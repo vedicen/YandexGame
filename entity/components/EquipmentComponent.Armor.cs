@@ -114,7 +114,7 @@ public partial class EquipmentComponent
             {
                 if (piece?.Scene == null)
                 {
-                    GD.PushError($"EquipmentComponent: armor '{armor.DisplayName}' has an attachment without a scene.");
+                    GameLogger.Error("EquipmentComponent.Armor", $"EquipmentComponent: armor '{armor.DisplayName}' has an attachment without a scene.");
                     continue;
                 }
 
@@ -125,7 +125,7 @@ public partial class EquipmentComponent
                 Node instance = piece.Scene.Instantiate();
                 if (instance is not Node3D visual)
                 {
-                    GD.PushError($"EquipmentComponent: armor scene '{piece.Scene.ResourcePath}' root must be Node3D.");
+                    GameLogger.Error("EquipmentComponent.Armor", $"EquipmentComponent: armor scene '{piece.Scene.ResourcePath}' root must be Node3D.");
                     instance?.QueueFree();
                     continue;
                 }
@@ -172,7 +172,7 @@ public partial class EquipmentComponent
 
         if (!TryResolveBoneName(bone, out string boneName))
         {
-            GD.PushError($"EquipmentComponent: bone '{bone.ToMixamoName()}' was not found; armor piece was skipped.");
+            GameLogger.Error("EquipmentComponent.Armor", $"EquipmentComponent: bone '{bone.ToMixamoName()}' was not found; armor piece was skipped.");
             return null;
         }
 

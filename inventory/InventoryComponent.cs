@@ -4,8 +4,8 @@ using System.Collections.Generic;
 
 public enum InventoryDeathDropMode
 {
-    None = 0,
-    AllInventory = 1,
+    AllInventory = 0,
+    None = 1,
 }
 
 [GlobalClass]
@@ -19,7 +19,7 @@ public partial class InventoryComponent : Node
 
     [Export(PropertyHint.Range, "1,100")] public int MaxSlots { get; set; } = 20;
     [Export] public Godot.Collections.Array<Stack> Slots { get; set; } = new();
-    [Export] public InventoryDeathDropMode DropOnDeath { get; set; } =  InventoryDeathDropMode.AllInventory;
+    [Export] public InventoryDeathDropMode DropOnDeath { get; set; } = InventoryDeathDropMode.AllInventory;
     [Export(PropertyHint.Range, "1,100")] public int MinSlotsForDeathChest { get; set; } = 4;
     public virtual int FirstItemSlot => 0;
 
@@ -96,7 +96,7 @@ public partial class InventoryComponent : Node
         PackedScene chestScene = GD.Load<PackedScene>("res://entity/interact/DeadChestLoot.tscn");
         if (chestScene == null)
         {
-            GD.PushError("Cannot spawn inventory death loot: DeadChestLoot scene could not be loaded.");
+            GameLogger.Error("InventoryComponent", "Cannot spawn inventory death loot: DeadChestLoot scene could not be loaded.");
             return;
         }
 
@@ -106,7 +106,7 @@ public partial class InventoryComponent : Node
         if (chestInventory == null)
         {
             chest.Free();
-            GD.PushError("Cannot spawn inventory death loot: chest has no InventoryComponent.");
+            GameLogger.Error("InventoryComponent", "Cannot spawn inventory death loot: chest has no InventoryComponent.");
             return;
         }
 
@@ -125,7 +125,7 @@ public partial class InventoryComponent : Node
         if (InventoryService.Instance != null)
             InventoryService.Instance.Publish();
         else
-            GD.PushWarning("[Loot] InventoryService is unavailable; spawned chest inventory may not replicate.");
+            GameLogger.Warning("InventoryComponent", "[Loot] InventoryService is unavailable; spawned chest inventory may not replicate.");
     }
 
     private Node3D FindLootContainer()
@@ -142,9 +142,9 @@ public partial class InventoryComponent : Node
             return container;
 
         Node3D currentScene = GetTree().CurrentScene as Node3D;
-        GD.PushWarning($"[Loot] LootChests container not found among '{_owner.GetPath()}' ancestors. Falling back to current scene root.");
+        GameLogger.Warning("InventoryComponent", $"[Loot] LootChests container not found among '{_owner.GetPath()}' ancestors. Falling back to current scene root.");
         if (currentScene == null)
-            GD.PushError($"Cannot spawn inventory death loot for '{_owner.Name}': LootChests container and Node3D current scene root are unavailable.");
+            GameLogger.Error("InventoryComponent", $"Cannot spawn inventory death loot for '{_owner.Name}': LootChests container and Node3D current scene root are unavailable.");
 
         return currentScene;
     }
@@ -154,7 +154,7 @@ public partial class InventoryComponent : Node
         PackedScene pickupScene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
         if (pickupScene == null)
         {
-            GD.PushError("Cannot spawn inventory death loot: PickUp_obj scene could not be loaded.");
+            GameLogger.Error("InventoryComponent", "Cannot spawn inventory death loot: PickUp_obj scene could not be loaded.");
             return;
         }
 
@@ -164,11 +164,11 @@ public partial class InventoryComponent : Node
             parent = GetTree().CurrentScene;
             if (parent == null)
             {
-                GD.PushError($"Cannot spawn inventory death loot for '{_owner.Name}': InventoryService parent and current scene are unavailable.");
+                GameLogger.Error("InventoryComponent", $"Cannot spawn inventory death loot for '{_owner.Name}': InventoryService parent and current scene are unavailable.");
                 return;
             }
 
-            GD.PushWarning($"[Loot] InventoryService is unavailable; spawning pickups for '{_owner.Name}' under the current scene without publishing.");
+            GameLogger.Warning("InventoryComponent", $"[Loot] InventoryService is unavailable; spawning pickups for '{_owner.Name}' under the current scene without publishing.");
         }
 
         for (int i = 0; i < loot.Count; i++)
