@@ -31,6 +31,8 @@ public static class WorldSaveStore
         public int Slot { get; set; }
         public string WorldName { get; set; } = "";
         public int Seed { get; set; }
+        public int WorldRegionOffsetX { get; set; }
+        public int WorldRegionOffsetZ { get; set; }
         public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
         public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
@@ -472,7 +474,11 @@ public static class WorldSaveStore
         if (ActiveSlot < 1 || manager == null || !GodotObject.IsInstanceValid(manager))
             return false;
 
-        WorldData data = CaptureWorld(manager, ActiveSlot, ActiveWorld?.WorldName);
+        if (!manager.TryGetWorldRegionOffset(out Vector2I worldRegionOffset))
+            return false;
+
+        WorldData data = CaptureWorld(
+            manager, ActiveSlot, ActiveWorld?.WorldName, worldRegionOffset);
         data.LastSavedUtc = DateTimeOffset.UtcNow;
         data.DeadEntities = DeadEntityPaths.OrderBy(path => path, StringComparer.Ordinal).ToList();
         foreach (Node node in manager.GetTree().GetNodesInGroup("players"))
@@ -597,7 +603,11 @@ public static class WorldSaveStore
         return image == null || image.IsEmpty() ? null : ImageTexture.CreateFromImage(image);
     }
 
-    private static WorldData CaptureWorld(NetworkManager manager, int slot, string worldName)
+    private static WorldData CaptureWorld(
+        NetworkManager manager,
+        int slot,
+        string worldName,
+        Vector2I worldRegionOffset)
     {
         Node worldRoot = manager.GetTree().CurrentScene ?? manager;
         var data = new WorldData
@@ -605,6 +615,8 @@ public static class WorldSaveStore
             Slot = slot,
             WorldName = string.IsNullOrWhiteSpace(worldName) ? $"Мир {slot}" : worldName,
             Seed = ActiveWorld?.Seed ?? 0,
+            WorldRegionOffsetX = worldRegionOffset.X,
+            WorldRegionOffsetZ = worldRegionOffset.Y,
             FriendlyFireEnabled = FriendlyFireEnabled
         };
 

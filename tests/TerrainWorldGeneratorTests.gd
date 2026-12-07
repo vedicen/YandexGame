@@ -17,15 +17,62 @@ func _initialize() -> void:
 	assert(generator_script != null, "Terrain generator script must load.")
 	assert(not generator_script.source_code.contains("res://demo/"),
 		"Runtime terrain generation must not depend on demo resources.")
+	assert(not generator_script.source_code.contains('get_node_or_null("../Players")'),
+		"Terrain collision must not target the stationary Players container.")
+	assert(generator_script.source_code.contains("func set_collision_target("),
+		"Terrain generator must expose dynamic collision target binding.")
+	assert(generator_script.source_code.contains("func _generate_region("),
+		"Terrain generator must create individual terrain regions.")
+	assert(generator_script.source_code.contains("func _stream_around("),
+		"Terrain generator must stream regions around the local player.")
+	assert(generator_script.source_code.contains("func _unload_distant_regions("),
+		"Terrain generator must unload distant regions to bound memory use.")
+	assert(generator_script.source_code.contains("func _rebase_region_window("),
+		"Terrain generator must rebase the finite Terrain3D region window.")
+	assert(generator_script.source_code.contains("signal world_rebased("),
+		"Terrain region rebases must be synchronized across multiplayer peers.")
+	assert(generator_script.source_code.contains("func set_world_region_offset("),
+		"Terrain generator must restore the world-space seed offset from saves.")
+	assert(generator_script.source_code.contains("REGION_RETRY_DELAY_MSEC"),
+		"Failed region generation must be rate-limited instead of retried every frame.")
 	var generator = generator_script.new()
+	assert(generator_script.source_code.contains("terrain.data.import_images("),
+		"Regions must use Terrain3D's native image import and region-map generation.")
+	assert(generator_script.source_code.contains("region_location.x * REGION_SIZE"),
+		"Imported heightmaps must be placed at their corresponding Terrain3D region origins.")
+	assert(generator_script.source_code.contains("\t\t150.0\n\t)"),
+		"Every streamed region must use the same height scale.")
 	var first_noise: FastNoiseLite = generator.create_seeded_noise(12345)
 	var repeated_noise: FastNoiseLite = generator.create_seeded_noise(12345)
 	var different_noise: FastNoiseLite = generator.create_seeded_noise(54321)
+	generator._world_region_offset = Vector2i(12, -7)
+	assert(generator._get_world_region_location(Vector2i(-12, 7)) == Vector2i.ZERO,
+		"Rebased local coordinates must map back to their original world region.")
+	assert(generator._get_region_noise_offset(Vector2i(-12, 7)) == Vector3(1024, 1024, 0),
+		"Rebased regions must preserve the world-space noise offset.")
+	generator._world_region_offset = Vector2i.ZERO
 	var sample := Vector2(123.0, -456.0)
 	assert(is_equal_approx(
 		first_noise.get_noise_2dv(sample),
 		repeated_noise.get_noise_2dv(sample)),
 		"The same seed must produce the same terrain noise.")
+	var adjacent_offset_a: Vector3 = generator._get_region_noise_offset(Vector2i(-1, 0))
+	var adjacent_offset_b: Vector3 = generator._get_region_noise_offset(Vector2i(0, 0))
+	first_noise.offset = adjacent_offset_a
+	var continuous_sample_a := first_noise.get_noise_2d(1024.0, 50.0)
+	first_noise.offset = adjacent_offset_b
+	var continuous_sample_b := first_noise.get_noise_2d(0.0, 50.0)
+	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
+		"Adjacent terrain regions must use continuous seeded noise coordinates.")
+	var adjacent_offset_z_a: Vector3 = generator._get_region_noise_offset(Vector2i(0, -1))
+	var adjacent_offset_z_b: Vector3 = generator._get_region_noise_offset(Vector2i(0, 0))
+	first_noise.offset = adjacent_offset_z_a
+	continuous_sample_a = first_noise.get_noise_2d(50.0, 1024.0)
+	first_noise.offset = adjacent_offset_z_b
+	continuous_sample_b = first_noise.get_noise_2d(50.0, 0.0)
+	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
+		"Adjacent terrain regions must use continuous seeded noise coordinates on both axes.")
+	first_noise.offset = Vector3.ZERO
 	assert(not is_equal_approx(
 		first_noise.get_noise_2dv(sample),
 		different_noise.get_noise_2dv(sample)),

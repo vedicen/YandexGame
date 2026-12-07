@@ -1,12 +1,60 @@
 extends Node
 
 signal terrain_generated(success: bool)
+signal world_rebased(region_shift: Vector2i)
+signal world_rebase_requested(region_center: Vector2i)
+
+const REGION_SIZE := 256
+const INITIAL_REGION_RADIUS := 1
+const STREAM_REGION_RADIUS := 1
+const UNLOAD_REGION_RADIUS := 2
+const STREAM_CHECK_INTERVAL := 0.25
+const REGION_RETRY_DELAY_MSEC := 5000
+const INITIAL_NOISE_OFFSET := REGION_SIZE
+const REGION_REBASE_THRESHOLD := 8
+const REGION_MAP_HALF_SIZE := 16
 
 var terrain: Terrain3D
 var generated_seed: int
+var _terrain_noise: FastNoiseLite
+var _collision_target: Node3D
+var _world_region_offset := Vector2i.ZERO
+var _pending_rebase_shift := Vector2i.ZERO
+var _rebase_request_pending := false
+var _streaming := false
+var _stream_check_elapsed := 0.0
+var _rebase_request_elapsed := 0.0
+var _region_retry_after: Dictionary = {}
 @onready var loading_screen: CanvasLayer = get_node("../WorldLoading")
 @onready var progress_bar: ProgressBar = get_node("../WorldLoading/Center/Panel/Content/Progress")
 @onready var status_label: Label = get_node("../WorldLoading/Center/Panel/Content/Status")
+
+
+func _process(delta: float) -> void:
+	if terrain == null or not is_instance_valid(_collision_target):
+		return
+
+	_stream_check_elapsed += delta
+	if _stream_check_elapsed < STREAM_CHECK_INTERVAL:
+		return
+	_stream_check_elapsed = 0.0
+	if _rebase_request_pending:
+		_rebase_request_elapsed += delta
+		if _rebase_request_elapsed >= 1.0:
+			_rebase_request_pending = false
+			_rebase_request_elapsed = 0.0
+
+	var center := _get_target_region_location()
+	if _needs_region_rebase(center):
+		if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+			if not _rebase_request_pending:
+				_rebase_request_pending = true
+				_rebase_request_elapsed = 0.0
+				world_rebase_requested.emit(center)
+			return
+		center = _rebase_region_window(center)
+	_stream_around(center)
+
 
 func _log(message: String) -> void:
 	print("[TerrainGeneration][%d ms] %s" % [Time.get_ticks_msec(), message])
@@ -36,7 +84,7 @@ func generate_terrain(seed: int) -> void:
 	terrain.free_editor_textures = false
 	terrain.region_size = Terrain3D.SIZE_1024
 	terrain.collision_mode = Terrain3DCollision.DYNAMIC_GAME
-	terrain.collision_target = get_node_or_null("../Players")
+	terrain.collision_radius = 96
 	terrain.tessellation_level = 3
 	terrain.mesh_size = 96
 	terrain.cull_margin = 450.0
@@ -56,24 +104,305 @@ func generate_terrain(seed: int) -> void:
 	_configure_runtime_assets(terrain_material, terrain_assets)
 	_log("Runtime texture assets configured.")
 
-	var noise := create_seeded_noise(seed)
-	_set_progress(25, "Генерация карты высот...")
-	await get_tree().process_frame
-	_log("Generating heightmap: seed=%d, size=2048x2048." % seed)
-	var heightmap := noise.get_image(2048, 2048, false, false, false)
-	heightmap.convert(Image.FORMAT_RF)
-	_log("Heightmap generated: size=%dx%d, format=%s." % [
-		heightmap.get_width(), heightmap.get_height(), str(heightmap.get_format())
-	])
-	_set_progress(65, "Применение рельефа...")
-	await get_tree().process_frame
-	_log("Importing heightmap into Terrain3D.")
-	terrain.data.import_images([heightmap, null, null], Vector3(-1024, 0, -1024), 0.0, 150.0)
-	_log("Heightmap imported into Terrain3D.")
+	_terrain_noise = create_seeded_noise(seed)
+	var initial_regions := _get_regions_in_radius(Vector2i.ZERO, INITIAL_REGION_RADIUS)
+	for index in range(initial_regions.size()):
+		var region_location: Vector2i = initial_regions[index]
+		_set_progress(
+			25.0 + 40.0 * float(index) / float(initial_regions.size()),
+			"Генерация начальных чанков %d/%d..." % [index + 1, initial_regions.size()]
+		)
+		if not _generate_region(region_location):
+			_log("ERROR: Initial terrain region generation failed at %s." % str(region_location))
+			_finish_generation(false)
+			return
+		await get_tree().process_frame
 
 	generated_seed = seed
-	_log("Generation complete: seed=%d." % seed)
+	_log("Initial terrain regions generated: count=%d, seed=%d." % [
+		initial_regions.size(), seed
+	])
 	_finish_generation(true)
+
+
+func set_collision_target(target: Node3D) -> bool:
+	if terrain == null:
+		_log("ERROR: Cannot set collision target before terrain generation.")
+		return false
+	if target == null or not is_instance_valid(target):
+		_log("ERROR: Cannot set collision target to an invalid node.")
+		return false
+
+	_collision_target = target
+	terrain.clipmap_target = target
+	terrain.collision_target = target
+	_log("Collision target set: node=%s, position=%s, radius=%d." % [
+		str(target.get_path()), str(target.global_position), terrain.collision_radius
+	])
+	var center := _get_target_region_location()
+	if _needs_region_rebase(center) and \
+		(not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
+		center = _rebase_region_window(center)
+	_stream_around(center)
+	return true
+
+
+func set_world_region_offset(offset: Vector2i) -> bool:
+	if terrain != null:
+		_log("ERROR: Cannot change world offset after terrain generation.")
+		return false
+	_world_region_offset = offset
+	_log("Initial world region offset set: %s." % str(offset))
+	return true
+
+
+func get_world_region_offset() -> Vector2i:
+	return _world_region_offset
+
+
+func get_region_location_for_world_position(position: Vector3) -> Vector2i:
+	return terrain.data.get_region_location(position)
+
+
+func _get_target_region_location() -> Vector2i:
+	return terrain.data.get_region_location(_collision_target.global_position)
+
+
+func _generate_region(region_location: Vector2i) -> bool:
+	if _has_active_region(region_location):
+		return true
+
+	if _terrain_noise == null:
+		_log("ERROR: Cannot generate region before seeded noise is initialized.")
+		return false
+
+	_terrain_noise.offset = _get_region_noise_offset(region_location)
+	var heightmap := _terrain_noise.get_image(
+		REGION_SIZE, REGION_SIZE, false, false, false
+	)
+	var region_origin := Vector3(
+		region_location.x * REGION_SIZE,
+		0,
+		region_location.y * REGION_SIZE
+	)
+	terrain.data.import_images(
+		[heightmap, null, null],
+		region_origin,
+		0.0,
+		150.0
+	)
+
+	var added := _has_active_region(region_location)
+	_log("Region generated: location=%s, imported=%s, loaded=%d." % [
+		str(region_location), str(added), terrain.data.get_region_count()
+	])
+	return added
+
+
+func _has_active_region(region_location: Vector2i) -> bool:
+	for region: Terrain3DRegion in terrain.data.get_regions_active():
+		if region.location == region_location:
+			return true
+	return false
+
+
+func _get_region_noise_offset(region_location: Vector2i) -> Vector3:
+	var world_location := _get_world_region_location(region_location)
+	return Vector3(
+		world_location.x * REGION_SIZE + INITIAL_NOISE_OFFSET,
+		world_location.y * REGION_SIZE + INITIAL_NOISE_OFFSET,
+		0
+	)
+
+
+func _get_world_region_location(local_region_location: Vector2i) -> Vector2i:
+	return local_region_location + _world_region_offset
+
+
+func _needs_region_rebase(center: Vector2i) -> bool:
+	return abs(center.x) >= REGION_REBASE_THRESHOLD or \
+		abs(center.y) >= REGION_REBASE_THRESHOLD
+
+
+func _rebase_region_window(center: Vector2i) -> Vector2i:
+	if not _needs_region_rebase(center):
+		return center
+
+	if _streaming:
+		_pending_rebase_shift += center
+		return center
+
+	if not _apply_world_rebase(center):
+		return center
+	return Vector2i.ZERO
+
+
+func apply_world_rebase(shift: Vector2i) -> bool:
+	if shift == Vector2i.ZERO:
+		_log("ERROR: Ignoring empty world rebase shift.")
+		return false
+	if _streaming:
+		if _pending_rebase_shift == Vector2i.ZERO:
+			_pending_rebase_shift = shift
+		_rebase_request_pending = false
+		_log("World rebase queued until current region generation completes: %s." % str(shift))
+		return true
+	return _apply_world_rebase(shift)
+
+
+func rebase_world_at(region_center: Vector2i) -> bool:
+	if not _needs_region_rebase(region_center):
+		return false
+	return apply_world_rebase(region_center)
+
+
+func _apply_world_rebase(shift: Vector2i) -> bool:
+	var active_regions: Array[Terrain3DRegion] = terrain.data.get_regions_active()
+	var snapshots: Array[Dictionary] = []
+	for region in active_regions:
+		var new_location := region.location - shift
+		if new_location.x < -REGION_MAP_HALF_SIZE or \
+			new_location.x >= REGION_MAP_HALF_SIZE or \
+			new_location.y < -REGION_MAP_HALF_SIZE or \
+			new_location.y >= REGION_MAP_HALF_SIZE:
+			_log("Dropping distant region %s outside rebased Terrain3D window at %s." % [
+				str(region.location), str(new_location)
+			])
+			continue
+		snapshots.append({
+			"location": new_location,
+			"height_map": region.height_map,
+			"control_map": region.control_map,
+			"color_map": region.color_map,
+			"instances": region.instances,
+			"height_range": region.height_range,
+			"region_size": region.region_size,
+			"vertex_spacing": region.vertex_spacing
+		})
+
+	for region in active_regions:
+		terrain.data.remove_region(region, false)
+
+	for snapshot in snapshots:
+		var shifted_region := Terrain3DRegion.new()
+		shifted_region.location = snapshot["location"]
+		shifted_region.region_size = snapshot["region_size"]
+		shifted_region.vertex_spacing = snapshot["vertex_spacing"]
+		shifted_region.height_map = snapshot["height_map"]
+		shifted_region.control_map = snapshot["control_map"]
+		shifted_region.color_map = snapshot["color_map"]
+		shifted_region.instances = snapshot["instances"]
+		shifted_region.height_range = snapshot["height_range"]
+		var add_error: Error = terrain.data.add_region(shifted_region, false)
+		if add_error != OK:
+			_log("ERROR: Failed to rebase terrain region to %s: %s." % [
+				str(snapshot["location"]), error_string(add_error)
+			])
+			return false
+
+	_shift_world_nodes(shift)
+	_world_region_offset += shift
+	_region_retry_after.clear()
+	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+	terrain.collision.update(Vector2i(2147483647, 2147483647), true)
+	_rebase_request_pending = false
+	_log("Terrain region window rebased: shift=%s, world_offset=%s, center=%s." % [
+		str(shift), str(_world_region_offset), str(_get_target_region_location())
+	])
+	world_rebased.emit(shift)
+	return true
+
+
+func _shift_world_nodes(region_shift: Vector2i) -> void:
+	var world_root := get_tree().current_scene
+	if world_root == null:
+		_log("ERROR: Cannot shift world nodes: current scene is missing.")
+		return
+
+	var shift := Vector3(
+		region_shift.x * REGION_SIZE,
+		0,
+		region_shift.y * REGION_SIZE
+	)
+	for child in world_root.get_children():
+		if child is Node3D:
+			child.global_position -= shift
+
+
+func _get_regions_in_radius(center: Vector2i, radius: int) -> Array[Vector2i]:
+	var locations: Array[Vector2i] = []
+	for x in range(center.x - radius, center.x + radius + 1):
+		for z in range(center.y - radius, center.y + radius + 1):
+			locations.append(Vector2i(x, z))
+	locations.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return a.distance_squared_to(center) < b.distance_squared_to(center)
+	)
+	return locations
+
+
+func _stream_around(center: Vector2i) -> void:
+	if _streaming or terrain == null or _terrain_noise == null:
+		return
+	_streaming = true
+
+	var nearby_regions := _get_regions_in_radius(center, STREAM_REGION_RADIUS)
+	for region_location in nearby_regions:
+		if not _has_active_region(region_location):
+			var retry_after: int = _region_retry_after.get(region_location, 0)
+			if Time.get_ticks_msec() < retry_after:
+				continue
+			if not _generate_region(region_location):
+				_log("ERROR: Failed to stream terrain region at %s." % str(region_location))
+				_region_retry_after[region_location] = \
+					Time.get_ticks_msec() + REGION_RETRY_DELAY_MSEC
+			else:
+				_region_retry_after.erase(region_location)
+			await get_tree().process_frame
+
+	var unload_center := center
+	if is_instance_valid(_collision_target):
+		unload_center = _get_target_region_location()
+	_unload_distant_regions(unload_center)
+	_streaming = false
+
+	if _pending_rebase_shift != Vector2i.ZERO:
+		var pending_shift := _pending_rebase_shift
+		_pending_rebase_shift = Vector2i.ZERO
+		if _apply_world_rebase(pending_shift) and is_instance_valid(_collision_target):
+			center = _get_target_region_location()
+
+	if is_instance_valid(_collision_target):
+		var current_center := _get_target_region_location()
+		if _needs_region_rebase(current_center):
+			if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+				if not _rebase_request_pending:
+					_rebase_request_pending = true
+					_rebase_request_elapsed = 0.0
+					world_rebase_requested.emit(current_center)
+				return
+			current_center = _rebase_region_window(current_center)
+		if current_center != center:
+			_stream_around(current_center)
+
+
+func _unload_distant_regions(center: Vector2i) -> void:
+	var removed_region := false
+	for region: Terrain3DRegion in terrain.data.get_regions_active():
+		var location: Vector2i = region.location
+		if abs(location.x - center.x) > UNLOAD_REGION_RADIUS or \
+			abs(location.y - center.y) > UNLOAD_REGION_RADIUS:
+			terrain.data.remove_region(region, false)
+			removed_region = true
+	for region_location in _region_retry_after.keys():
+		if abs(region_location.x - center.x) > UNLOAD_REGION_RADIUS or \
+			abs(region_location.y - center.y) > UNLOAD_REGION_RADIUS:
+			_region_retry_after.erase(region_location)
+
+	if removed_region:
+		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+		_log("Distant regions unloaded around %s; loaded=%d." % [
+			str(center), terrain.data.get_region_count()
+		])
 
 
 func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAssets) -> void:

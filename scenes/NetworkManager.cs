@@ -35,6 +35,88 @@ public partial class NetworkManager : Node3D
 		GameLogger.Info("WorldFlow", $"[{Time.GetTicksMsec()} ms] {message}");
 	}
 
+	public bool TryGetWorldRegionOffset(out Vector2I worldRegionOffset)
+	{
+		worldRegionOffset = Vector2I.Zero;
+		if (TerrainGenerator == null)
+		{
+			GameLogger.Error("WorldFlow", "Cannot read terrain world offset: TerrainGenerator is missing.");
+			return false;
+		}
+
+		Variant result = TerrainGenerator.Call("get_world_region_offset");
+		if (result.VariantType != Variant.Type.Vector2I)
+		{
+			GameLogger.Error("WorldFlow", "TerrainGenerator returned an invalid world region offset.");
+			return false;
+		}
+
+		worldRegionOffset = result.AsVector2I();
+		return true;
+	}
+
+	private void OnTerrainWorldRebased(Vector2I regionShift)
+	{
+		if (!Multiplayer.HasMultiplayerPeer() || !Multiplayer.IsServer())
+			return;
+
+		LogWorldFlow($"Broadcasting terrain/world rebase: shift={regionShift}, peers={_worldReadyPeers.Count}.");
+		foreach (long peerId in _worldReadyPeers)
+			RpcId(peerId, nameof(ApplyWorldRebase), regionShift);
+	}
+
+	private void OnTerrainWorldRebaseRequested(Vector2I _)
+	{
+		if (!Multiplayer.HasMultiplayerPeer() || Multiplayer.IsServer())
+			return;
+
+		RpcId(1, nameof(RequestWorldRebase));
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void RequestWorldRebase()
+	{
+		if (!Multiplayer.IsServer())
+			return;
+
+		long senderId = Multiplayer.GetRemoteSenderId();
+		if (!_worldReadyPeers.Contains(senderId) ||
+			PlayersContainer?.GetNodeOrNull<Node3D>(senderId.ToString()) is not Node3D player ||
+			TerrainGenerator == null)
+			return;
+
+		Variant centerResult = TerrainGenerator.Call(
+			"get_region_location_for_world_position", player.GlobalPosition);
+		if (centerResult.VariantType != Variant.Type.Vector2I)
+		{
+			GameLogger.Error("WorldFlow",
+				$"Unable to calculate terrain rebase location for peer {senderId}.");
+			return;
+		}
+
+		Vector2I center = centerResult.AsVector2I();
+		Variant rebaseResult = TerrainGenerator.Call("rebase_world_at", center);
+		if (rebaseResult.VariantType != Variant.Type.Bool || !rebaseResult.AsBool())
+		{
+			GameLogger.Error("WorldFlow",
+				$"Server rejected requested terrain rebase: peer={senderId}, center={center}.");
+		}
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ApplyWorldRebase(Vector2I regionShift)
+	{
+		if (Multiplayer.IsServer() || TerrainGenerator == null)
+			return;
+
+		Variant result = TerrainGenerator.Call("apply_world_rebase", regionShift);
+		if (result.VariantType != Variant.Type.Bool || !result.AsBool())
+		{
+			GameLogger.Error("WorldFlow",
+				$"Client failed to apply terrain/world rebase: shift={regionShift}.");
+		}
+	}
+
 	public override void _Ready()
 	{
 		AddChild(new InventoryService { Name = "InventoryService" });
@@ -55,6 +137,13 @@ public partial class NetworkManager : Node3D
 			BuildingsContainer = GetNodeOrNull<Node3D>("Buildings");
 		if (TerrainGenerator == null)
 			TerrainGenerator = GetNodeOrNull<Node>("TerrainGenerator");
+		if (TerrainGenerator != null)
+		{
+			TerrainGenerator.Connect("world_rebased",
+				Callable.From<Vector2I>(OnTerrainWorldRebased));
+			TerrainGenerator.Connect("world_rebase_requested",
+				Callable.From<Vector2I>(OnTerrainWorldRebaseRequested));
+		}
 
 		LogWorldFlow(
 			$"BaseScene ready: scene={GetTree().CurrentScene?.SceneFilePath ?? "<null>"}, " +
@@ -242,7 +331,10 @@ public partial class NetworkManager : Node3D
 			return;
 		}
 
-		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed))
+		var savedWorldOffset = new Vector2I(
+			WorldSaveStore.ActiveWorld.WorldRegionOffsetX,
+			WorldSaveStore.ActiveWorld.WorldRegionOffsetZ);
+		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed, savedWorldOffset))
 		{
 			LogWorldFlow("Host terrain generation failed; closing multiplayer peer.");
 			Multiplayer.MultiplayerPeer?.Close();
@@ -268,7 +360,7 @@ public partial class NetworkManager : Node3D
 			InitializePeer(peerId);
 	}
 
-	private async Task<bool> GenerateTerrain(int seed)
+	private async Task<bool> GenerateTerrain(int seed, Vector2I worldRegionOffset)
 	{
 		if (TerrainGenerator == null)
 		{
@@ -278,6 +370,13 @@ public partial class NetworkManager : Node3D
 		}
 
 		LogWorldFlow($"Requesting terrain generation: seed={seed}, generator={TerrainGenerator.GetPath()}.");
+		Variant offsetResult = TerrainGenerator.Call("set_world_region_offset", worldRegionOffset);
+		if (offsetResult.VariantType != Variant.Type.Bool || !offsetResult.AsBool())
+		{
+			GameLogger.Error("WorldFlow",
+				$"Failed to set initial terrain world offset: {worldRegionOffset}.");
+			return false;
+		}
 		TerrainGenerator.Call("generate_terrain", seed);
 		Variant[] result = await ToSignal(TerrainGenerator, "terrain_generated");
 		if (result.Length == 0 || !result[0].AsBool())
@@ -402,8 +501,18 @@ public partial class NetworkManager : Node3D
 			!_peersAwaitingWorldReady.Add(id))
 			return;
 
-		LogWorldFlow($"Sending terrain seed to peer {id}: seed={WorldSaveStore.ActiveWorld.Seed}.");
-		RpcId(id, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed);
+		if (!TryGetWorldRegionOffset(out Vector2I worldRegionOffset))
+		{
+			_peersAwaitingWorldReady.Remove(id);
+			return;
+		}
+
+		LogWorldFlow(
+			$"Sending terrain seed to peer {id}: seed={WorldSaveStore.ActiveWorld.Seed}, " +
+			$"world_offset=({worldRegionOffset.X},{worldRegionOffset.Y}).");
+		RpcId(id, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed,
+			worldRegionOffset.X,
+			worldRegionOffset.Y);
 	}
 
 	private void OnPeerDisconnected(long id)
@@ -447,10 +556,11 @@ public partial class NetworkManager : Node3D
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private async void ReceiveWorldSeed(int seed)
+	private async void ReceiveWorldSeed(int seed, int worldOffsetX, int worldOffsetZ)
 	{
-		LogWorldFlow($"Client received terrain seed: {seed}.");
-		if (!await GenerateTerrain(seed))
+		var worldRegionOffset = new Vector2I(worldOffsetX, worldOffsetZ);
+		LogWorldFlow($"Client received terrain seed: {seed}, world_offset={worldRegionOffset}.");
+		if (!await GenerateTerrain(seed, worldRegionOffset))
 		{
 			LogWorldFlow($"Client terrain generation failed: seed={seed}; closing connection.");
 			Multiplayer.MultiplayerPeer?.Close();
@@ -621,6 +731,22 @@ public partial class NetworkManager : Node3D
 		player.SetMultiplayerAuthority((int)id, true);
 		player.Position = PlayersContainer.ToLocal(spawnPosition);
 		PlayersContainer.AddChild(player, true);
+		if (Multiplayer.HasMultiplayerPeer() &&
+			player.GetMultiplayerAuthority() == Multiplayer.GetUniqueId())
+		{
+			Node3D collisionTarget =
+				player.GetNodeOrNull<Node3D>("CameraPivot/SpringArm3D/Camera3D") ?? player;
+			Variant result = TerrainGenerator?.Call("set_collision_target", collisionTarget) ?? default;
+			if (result.VariantType != Variant.Type.Bool || !result.AsBool())
+			{
+				GameLogger.Error("WorldFlow",
+					$"Failed to bind terrain collision to local player {id} at {collisionTarget.GetPath()}.");
+			}
+			else
+			{
+				LogWorldFlow($"Bound terrain collision to local camera: peer={id}, target={collisionTarget.GetPath()}.");
+			}
+		}
 		return true;
 	}
 
