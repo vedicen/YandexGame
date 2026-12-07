@@ -562,6 +562,13 @@ public static class WorldSaveStore
 
         foreach (EntityData savedEntity in ActiveWorld.Entities)
         {
+            Node savedParent = string.IsNullOrEmpty(savedEntity.ParentPath)
+                ? worldRoot
+                : worldRoot.GetNodeOrNull(new NodePath(savedEntity.ParentPath));
+            if (manager.BuildingsContainer != null && savedParent != null &&
+                IsWithinNode(savedParent, manager.BuildingsContainer))
+                continue;
+
             Entity entity = worldRoot.GetNodeOrNull<Entity>(new NodePath(savedEntity.Path));
             if (entity == null && !string.IsNullOrEmpty(savedEntity.ScenePath))
                 entity = RecreateEntity(worldRoot, savedEntity);
@@ -622,7 +629,9 @@ public static class WorldSaveStore
 
         foreach (Node node in manager.GetTree().GetNodesInGroup("entities"))
         {
-            if (node is not Entity entity || !entity.IsInsideTree())
+            if (node is not Entity entity || !entity.IsInsideTree() ||
+                manager.BuildingsContainer != null &&
+                IsWithinNode(entity, manager.BuildingsContainer))
                 continue;
 
             data.Entities.Add(new EntityData
@@ -674,6 +683,17 @@ public static class WorldSaveStore
 
         data.Buildings = manager.CaptureBuildings();
         return data;
+    }
+
+    private static bool IsWithinNode(Node node, Node ancestor)
+    {
+        for (Node current = node; current != null; current = current.GetParent())
+        {
+            if (current == ancestor)
+                return true;
+        }
+
+        return false;
     }
 
     private static Entity RecreateEntity(Node worldRoot, EntityData savedEntity)

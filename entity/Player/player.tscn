@@ -68,7 +68,7 @@ PauseMenuScene = ExtResource("17_pause_menu")
 InteractButtonScene = ExtResource("18_interact_button")
 StartingMoney = 500
 playerInputComponent = NodePath("PlayerInputComponent")
-Speed = 50.0
+Speed = 5.0
 JumpVelocity = 4.5
 CrouchSpeedMultiplier = 0.5
 MouseSensitivity = 0.003
@@ -155,10 +155,6 @@ VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
 Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui")])
 DropOnDeath = null
 MinSlotsForDeathChest = null
-
-[node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
-Strength = null
-Constitution = null
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0

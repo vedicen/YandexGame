@@ -879,16 +879,33 @@ public partial class NetworkManager : Node3D
 
 	private void SendBuildingsToPeer(long peerId)
 	{
+		int sentCount = 0;
+		LogWorldFlow($"Sending building snapshot: peer={peerId}, tracked={_buildings.Count}.");
 		foreach (KeyValuePair<string, Node3D> entry in _buildings)
 		{
 			Node3D building = entry.Value;
 			if (!GodotObject.IsInstanceValid(building) || building.IsQueuedForDeletion())
+			{
+				GameLogger.Warning("WorldFlow",
+					$"Skipping building snapshot entry '{entry.Key}': node is invalid or queued for deletion.");
 				continue;
+			}
+
+			if (!_buildingScenePaths.TryGetValue(entry.Key, out string scenePath) ||
+				string.IsNullOrWhiteSpace(scenePath))
+			{
+				GameLogger.Error("WorldFlow",
+					$"Cannot send building '{entry.Key}': its scene path is missing.");
+				continue;
+			}
 
 			float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
-			RpcId(peerId, nameof(ReceiveBuildingSpawn), _buildingScenePaths[entry.Key], entry.Key,
+			RpcId(peerId, nameof(ReceiveBuildingSpawn), scenePath, entry.Key,
 				building.GlobalPosition, building.GlobalRotation.Y, health);
+			sentCount++;
 		}
+
+		LogWorldFlow($"Building snapshot queued: peer={peerId}, sent={sentCount}.");
 	}
 
 	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY)
@@ -935,8 +952,14 @@ public partial class NetworkManager : Node3D
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ReceiveBuildingSpawn(string scenePath, string buildingId, Vector3 position, float rotationY, float health)
 	{
-		if (Multiplayer.IsServer() || _buildings.ContainsKey(buildingId))
+		LogWorldFlow($"Received building snapshot entry: id={buildingId}, scene={scenePath}, position={position}.");
+		if (Multiplayer.IsServer())
 			return;
+		if (_buildings.ContainsKey(buildingId))
+		{
+			LogWorldFlow($"Building snapshot entry already exists locally: id={buildingId}.");
+			return;
+		}
 
 		PackedScene scene = GD.Load<PackedScene>(scenePath);
 		if (scene == null)
@@ -949,6 +972,7 @@ public partial class NetworkManager : Node3D
 		if (building != null && health >= 0 &&
 			building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent healthComponent)
 			healthComponent.SetReplicatedHealth(health);
+		LogWorldFlow($"Building snapshot entry applied: id={buildingId}, created={building != null}.");
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
