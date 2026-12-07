@@ -1,0 +1,42 @@
+[gd_scene format=3 uid="uid://chol2xlfbq7cu"]
+
+[ext_resource type="Script" uid="uid://chstoagn42gbr" path="res://demo/src/DemoScene.gd" id="1_k7qca"]
+[ext_resource type="PackedScene" uid="uid://bb2lp50sjndus" path="res://demo/components/Environment.tscn" id="3_egbwy"]
+[ext_resource type="PackedScene" uid="uid://djhl3foqkj4e2" path="res://demo/components/Tunnel.tscn" id="3_kdh0b"]
+[ext_resource type="Terrain3DMaterial" uid="uid://ccvn15t8km0ft" path="res://demo/data/M_terrain.tres" id="5_fwrtk"]
+[ext_resource type="Material" uid="uid://cgk4glwmc4vk2" path="res://addons/terrain_3d/extras/shaders/M_ocean.tres" id="7_fwrtk"]
+[ext_resource type="PackedScene" uid="uid://d3sr0a7dxfkr8" path="res://addons/terrain_3d/extras/particle_example/Terrain3DParticles.tscn" id="8_fwrtk"]
+[ext_resource type="Terrain3DAssets" uid="uid://dal3jhw6241qg" path="res://demo/data/assets.tres" id="8_g2of2"]
+[ext_resource type="PackedScene" uid="uid://htqvsyysi2k4" path="res://entity/Player/player.tscn" id="9_egbwy"]
+
+[node name="Demo" type="Node" unique_id=1710290270]
+script = ExtResource("1_k7qca")
+
+[node name="Environment" parent="." unique_id=1727166487 instance=ExtResource("3_egbwy")]
+
+[node name="Tunnel" parent="." unique_id=2050700523 instance=ExtResource("3_kdh0b")]
+
+[node name="Terrain3DParticles" parent="." unique_id=1273004888 node_paths=PackedStringArray("terrain") instance=ExtResource("8_fwrtk")]
+visible = false
+terrain = NodePath("../Terrain3D")
+
+[node name="Terrain3D" type="Terrain3D" parent="." unique_id=1748443077 node_paths=PackedStringArray("light_target", "collision_target", "clipmap_target")]
+data_directory = "res://demo/data"
+material = ExtResource("5_fwrtk")
+assets = ExtResource("8_g2of2")
+light_target = NodePath("../Environment/DirectionalLight3D")
+collision_target = NodePath("")
+collision_mask = 3
+clipmap_target = NodePath("")
+tessellation_level = 3
+mesh_size = 96
+cull_margin = 450.0
+ocean_enabled = true
+ocean_material = ExtResource("7_fwrtk")
+top_level = true
+metadata/_edit_lock_ = true
+
+[node name="Player2" parent="." unique_id=1924824913 instance=ExtResource("9_egbwy")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 329.58618, 78.24379, -416.25146)
+
+[editable path="Environment"]

@@ -30,6 +30,7 @@ public static class WorldSaveStore
         public int Version { get; set; } = CurrentVersion;
         public int Slot { get; set; }
         public string WorldName { get; set; } = "";
+        public int Seed { get; set; }
         public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
         public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
@@ -106,6 +107,7 @@ public static class WorldSaveStore
         public bool IsOccupied { get; init; }
         public bool IsCorrupted { get; init; }
         public string WorldName { get; init; } = "";
+        public int Seed { get; init; }
         public string SettingsSummary { get; init; } = "";
         public bool FriendlyFireEnabled { get; init; }
         public DateTimeOffset LastSavedUtc { get; init; }
@@ -122,7 +124,8 @@ public static class WorldSaveStore
     public static void PrepareNewWorld(
         int slot,
         bool friendlyFireEnabled = true,
-        string worldName = "Мой мир")
+        string worldName = "Мой мир",
+        int seed = 0)
     {
         if (!IsValidSlot(slot))
             throw new ArgumentOutOfRangeException(nameof(slot));
@@ -133,6 +136,7 @@ public static class WorldSaveStore
         {
             Slot = slot,
             WorldName = NormalizeWorldName(worldName, slot),
+            Seed = seed,
             FriendlyFireEnabled = friendlyFireEnabled
         };
         FriendlyFireEnabled = friendlyFireEnabled;
@@ -209,6 +213,7 @@ public static class WorldSaveStore
                 Slot = slot,
                 IsOccupied = true,
                 WorldName = data.WorldName,
+                Seed = data.Seed,
                 SettingsSummary = data.SettingsSummary,
                 FriendlyFireEnabled = data.FriendlyFireEnabled,
                 LastSavedUtc = data.LastSavedUtc,
@@ -599,6 +604,7 @@ public static class WorldSaveStore
         {
             Slot = slot,
             WorldName = string.IsNullOrWhiteSpace(worldName) ? $"Мир {slot}" : worldName,
+            Seed = ActiveWorld?.Seed ?? 0,
             FriendlyFireEnabled = FriendlyFireEnabled
         };
 

@@ -22,6 +22,7 @@ public partial class MainMenu : Control
     private CheckButton _friendlyFireToggle;
     private bool _createFriendlyFire = true;
     private LineEdit _worldNameField;
+    private LineEdit _worldSeedField;
     private bool _creatingWorld;
     private NetworkGameMenu _networkMenu;
 
@@ -186,7 +187,11 @@ public partial class MainMenu : Control
             return;
 
         AddChild(_saveMenu);
-        ConfigureWorldSetupScreen(slotInfo?.WorldName ?? "", slotInfo?.FriendlyFireEnabled ?? true, false);
+        ConfigureWorldSetupScreen(
+            slotInfo?.WorldName ?? "",
+            slotInfo?.FriendlyFireEnabled ?? true,
+            slotInfo?.Seed ?? 0,
+            false);
 
         Button deleteButton = _saveMenu.GetNode<Button>("Center/Content/DeleteButton");
         deleteButton.Pressed += () =>
@@ -210,6 +215,7 @@ public partial class MainMenu : Control
         _currentScreen = MenuScreen.CreateWorld;
         _creatingWorld = true;
         _createFriendlyFire = true;
+        int seed = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, int.MaxValue);
         ClearSaveMenu();
 
         _saveMenu = InstantiateMenuScene(WorldSetupScene, "WorldSetupScene");
@@ -217,7 +223,7 @@ public partial class MainMenu : Control
             return;
 
         AddChild(_saveMenu);
-        ConfigureWorldSetupScreen("Мой мир", _createFriendlyFire, true);
+        ConfigureWorldSetupScreen("Мой мир", _createFriendlyFire, seed, true);
         _saveMenu.GetNode<Button>("Center/Content/CreateButton").Pressed += CreateWorld;
         _saveMenu.GetNode<Button>("Center/Content/BackButton").Pressed += ShowSaveSelection;
     }
@@ -225,12 +231,16 @@ public partial class MainMenu : Control
     private void ConfigureWorldSetupScreen(
         string worldName,
         bool friendlyFireEnabled,
+        int seed,
         bool isCreatingWorld)
     {
         _worldNameField = _saveMenu.GetNode<LineEdit>("Center/Content/WorldName");
         _worldNameField.Text = worldName;
         _worldNameField.MaxLength = WorldSaveStore.MaxWorldNameLength;
         _worldNameField.TextChanged += SaveWorldNameIfValid;
+        _worldSeedField = _saveMenu.GetNode<LineEdit>("Center/Content/WorldSeed");
+        _worldSeedField.Text = seed.ToString();
+        _worldSeedField.Editable = isCreatingWorld;
         _friendlyFireToggle = _saveMenu.GetNode<CheckButton>("Center/Content/FriendlyFire");
         _friendlyFireToggle.ButtonPressed = friendlyFireEnabled;
         _friendlyFireToggle.Toggled += OnFriendlyFireToggled;
@@ -279,7 +289,13 @@ public partial class MainMenu : Control
             return;
         }
 
-        WorldSaveStore.PrepareNewWorld(_selectedSlot, _createFriendlyFire, worldName);
+        if (!int.TryParse(_worldSeedField?.Text, out int seed))
+        {
+            _saveStatus.Text = "Введите корректный сид (целое число).";
+            return;
+        }
+
+        WorldSaveStore.PrepareNewWorld(_selectedSlot, _createFriendlyFire, worldName, seed);
         StartGameScene();
     }
 

@@ -10,6 +10,7 @@ public partial class NetworkManager : Node3D
 	[Export] public Node3D EnemiesContainer;
 	[Export] public Node3D SpawnPointsContainer;
 	[Export] public Node3D BuildingsContainer;
+	[Export] public Node TerrainGenerator;
 
 	private const int Port = 7000;
 	private const string DefaultIp = "127.0.0.1";
@@ -18,9 +19,21 @@ public partial class NetworkManager : Node3D
 	private readonly Dictionary<long, string> _playerNicknames = new();
 	private readonly HashSet<string> _destroyedEntityPaths = new();
 	private readonly HashSet<ulong> _registeredEntities = new();
+	private readonly HashSet<long> _peersAwaitingWorldReady = new();
+	private readonly HashSet<long> _worldReadyPeers = new();
 	private long _nextBuildingId;
+	private bool _worldInitialized;
 	private LanServerDiscovery.HostResponder _lanServerResponder;
 	private byte[] _lanWorldIcon = System.Array.Empty<byte>();
+	private bool IsActiveServer =>
+		Multiplayer.HasMultiplayerPeer() &&
+		Multiplayer.MultiplayerPeer.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected &&
+		Multiplayer.IsServer();
+
+	private void LogWorldFlow(string message)
+	{
+		GameLogger.Info("WorldFlow", $"[{Time.GetTicksMsec()} ms] {message}");
+	}
 
 	public override void _Ready()
 	{
@@ -40,11 +53,21 @@ public partial class NetworkManager : Node3D
 			SpawnPointsContainer = GetNodeOrNull<Node3D>("SpawnPoints");
 		if (BuildingsContainer == null)
 			BuildingsContainer = GetNodeOrNull<Node3D>("Buildings");
+		if (TerrainGenerator == null)
+			TerrainGenerator = GetNodeOrNull<Node>("TerrainGenerator");
+
+		LogWorldFlow(
+			$"BaseScene ready: scene={GetTree().CurrentScene?.SceneFilePath ?? "<null>"}, " +
+			$"manager={GetPath()}, terrain_generator={TerrainGenerator?.GetPath().ToString() ?? "<missing>"}, " +
+			$"players={PlayersContainer?.GetPath().ToString() ?? "<missing>"}, " +
+			$"startup_action={WorldSaveStore.PendingStartupAction}");
 
 		GetTree().NodeAdded += OnNodeAdded;
 		Callable.From(RegisterExistingEntities).CallDeferred();
 
-		switch (WorldSaveStore.ConsumeStartupAction())
+		WorldSaveStore.StartupAction startupAction = WorldSaveStore.ConsumeStartupAction();
+		LogWorldFlow($"Consuming startup action: {startupAction}");
+		switch (startupAction)
 		{
 			case WorldSaveStore.StartupAction.HostNewWorld:
 			case WorldSaveStore.StartupAction.HostSavedWorld:
@@ -58,7 +81,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnNodeAdded(Node node)
 	{
-		if (node is Entity entity && Multiplayer.IsServer())
+		if (node is Entity entity && IsActiveServer)
 			Callable.From(() => RegisterEntity(entity)).CallDeferred();
 	}
 
@@ -203,26 +226,68 @@ public partial class NetworkManager : Node3D
 		_lanServerResponder = LanServerDiscovery.StartHost();
 		UpdateLanServerAdvertisement();
 
-		// Спавним хоста
 		NicknameManager.LoadOrCreate();
-		SpawnPlayer(1);
-		SetPlayerDisplayName(1, NicknameManager.CurrentNickname);
-		_playerNicknames[1] = NicknameManager.CurrentNickname;
 		Callable.From(InitializeActiveWorld).CallDeferred();
 	}
 
 	private async void InitializeActiveWorld()
 	{
-		if (!Multiplayer.IsServer() || WorldSaveStore.ActiveSlot < 1)
+		LogWorldFlow(
+			$"Host world initialization started: server={Multiplayer.IsServer()}, " +
+			$"slot={WorldSaveStore.ActiveSlot}, seed={WorldSaveStore.ActiveWorld?.Seed}");
+		if (!Multiplayer.IsServer() || WorldSaveStore.ActiveSlot < 1 ||
+			WorldSaveStore.ActiveWorld == null)
+		{
+			LogWorldFlow("Host initialization stopped: server, active slot, or world data is missing.");
 			return;
+		}
 
+		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed))
+		{
+			LogWorldFlow("Host terrain generation failed; closing multiplayer peer.");
+			Multiplayer.MultiplayerPeer?.Close();
+			return;
+		}
+
+		LogWorldFlow("Host terrain ready; spawning host player.");
+		await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+		_playerNicknames[1] = NicknameManager.CurrentNickname;
+		SpawnPlayer(1);
+		SetPlayerDisplayName(1, NicknameManager.CurrentNickname);
 		if (!WorldSaveStore.IsNewWorld)
 			WorldSaveStore.RestoreWorld(this);
 
+		_worldInitialized = true;
+		LogWorldFlow($"Host initialized; peers_waiting_for_terrain={Multiplayer.GetPeers().Length}.");
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		if (!await SaveActiveWorld())
 			GameLogger.Error("NetworkManager", $"Failed to initialize save slot {WorldSaveStore.ActiveSlot}.");
+
+		foreach (long peerId in Multiplayer.GetPeers())
+			InitializePeer(peerId);
+	}
+
+	private async Task<bool> GenerateTerrain(int seed)
+	{
+		if (TerrainGenerator == null)
+		{
+			GameLogger.Error("WorldFlow",
+				$"TerrainGenerator missing: scene={GetTree().CurrentScene?.SceneFilePath ?? "<null>"}, manager={GetPath()}.");
+			return false;
+		}
+
+		LogWorldFlow($"Requesting terrain generation: seed={seed}, generator={TerrainGenerator.GetPath()}.");
+		TerrainGenerator.Call("generate_terrain", seed);
+		Variant[] result = await ToSignal(TerrainGenerator, "terrain_generated");
+		if (result.Length == 0 || !result[0].AsBool())
+		{
+			GameLogger.Error("WorldFlow", $"Terrain generation failed or returned no result: seed={seed}, result_count={result.Length}.");
+			return false;
+		}
+
+		LogWorldFlow($"Terrain generation completed: seed={seed}.");
+		return true;
 	}
 
 	public async Task<bool> SaveActiveWorld()
@@ -322,19 +387,30 @@ public partial class NetworkManager : Node3D
 
 	private void OnPeerConnected(long id)
 	{
-		GameLogger.Info("NetworkManager", $"Игрок подключился: {id}");
+		LogWorldFlow($"Peer connected: id={id}, server={Multiplayer.IsServer()}, world_initialized={_worldInitialized}.");
 		if (!Multiplayer.IsServer())
 			return;
 
 		UpdateLanServerAdvertisement();
-		SendBuildingsToPeer(id);
-		SendDestroyedEntitiesToPeer(id);
-		RpcId(id, nameof(RequestPlayerNickname));
+		if (_worldInitialized)
+			InitializePeer(id);
+	}
+
+	private void InitializePeer(long id)
+	{
+		if (!Multiplayer.IsServer() || WorldSaveStore.ActiveWorld == null ||
+			!_peersAwaitingWorldReady.Add(id))
+			return;
+
+		LogWorldFlow($"Sending terrain seed to peer {id}: seed={WorldSaveStore.ActiveWorld.Seed}.");
+		RpcId(id, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed);
 	}
 
 	private void OnPeerDisconnected(long id)
 	{
 		GameLogger.Info("NetworkManager", $"Игрок отключился: {id}");
+		_peersAwaitingWorldReady.Remove(id);
+		_worldReadyPeers.Remove(id);
 		if (Multiplayer.IsServer())
 			UpdateLanServerAdvertisement();
 		if (_playerNicknames.TryGetValue(id, out string nickname) &&
@@ -358,8 +434,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnConnectedToServer()
 	{
-		GameLogger.Info("NetworkManager", "Подключение к серверу установлено. Ожидаем репликацию игрока...");
-		// MultiplayerSpawner replicates the server-created player, including late joins.
+		LogWorldFlow($"Client connected to server; waiting for seed. peer_id={Multiplayer.GetUniqueId()}.");
 		foreach (Node node in GetTree().GetNodesInGroup("animated_entities"))
 			if (node is AnimatedEntity entity)
 				entity.RequestHealthSync();
@@ -367,12 +442,23 @@ public partial class NetworkManager : Node3D
 
 	private void OnConnectionFailed()
 	{
+		LogWorldFlow("Client connection failed before world initialization.");
 		GameLogger.Error("NetworkManager", "Не удалось подключиться к серверу.");
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void RequestPlayerNickname()
+	private async void ReceiveWorldSeed(int seed)
 	{
+		LogWorldFlow($"Client received terrain seed: {seed}.");
+		if (!await GenerateTerrain(seed))
+		{
+			LogWorldFlow($"Client terrain generation failed: seed={seed}; closing connection.");
+			Multiplayer.MultiplayerPeer?.Close();
+			return;
+		}
+
+		LogWorldFlow($"Client terrain ready; sending player-ready acknowledgement: seed={seed}.");
+		await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 		RpcId(1, nameof(SubmitPlayerNickname), NicknameManager.LoadOrCreate());
 	}
 
@@ -383,6 +469,13 @@ public partial class NetworkManager : Node3D
 			return;
 
 		long senderId = Multiplayer.GetRemoteSenderId();
+		LogWorldFlow($"Received player-ready acknowledgement: peer={senderId}.");
+		if (!_peersAwaitingWorldReady.Contains(senderId))
+		{
+			GameLogger.Warning("NetworkManager", $"Игрок {senderId} прислал данные до готовности мира.");
+			return;
+		}
+
 		if (!NicknameManager.IsValidNickname(nickname))
 		{
 			RpcId(senderId, nameof(RejectPlayerNickname), "Некорректный никнейм.");
@@ -400,16 +493,31 @@ public partial class NetworkManager : Node3D
 			}
 		}
 
+		foreach (KeyValuePair<long, string> entry in _playerNicknames)
+		{
+			if (entry.Key == senderId ||
+				PlayersContainer?.GetNodeOrNull<Player>(entry.Key.ToString()) is not Player existingPlayer)
+				continue;
+
+			RpcId(senderId, nameof(ReceivePlayerSpawn), entry.Key,
+				existingPlayer.GlobalPosition, entry.Value);
+		}
+
 		_playerNicknames[senderId] = nickname;
+		_peersAwaitingWorldReady.Remove(senderId);
+		_worldReadyPeers.Add(senderId);
+		LogWorldFlow($"Peer terrain handshake complete: peer={senderId}, ready_peers={_worldReadyPeers.Count}.");
+		LogWorldFlow($"Spawning peer player after terrain-ready acknowledgement: peer={senderId}.");
 		SpawnPlayer(senderId);
 		SetPlayerDisplayName(senderId, nickname);
 		if (PlayersContainer?.GetNodeOrNull<Player>(senderId.ToString()) is Player player)
+		{
+			RpcId(senderId, nameof(ReceivePlayerSpawn), senderId, player.GlobalPosition, nickname);
 			WorldSaveStore.RestorePlayerInventory(player, nickname);
+		}
 
-		foreach (KeyValuePair<long, string> entry in _playerNicknames)
-			RpcId(senderId, nameof(ReceivePlayerDisplayName), entry.Key, entry.Value);
-
-		Rpc(nameof(ReceivePlayerDisplayName), senderId, nickname);
+		SendBuildingsToPeer(senderId);
+		SendDestroyedEntitiesToPeer(senderId);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -421,8 +529,13 @@ public partial class NetworkManager : Node3D
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceivePlayerDisplayName(long peerId, string nickname)
+	private void ReceivePlayerSpawn(long peerId, Vector3 position, string nickname)
 	{
+		if (Multiplayer.IsServer())
+			return;
+
+		bool created = CreatePlayer(peerId, position);
+		LogWorldFlow($"Received player spawn: peer={peerId}, created={created}, position={position}.");
 		SetPlayerDisplayName(peerId, nickname);
 	}
 
@@ -449,23 +562,25 @@ public partial class NetworkManager : Node3D
 
 	private void SpawnPlayer(long id)
 	{
-		if (PlayersContainer?.GetNodeOrNull(id.ToString()) != null) return;
-		if (PlayerScene == null)
+		Vector3 spawnPosition = GetPlayerSpawnPosition(id);
+		if (CreatePlayer(id, spawnPosition))
 		{
-			GameLogger.Error("NetworkManager", "PlayerScene не назначена в Инспекторе!");
-			return;
+			LogWorldFlow($"Player created: peer={id}, position={spawnPosition}.");
+			foreach (long readyPeerId in _worldReadyPeers)
+			{
+				if (readyPeerId != id)
+					RpcId(readyPeerId, nameof(ReceivePlayerSpawn), id, spawnPosition,
+						_playerNicknames.GetValueOrDefault(id, ""));
+			}
 		}
-
-		if (PlayersContainer == null)
+		else
 		{
-			GameLogger.Error("NetworkManager", "PlayersContainer не найден. Проверь узел 'Players' в сцене.");
-			return;
+			LogWorldFlow($"Player creation skipped or failed: peer={id}.");
 		}
+	}
 
-		var player = PlayerScene.Instantiate<CharacterBody3D>();
-		player.Name = id.ToString();
-		player.SetMultiplayerAuthority((int)id, true);
-
+	private Vector3 GetPlayerSpawnPosition(long id)
+	{
 		Vector3 spawnPosition = Vector3.Zero;
 		if (SpawnPointsContainer != null && SpawnPointsContainer.GetChildCount() > 0)
 		{
@@ -475,8 +590,38 @@ public partial class NetworkManager : Node3D
 				spawnPosition = randomPoint.GlobalPosition;
 		}
 
+		if (TerrainGenerator != null)
+		{
+			Variant terrainHeight = TerrainGenerator.Call("get_height_at", spawnPosition);
+			if (terrainHeight.VariantType == Variant.Type.Float)
+				spawnPosition.Y = terrainHeight.AsSingle() + 1.5f;
+		}
+
+		return spawnPosition;
+	}
+
+	private bool CreatePlayer(long id, Vector3 spawnPosition)
+	{
+		if (PlayersContainer?.GetNodeOrNull(id.ToString()) != null)
+			return false;
+		if (PlayerScene == null)
+		{
+			GameLogger.Error("NetworkManager", "PlayerScene не назначена в Инспекторе!");
+			return false;
+		}
+
+		if (PlayersContainer == null)
+		{
+			GameLogger.Error("NetworkManager", "PlayersContainer не найден. Проверь узел 'Players' в сцене.");
+			return false;
+		}
+
+		var player = PlayerScene.Instantiate<CharacterBody3D>();
+		player.Name = id.ToString();
+		player.SetMultiplayerAuthority((int)id, true);
 		player.Position = PlayersContainer.ToLocal(spawnPosition);
 		PlayersContainer.AddChild(player, true);
+		return true;
 	}
 
 	public void SpawnEnemy(Vector3 position)

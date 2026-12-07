@@ -51,6 +51,17 @@ layout_mode = 2
 placeholder_text = "Название мира"
 max_length = 64
 
+[node name="WorldSeedLabel" type="Label" parent="Center/Content"]
+layout_mode = 2
+text = "Сид мира"
+horizontal_alignment = 1
+
+[node name="WorldSeed" type="LineEdit" parent="Center/Content"]
+custom_minimum_size = Vector2(260, 42)
+layout_mode = 2
+placeholder_text = "Сид мира"
+max_length = 11
+
 [node name="FriendlyFire" type="CheckButton" parent="Center/Content"]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2

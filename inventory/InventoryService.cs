@@ -15,7 +15,11 @@ public partial class InventoryService : Node
     private readonly Dictionary<int, int> _money = new();
     private readonly Dictionary<int, TradeOffer> _tradeOffers = new();
     private readonly Dictionary<int, string> _tradeSessions = new();
-    public bool IsServer => !Multiplayer.HasMultiplayerPeer() || Multiplayer.IsServer();
+    private bool HasActiveMultiplayerPeer =>
+        Multiplayer.HasMultiplayerPeer() &&
+        Multiplayer.MultiplayerPeer.GetConnectionStatus() == MultiplayerPeer.ConnectionStatus.Connected;
+    public bool IsServer => !Multiplayer.HasMultiplayerPeer() ||
+        (HasActiveMultiplayerPeer && Multiplayer.IsServer());
     private sealed class TradeOffer
     {
         public string StandPath { get; set; }
@@ -559,7 +563,7 @@ public partial class InventoryService : Node
 
     private void DeliverTradeOffer(int peer, Player player, string itemPaths, int price, string itemNames)
     {
-        if (!Multiplayer.HasMultiplayerPeer() || peer == Multiplayer.GetUniqueId())
+        if (!HasActiveMultiplayerPeer || peer == Multiplayer.GetUniqueId())
             player.ShowTradeOffer(itemPaths, price, itemNames);
         else
             RpcId(peer, nameof(ReceiveTradeOffer), peer, itemPaths, price, itemNames);
@@ -567,7 +571,7 @@ public partial class InventoryService : Node
 
     private void DeliverTradeResult(int peer, Player player, string message, bool closeOffer)
     {
-        if (!Multiplayer.HasMultiplayerPeer() || peer == Multiplayer.GetUniqueId())
+        if (!HasActiveMultiplayerPeer || peer == Multiplayer.GetUniqueId())
             player.ShowTradeResult(message, closeOffer);
         else
             RpcId(peer, nameof(ReceiveTradeResult), peer, message, closeOffer);
@@ -921,7 +925,7 @@ public partial class InventoryService : Node
                 if (GodotObject.IsInstanceValid(stand))
                 {
                     int peer = player.GetMultiplayerAuthority();
-                    if (!Multiplayer.HasMultiplayerPeer() || peer == Multiplayer.GetUniqueId())
+                    if (!HasActiveMultiplayerPeer || peer == Multiplayer.GetUniqueId())
                         player.CloseTradingFromServer(stand);
                     else
                         RpcId(peer, nameof(ReceiveTradeClosed), peer, stand.GetPath().ToString());
