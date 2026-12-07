@@ -728,14 +728,6 @@ public static class WorldSaveStore
                 pickup.QueueFree();
         }
 
-        PackedScene scene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
-        if (scene == null)
-        {
-            GameLogger.Error("WorldSaveStore", "Cannot restore saved pickups: pickup scene could not be loaded.");
-            return;
-        }
-
-        Node parent = manager.GetNodeOrNull("InventoryService")?.GetParent() ?? manager;
         foreach (PickupData data in savedPickups)
         {
             Item item = GD.Load<Item>(data.ItemPath);
@@ -745,12 +737,10 @@ public static class WorldSaveStore
                 continue;
             }
 
-            PickUpObj pickup = scene.Instantiate<PickUpObj>();
-            pickup.Name = data.Name;
-            pickup.Slot = new Stack { Item = item, ItemCount = data.Count };
-            parent.AddChild(pickup);
-            pickup.GlobalPosition = new Vector3(data.X, data.Y, data.Z);
+            manager.RestorePickup(data.Name, data.ItemPath, data.Count,
+                new Vector3(data.X, data.Y, data.Z));
         }
+
     }
 
     private static bool TryReadSlot(int slot, out WorldData data)

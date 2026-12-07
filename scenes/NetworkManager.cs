@@ -17,6 +17,7 @@ public partial class NetworkManager : Node3D
 	private const string DefaultIp = "127.0.0.1";
 	private readonly Dictionary<string, Node3D> _buildings = new();
 	private readonly Dictionary<string, string> _buildingScenePaths = new();
+	private readonly Dictionary<string, PickUpObj> _pickups = new();
 	private readonly Dictionary<long, string> _playerNicknames = new();
 	private readonly Dictionary<long, Vector3> _pendingPlayerSpawnPositions = new();
 	private readonly Dictionary<long, string> _pendingPlayerNicknames = new();
@@ -485,6 +486,73 @@ public partial class NetworkManager : Node3D
 				.SetReplicatedHealth(savedBuilding.Health);
 	}
 
+	public void RestorePickup(string name, string itemPath, int count, Vector3 position)
+	{
+		if (!Multiplayer.IsServer()) return;
+		CreatePickup(name, itemPath, count, position);
+	}
+
+	private PickUpObj CreatePickup(string name, string itemPath, int count, Vector3 position)
+	{
+		if (_pickups.TryGetValue(name, out PickUpObj existing) && GodotObject.IsInstanceValid(existing))
+			return existing;
+		PackedScene scene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
+		Item item = GD.Load<Item>(itemPath);
+		if (scene == null || item == null) return null;
+		PickUpObj pickup = scene.Instantiate<PickUpObj>();
+		pickup.Name = name;
+		pickup.Slot = new Stack { Item = item, ItemCount = count };
+		AddChild(pickup, true);
+		pickup.GlobalPosition = position;
+		_pickups[name] = pickup;
+		return pickup;
+	}
+
+	public void PublishPickup(PickUpObj pickup)
+	{
+		if (!Multiplayer.IsServer() || pickup?.Slot?.Item == null) return;
+		_pickups[pickup.Name] = pickup;
+		Rpc(nameof(ReceivePickup), pickup.Name, pickup.Slot.Item.ResourcePath,
+			pickup.Slot.ItemCount, pickup.GlobalPosition);
+	}
+
+	public void SendPickupsToPeer(long peerId)
+	{
+		foreach (Node node in GetTree().GetNodesInGroup("pickups"))
+			if (node is PickUpObj pickup && pickup.Slot?.Item != null)
+				RpcId(peerId, nameof(ReceivePickup), pickup.Name, pickup.Slot.Item.ResourcePath,
+					pickup.Slot.ItemCount, pickup.GlobalPosition);
+	}
+
+	public void RemovePickup(PickUpObj pickup)
+	{
+		if (!Multiplayer.IsServer() || pickup == null) return;
+		string name = pickup.Name;
+		_pickups.Remove(name);
+		Rpc(nameof(ReceivePickupRemoved), name);
+	}
+
+	public void RefreshPickup(PickUpObj pickup)
+	{
+		if (pickup?.Slot?.Item == null) { RemovePickup(pickup); return; }
+		PublishPickup(pickup);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceivePickup(string name, string itemPath, int count, Vector3 position)
+	{
+		if (!Multiplayer.IsServer()) CreatePickup(name, itemPath, count, position);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceivePickupRemoved(string name)
+	{
+		if (Multiplayer.IsServer()) return;
+		_pickups.Remove(name);
+		PickUpObj pickup = GetNodeOrNull<PickUpObj>(name);
+		if (pickup != null) pickup.QueueFree();
+	}
+
 	public void JoinGame(string ip = DefaultIp)
 	{
 		var peer = new ENetMultiplayerPeer();
@@ -646,7 +714,10 @@ public partial class NetworkManager : Node3D
 		}
 
 		SendBuildingsToPeer(senderId);
+		SendPickupsToPeer(senderId);
 		SendDestroyedEntitiesToPeer(senderId);
+		// Send after terrain generation and player spawn have completed on both peers.
+		InventoryService.Instance?.SendSnapshotToPeer(senderId);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

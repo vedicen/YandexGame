@@ -29,12 +29,10 @@ public partial class InventoryService : Node
 
     public class SlotData { public string Item { get; set; } public int Count { get; set; } }
     public class InventoryData { public string Path { get; set; } public List<SlotData> Slots { get; set; } = new(); }
-    public class DropData { public string Path { get; set; } public SlotData Slot { get; set; } public float X { get; set; } public float Y { get; set; } public float Z { get; set; } }
     public class Snapshot
     {
         public int Revision { get; set; }
         public List<InventoryData> Inventories { get; set; } = new();
-        public List<DropData> Drops { get; set; } = new();
         public Dictionary<int, string> Sessions { get; set; } = new();
         public Dictionary<int, float> Health { get; set; } = new();
         public Dictionary<int, int> Money { get; set; } = new();
@@ -64,6 +62,13 @@ public partial class InventoryService : Node
     public void RequestSnapshot()
     {
         if (IsServer) Publish(); else RpcId(1, nameof(Request), "sync", "", -1, "", -1, Revision);
+    }
+
+    public void SendSnapshotToPeer(long peerId)
+    {
+        if (!IsServer || !Multiplayer.HasMultiplayerPeer()) return;
+        Snapshot snapshot = CreateSnapshot();
+        RpcId(peerId, nameof(Receive), JsonSerializer.Serialize(snapshot));
     }
 
     public void RequestBuild(Player player, BuildingRecipe recipe, Vector3 position, float rotationY)
@@ -665,9 +670,11 @@ public partial class InventoryService : Node
 
         if (pickup.Slot.ItemCount <= 0)
         {
+            GetParent<NetworkManager>()?.RemovePickup(pickup);
             pickup.GetParent().RemoveChild(pickup);
             pickup.QueueFree();
         }
+        else GetParent<NetworkManager>()?.RefreshPickup(pickup);
 
         Publish();
         return true;
@@ -750,7 +757,8 @@ public partial class InventoryService : Node
             var pickup = GetNodeOrNull<PickUpObj>(source);
             if (pickup?.Slot?.Item == null || pickup.IsQueuedForDeletion() || !Near(player, pickup)) return;
             pickup.Slot.ItemCount = player.Inventory.Add(pickup.Slot.Item, pickup.Slot.ItemCount);
-            if (pickup.Slot.ItemCount == 0) { pickup.GetParent().RemoveChild(pickup); pickup.QueueFree(); }
+            if (pickup.Slot.ItemCount == 0) { GetParent<NetworkManager>()?.RemovePickup(pickup); pickup.GetParent().RemoveChild(pickup); pickup.QueueFree(); }
+            else GetParent<NetworkManager>()?.RefreshPickup(pickup);
             Publish(); return;
         }
         var inventory = Resolve(player, source);
@@ -852,10 +860,11 @@ public partial class InventoryService : Node
                 var pickup = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn").Instantiate<PickUpObj>();
                 pickup.Name = $"Drop_{++_nextDrop}";
                 pickup.Slot = slot.Copy();
-                GetParent().AddChild(pickup);
+                GetParent().AddChild(pickup, true);
                 pickup.GlobalPosition = player.GlobalPosition - player.GlobalBasis.Z * 1.2f;
                 inventory.Slots[from] = null;
                 inventory.NotifyChanged();
+                GetParent<NetworkManager>()?.PublishPickup(pickup);
                 break;
             default: return;
         }
@@ -868,23 +877,20 @@ public partial class InventoryService : Node
     {
         if (!IsServer) return;
         if (increment) Revision++;
-        var snapshot = new Snapshot
-        {
-            Revision = Revision,
-            Sessions = new(_sessions)
-        };
+        var snapshot = CreateSnapshot();
+        ApplySessions(snapshot);
+        if (Multiplayer.HasMultiplayerPeer()) Rpc(nameof(Receive), JsonSerializer.Serialize(snapshot));
+    }
+
+    private Snapshot CreateSnapshot()
+    {
+        var snapshot = new Snapshot { Revision = Revision, Sessions = new(_sessions) };
         foreach (var node in GetTree().GetNodesInGroup("inventories"))
         {
             var inventory = (InventoryComponent)node;
             var data = new InventoryData { Path = inventory.GetPath().ToString() };
             foreach (var slot in inventory.Slots) data.Slots.Add(Encode(slot));
             snapshot.Inventories.Add(data);
-        }
-        foreach (var node in GetTree().GetNodesInGroup("pickups"))
-        {
-            var pickup = (PickUpObj)node;
-            if (pickup.Slot?.Item == null) continue;
-            snapshot.Drops.Add(new() { Path = pickup.GetPath().ToString(), Slot = Encode(pickup.Slot), X = pickup.GlobalPosition.X, Y = pickup.GlobalPosition.Y, Z = pickup.GlobalPosition.Z });
         }
         foreach (Player p in GetTree().GetNodesInGroup("players"))
         {
@@ -894,13 +900,13 @@ public partial class InventoryService : Node
                 manager.TryGetPlayerNickname(p.GetMultiplayerAuthority(), out string nickname))
                 WorldSaveStore.CapturePlayerInventory(p, nickname);
         }
-        ApplySessions(snapshot);
-        if (Multiplayer.HasMultiplayerPeer()) Rpc(nameof(Receive), JsonSerializer.Serialize(snapshot));
+        return snapshot;
     }
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void Receive(string json)
     {
         _pending = JsonSerializer.Deserialize<Snapshot>(json);
+        if (_pending == null) return;
         Revision = _pending.Revision;
         ApplyPending();
     }
@@ -950,23 +956,6 @@ public partial class InventoryService : Node
             foreach (var slot in data.Slots) inventory.Slots.Add(Decode(slot));
             inventory.NotifyChanged();
         }
-        var paths = new HashSet<string>();
-        foreach (var data in snapshot.Drops)
-        {
-            paths.Add(data.Path);
-            var pickup = GetNodeOrNull<PickUpObj>(data.Path);
-            if (pickup == null)
-            {
-                pickup = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn").Instantiate<PickUpObj>();
-                pickup.Name = data.Path.Substring(data.Path.LastIndexOf('/') + 1);
-                pickup.Slot = Decode(data.Slot);
-                GetParent().AddChild(pickup);
-            }
-            else pickup.Slot = Decode(data.Slot);
-            pickup.GlobalPosition = new Vector3(data.X, data.Y, data.Z);
-        }
-        foreach (PickUpObj pickup in GetTree().GetNodesInGroup("pickups"))
-            if (!paths.Contains(pickup.GetPath().ToString())) { pickup.GetParent().RemoveChild(pickup); pickup.QueueFree(); }
         ApplySessions(snapshot);
         if (!missing) _pending = null;
     }
