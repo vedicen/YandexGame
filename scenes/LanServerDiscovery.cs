@@ -44,7 +44,7 @@ public static class LanServerDiscovery
 
     public static async Task<LanServerInfo[]> ScanAsync()
     {
-        using var udp = new UdpClient(AddressFamily.InterNetwork);
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
         udp.EnableBroadcast = true;
         var servers = new ConcurrentDictionary<string, LanServerInfo>();
         var requestTimes = new ConcurrentDictionary<string, long>();
@@ -94,6 +94,10 @@ public static class LanServerDiscovery
             {
                 return;
             }
+            catch (ObjectDisposedException)
+            {
+                return;
+            }
 
             Advertisement advertisement;
             try
@@ -110,7 +114,7 @@ public static class LanServerDiscovery
                 continue;
 
             int ping = (int)Math.Round(Stopwatch.GetElapsedTime(sentAt).TotalMilliseconds);
-            servers[advertisement.Id] = new LanServerInfo
+            var info = new LanServerInfo
             {
                 Id = advertisement.Id,
                 Address = result.RemoteEndPoint.Address.ToString(),
@@ -120,12 +124,27 @@ public static class LanServerDiscovery
                 MaxPlayers = advertisement.MaxPlayers,
                 PingMilliseconds = ping
             };
+
+            // Prefer the loopback address when the host advertises on several
+            // local interfaces (e.g. VPN adapters), so the same PC always
+            // connects through 127.0.0.1 and no duplicate entry is needed.
+            if (servers.TryGetValue(info.Id, out LanServerInfo existing) &&
+                IsLoopbackAddress(existing.Address) &&
+                !IsLoopbackAddress(info.Address))
+                continue;
+
+            servers[info.Id] = info;
         }
+    }
+
+    private static bool IsLoopbackAddress(string address)
+    {
+        return IPAddress.TryParse(address, out IPAddress parsed) && IPAddress.IsLoopback(parsed);
     }
 
     public static async Task<byte[]> LoadIconAsync(LanServerInfo server)
     {
-        using var udp = new UdpClient(AddressFamily.InterNetwork);
+        using var udp = new UdpClient(new IPEndPoint(IPAddress.Any, 0));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         byte[] request = Encoding.UTF8.GetBytes(IconPrefix + server.Id);
         await udp.SendAsync(

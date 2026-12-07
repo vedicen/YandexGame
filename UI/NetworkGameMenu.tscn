@@ -1,8 +1,9 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://cjabeqq7qwpln"]
 
-[ext_resource type="Script" path="res://UI/NetworkGameMenu.cs" id="1"]
+[ext_resource type="Script" uid="uid://teyemgvpokjd" path="res://UI/NetworkGameMenu.cs" id="1"]
+[ext_resource type="PackedScene" uid="uid://cpt83deqbcpcm" path="res://UI/ServerListItem.tscn" id="2"]
 
-[node name="NetworkGameMenu" type="Control"]
+[node name="NetworkGameMenu" type="Control" unique_id=1331106886]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -10,8 +11,9 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1")
+ServerListItemScene = ExtResource("2")
 
-[node name="Backdrop" type="ColorRect" parent="."]
+[node name="Backdrop" type="ColorRect" parent="." unique_id=1257473885]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -21,7 +23,7 @@ grow_vertical = 2
 mouse_filter = 2
 color = Color(0.025, 0.035, 0.055, 0.96)
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Center" type="CenterContainer" parent="." unique_id=417928628]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -29,50 +31,62 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Content" type="VBoxContainer" parent="Center"]
+[node name="Content" type="VBoxContainer" parent="Center" unique_id=908434274]
 custom_minimum_size = Vector2(760, 0)
 layout_mode = 2
 theme_override_constants/separation = 14
 alignment = 1
 
-[node name="Title" type="Label" parent="Center/Content"]
+[node name="Title" type="Label" parent="Center/Content" unique_id=1057562458]
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
 text = "Сетевая игра"
 horizontal_alignment = 1
 
-[node name="Actions" type="HBoxContainer" parent="Center/Content"]
+[node name="Actions" type="HBoxContainer" parent="Center/Content" unique_id=343556721]
 layout_mode = 2
-alignment = 1
 theme_override_constants/separation = 12
+alignment = 1
 
-[node name="BackButton" type="Button" parent="Center/Content/Actions"]
+[node name="BackButton" type="Button" parent="Center/Content/Actions" unique_id=1584134341]
 custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
 text = "Назад"
 
-[node name="RefreshButton" type="Button" parent="Center/Content/Actions"]
+[node name="RefreshButton" type="Button" parent="Center/Content/Actions" unique_id=1038815989]
 custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
 text = "Обновить"
 
-[node name="LocalhostButton" type="Button" parent="Center/Content/Actions"]
+[node name="LocalhostButton" type="Button" parent="Center/Content/Actions" unique_id=767429745]
 custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
 text = "Подключиться к localhost"
 
-[node name="ServerList" type="ScrollContainer" parent="Center/Content"]
+[node name="ServerList" type="ScrollContainer" parent="Center/Content" unique_id=1774238705]
 custom_minimum_size = Vector2(760, 430)
 layout_mode = 2
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Servers" type="VBoxContainer" parent="Center/Content/ServerList"]
+[node name="Servers" type="VBoxContainer" parent="Center/Content/ServerList" unique_id=1046044559]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 10
 
-[node name="Status" type="Label" parent="Center/Content"]
+[node name="ServerListItem" parent="Center/Content/ServerList/Servers" unique_id=129819480 instance=ExtResource("2")]
 layout_mode = 2
-autowrap_mode = 2
+
+[node name="ServerListItem2" parent="Center/Content/ServerList/Servers" unique_id=2001118261 instance=ExtResource("2")]
+layout_mode = 2
+
+[node name="ServerListItem3" parent="Center/Content/ServerList/Servers" unique_id=1180741126 instance=ExtResource("2")]
+layout_mode = 2
+
+[node name="ServerListItem4" parent="Center/Content/ServerList/Servers" unique_id=1435941523 instance=ExtResource("2")]
+layout_mode = 2
+
+[node name="Status" type="Label" parent="Center/Content" unique_id=1947200247]
+layout_mode = 2
 horizontal_alignment = 1
+autowrap_mode = 2

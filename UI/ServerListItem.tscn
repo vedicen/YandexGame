@@ -1,0 +1,38 @@
+[gd_scene format=3 uid="uid://cpt83deqbcpcm"]
+
+[ext_resource type="Script" uid="uid://cbews268a6ia1" path="res://UI/ServerListItem.cs" id="1"]
+
+[node name="ServerListItem" type="PanelContainer" unique_id=129819480]
+custom_minimum_size = Vector2(0, 124)
+size_flags_horizontal = 3
+script = ExtResource("1")
+
+[node name="Content" type="HBoxContainer" parent="." unique_id=731730635]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Icon" type="TextureRect" parent="Content" unique_id=171407391]
+custom_minimum_size = Vector2(100, 100)
+layout_mode = 2
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Details" type="VBoxContainer" parent="Content" unique_id=1809969120]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Host" type="Label" parent="Content/Details" unique_id=724453752]
+layout_mode = 2
+
+[node name="World" type="Label" parent="Content/Details" unique_id=101774653]
+layout_mode = 2
+
+[node name="Players" type="Label" parent="Content/Details" unique_id=951049300]
+layout_mode = 2
+
+[node name="Ping" type="Label" parent="Content/Details" unique_id=1621568263]
+layout_mode = 2
+
+[node name="JoinButton" type="Button" parent="Content" unique_id=493704580]
+custom_minimum_size = Vector2(170, 48)
+layout_mode = 2

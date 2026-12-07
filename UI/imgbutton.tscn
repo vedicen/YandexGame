@@ -6,8 +6,8 @@
 
 [node name="ImgButton" type="NinePatchRect" unique_id=380499600]
 custom_minimum_size = Vector2(305, 78)
-offset_right = 305.0
-offset_bottom = 78.0
+offset_right = 407.0
+offset_bottom = 188.0
 focus_mode = 2
 mouse_filter = 0
 texture = ExtResource("1_button")
@@ -19,33 +19,33 @@ script = ExtResource("3_script")
 label_text = "Button"
 
 [node name="Arrow" type="TextureRect" parent="." unique_id=1267610301]
-visible = false
 layout_mode = 1
 anchors_preset = 4
 anchor_top = 0.5
 anchor_bottom = 0.5
-offset_left = -197.0
-offset_top = -100.0
-offset_right = 3.0
-offset_bottom = 100.0
+offset_left = -120.0
+offset_top = -84.0
+offset_right = 449.0
+offset_bottom = 1416.0
 grow_vertical = 2
+scale = Vector2(0.204, 0.114)
 mouse_filter = 2
 texture = ExtResource("2_arrow")
 
-[node name="Arrow2" type="TextureRect" parent="." unique_id=825958072]
-visible = false
+[node name="Arrow2" type="TextureRect" parent="." unique_id=307022352]
 layout_mode = 1
 anchors_preset = 6
 anchor_left = 1.0
 anchor_top = 0.5
 anchor_right = 1.0
 anchor_bottom = 0.5
-offset_left = -6.0
-offset_top = -100.0
-offset_right = 194.0
-offset_bottom = 100.0
+offset_left = -1.0
+offset_top = -84.0
+offset_right = 568.0
+offset_bottom = 1416.0
 grow_horizontal = 0
 grow_vertical = 2
+scale = Vector2(0.204, 0.114)
 mouse_filter = 2
 texture = ExtResource("2_arrow")
 flip_h = true
@@ -59,7 +59,7 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 theme_override_colors/font_color = Color(0.9, 0.86, 0.96, 1)
-theme_override_font_sizes/font_size = 50
+theme_override_font_sizes/font_size = 70
 text = "Button"
 horizontal_alignment = 1
 vertical_alignment = 1
