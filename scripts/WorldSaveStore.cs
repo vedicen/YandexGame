@@ -629,7 +629,7 @@ public static class WorldSaveStore
 
         foreach (Node node in manager.GetTree().GetNodesInGroup("entities"))
         {
-            if (node is not Entity entity || !entity.IsInsideTree() ||
+            if (node is not Entity entity || entity is Player || !entity.IsInsideTree() ||
                 manager.BuildingsContainer != null &&
                 IsWithinNode(entity, manager.BuildingsContainer))
                 continue;

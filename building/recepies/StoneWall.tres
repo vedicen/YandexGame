@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://3abydmxacwow"]
+[gd_resource type="Resource" format=3 uid="uid://3abydmxacwow"]
 
 [ext_resource type="PackedScene" uid="uid://dlrdgx8dhcuyy" path="res://entity/buildings/StoneWall.tscn" id="1_e8amp"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_761dr"]

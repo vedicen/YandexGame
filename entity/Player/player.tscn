@@ -156,6 +156,10 @@ Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResourc
 DropOnDeath = null
 MinSlotsForDeathChest = null
 
+[node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
+Strength = null
+Constitution = null
+
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0
 RequiredToolType = null
