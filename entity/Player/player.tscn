@@ -16,7 +16,9 @@
 [ext_resource type="Resource" uid="uid://uk32fbpnsp11" path="res://inventory/items/equips/pickaxe.tres" id="15_u20gv"]
 [ext_resource type="PackedScene" path="res://inventory/ui/PlayerHUD.tscn" id="16_player_hud"]
 [ext_resource type="PackedScene" uid="uid://3invtsqnfbbn" path="res://entity/Player/PauseMenu.tscn" id="17_pause_menu"]
+[ext_resource type="Resource" uid="uid://v1wdihyiqcbq" path="res://inventory/items/arrow.tres" id="18_8ppmw"]
 [ext_resource type="PackedScene" path="res://UI/InteractButton.tscn" id="18_interact_button"]
+[ext_resource type="Resource" uid="uid://dsfneviu7f7nf" path="res://inventory/items/equips/bow.tres" id="19_5ppfj"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8udm0"]
 radius = 0.44921875
@@ -57,6 +59,17 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 [sub_resource type="Resource" id="Resource_yvrui"]
 script = ExtResource("9_swhyu")
 Item = ExtResource("15_u20gv")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[sub_resource type="Resource" id="Resource_y3ibi"]
+script = ExtResource("9_swhyu")
+ItemCount = 45
+Item = ExtResource("18_8ppmw")
+metadata/_custom_type_script = "uid://bllff2lc6g00k"
+
+[sub_resource type="Resource" id="Resource_5ppfj"]
+script = ExtResource("9_swhyu")
+Item = ExtResource("19_5ppfj")
 metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="Player" unique_id=1924824913 node_paths=PackedStringArray("playerInputComponent") instance=ExtResource("1_23bt8")]
@@ -152,13 +165,12 @@ VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
 VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
 VisualUseItemRotationDegrees = null
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
-Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui")])
-DropOnDeath = null
-MinSlotsForDeathChest = null
+Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui"), SubResource("Resource_y3ibi"), SubResource("Resource_5ppfj")])
+MinSlotsForDeathChest = 5
 
 [node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
-Strength = null
-Constitution = null
+Strength = 10.0
+Constitution = 2.0
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0
