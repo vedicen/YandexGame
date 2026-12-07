@@ -11,12 +11,15 @@ public partial class NetworkManager : Node3D
 	[Export] public Node3D SpawnPointsContainer;
 	[Export] public Node3D BuildingsContainer;
 	[Export] public Node TerrainGenerator;
+	[Export] public MultiplayerSpawner PlayerSpawner;
 
 	private const int Port = 7000;
 	private const string DefaultIp = "127.0.0.1";
 	private readonly Dictionary<string, Node3D> _buildings = new();
 	private readonly Dictionary<string, string> _buildingScenePaths = new();
 	private readonly Dictionary<long, string> _playerNicknames = new();
+	private readonly Dictionary<long, Vector3> _pendingPlayerSpawnPositions = new();
+	private readonly Dictionary<long, string> _pendingPlayerNicknames = new();
 	private readonly HashSet<string> _destroyedEntityPaths = new();
 	private readonly HashSet<ulong> _registeredEntities = new();
 	private readonly HashSet<long> _peersAwaitingWorldReady = new();
@@ -137,6 +140,8 @@ public partial class NetworkManager : Node3D
 			BuildingsContainer = GetNodeOrNull<Node3D>("Buildings");
 		if (TerrainGenerator == null)
 			TerrainGenerator = GetNodeOrNull<Node>("TerrainGenerator");
+		if (PlayerSpawner == null)
+			PlayerSpawner = GetNodeOrNull<MultiplayerSpawner>("PlayerSpawner");
 		if (TerrainGenerator != null)
 		{
 			TerrainGenerator.Connect("world_rebased",
@@ -170,7 +175,18 @@ public partial class NetworkManager : Node3D
 
 	private void OnNodeAdded(Node node)
 	{
-		if (node is Entity entity && IsActiveServer)
+		if (node is not Entity entity)
+			return;
+
+		if (long.TryParse(entity.Name, out long peerId) &&
+			_pendingPlayerNicknames.Remove(peerId, out string nickname))
+			SetPlayerDisplayName(peerId, nickname);
+
+		if (entity is Player player &&
+			_pendingPlayerSpawnPositions.Remove(peerId, out Vector3 spawnPosition))
+			player.GlobalPosition = spawnPosition;
+
+		if (IsActiveServer)
 			Callable.From(() => RegisterEntity(entity)).CallDeferred();
 	}
 
@@ -529,6 +545,8 @@ public partial class NetworkManager : Node3D
 			_ = SaveActiveWorld();
 		}
 		_playerNicknames.Remove(id);
+		_pendingPlayerSpawnPositions.Remove(id);
+		_pendingPlayerNicknames.Remove(id);
 
 		if (PlayersContainer == null)
 			return;
@@ -609,8 +627,10 @@ public partial class NetworkManager : Node3D
 				PlayersContainer?.GetNodeOrNull<Player>(entry.Key.ToString()) is not Player existingPlayer)
 				continue;
 
-			RpcId(senderId, nameof(ReceivePlayerSpawn), entry.Key,
-				existingPlayer.GlobalPosition, entry.Value);
+			SetPlayerReplicationVisibility(existingPlayer, senderId, true);
+			RpcId(senderId, nameof(ReceivePlayerDisplayName), entry.Key, entry.Value);
+			RpcId(senderId, nameof(ReceivePlayerSpawnPosition),
+				entry.Key, existingPlayer.GlobalPosition);
 		}
 
 		_playerNicknames[senderId] = nickname;
@@ -622,7 +642,6 @@ public partial class NetworkManager : Node3D
 		SetPlayerDisplayName(senderId, nickname);
 		if (PlayersContainer?.GetNodeOrNull<Player>(senderId.ToString()) is Player player)
 		{
-			RpcId(senderId, nameof(ReceivePlayerSpawn), senderId, player.GlobalPosition, nickname);
 			WorldSaveStore.RestorePlayerInventory(player, nickname);
 		}
 
@@ -639,14 +658,36 @@ public partial class NetworkManager : Node3D
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceivePlayerSpawn(long peerId, Vector3 position, string nickname)
+	private void ReceivePlayerDisplayName(long peerId, string nickname)
 	{
 		if (Multiplayer.IsServer())
 			return;
 
-		bool created = CreatePlayer(peerId, position);
-		LogWorldFlow($"Received player spawn: peer={peerId}, created={created}, position={position}.");
+		LogWorldFlow($"Received player display name: peer={peerId}.");
 		SetPlayerDisplayName(peerId, nickname);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceivePlayerSpawnPosition(long peerId, Vector3 position)
+	{
+		if (Multiplayer.IsServer())
+			return;
+
+		if (peerId < 1 || peerId > int.MaxValue)
+		{
+			GameLogger.Error("NetworkManager", $"Received invalid player peer ID: {peerId}.");
+			return;
+		}
+
+		if (PlayersContainer?.GetNodeOrNull<Player>(peerId.ToString()) is Player player)
+		{
+			player.GlobalPosition = position;
+			LogWorldFlow($"Applied authoritative spawn position: peer={peerId}, position={position}.");
+			return;
+		}
+
+		_pendingPlayerSpawnPositions[peerId] = position;
+		LogWorldFlow($"Queued spawn position until player replication: peer={peerId}, position={position}.");
 	}
 
 	private void SetPlayerDisplayName(long peerId, string nickname)
@@ -657,6 +698,28 @@ public partial class NetworkManager : Node3D
 		Node playerNode = PlayersContainer.GetNodeOrNull(peerId.ToString());
 		if (playerNode is Entity entity)
 			entity.display_name = NicknameManager.Normalize(nickname);
+		else
+			_pendingPlayerNicknames[peerId] = NicknameManager.Normalize(nickname);
+	}
+
+	private void SetPlayerReplicationVisibility(Player player, long peerId, bool visible)
+	{
+		if (peerId < 0 || peerId > int.MaxValue)
+		{
+			GameLogger.Error("NetworkManager", $"Invalid peer ID for player visibility: {peerId}.");
+			return;
+		}
+
+		MultiplayerSynchronizer synchronizer =
+			player.GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer");
+		if (synchronizer == null)
+		{
+			GameLogger.Error("NetworkManager",
+				$"Player '{player.Name}' is missing MultiplayerSynchronizer.");
+			return;
+		}
+
+		synchronizer.SetVisibilityFor((int)peerId, visible);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -678,9 +741,9 @@ public partial class NetworkManager : Node3D
 			LogWorldFlow($"Player created: peer={id}, position={spawnPosition}.");
 			foreach (long readyPeerId in _worldReadyPeers)
 			{
-				if (readyPeerId != id)
-					RpcId(readyPeerId, nameof(ReceivePlayerSpawn), id, spawnPosition,
-						_playerNicknames.GetValueOrDefault(id, ""));
+				RpcId(readyPeerId, nameof(ReceivePlayerDisplayName), id,
+					_playerNicknames.GetValueOrDefault(id, ""));
+				RpcId(readyPeerId, nameof(ReceivePlayerSpawnPosition), id, spawnPosition);
 			}
 		}
 		else
@@ -726,12 +789,39 @@ public partial class NetworkManager : Node3D
 			return false;
 		}
 
-		var player = PlayerScene.Instantiate<CharacterBody3D>();
+		var player = PlayerScene.Instantiate<Player>();
 		player.Name = id.ToString();
 		player.SetMultiplayerAuthority((int)id, true);
 		player.Position = PlayersContainer.ToLocal(spawnPosition);
+		if (Multiplayer.HasMultiplayerPeer())
+		{
+			if (PlayerSpawner == null)
+			{
+				GameLogger.Error("NetworkManager", "PlayerSpawner is required for multiplayer player replication.");
+				player.Free();
+				return false;
+			}
+
+			MultiplayerSynchronizer synchronizer =
+				player.GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer");
+			if (synchronizer == null)
+			{
+				GameLogger.Error("NetworkManager", $"Player '{id}' is missing MultiplayerSynchronizer.");
+				player.Free();
+				return false;
+			}
+
+			synchronizer.PublicVisibility = false;
+		}
+
 		PlayersContainer.AddChild(player, true);
-		if (Multiplayer.HasMultiplayerPeer() &&
+		if (Multiplayer.HasMultiplayerPeer())
+		{
+			foreach (long peerId in _worldReadyPeers)
+				SetPlayerReplicationVisibility(player, peerId, true);
+		}
+
+		if (!Multiplayer.HasMultiplayerPeer() ||
 			player.GetMultiplayerAuthority() == Multiplayer.GetUniqueId())
 		{
 			Node3D collisionTarget =

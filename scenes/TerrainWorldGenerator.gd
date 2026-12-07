@@ -4,7 +4,7 @@ signal terrain_generated(success: bool)
 signal world_rebased(region_shift: Vector2i)
 signal world_rebase_requested(region_center: Vector2i)
 
-const REGION_SIZE := 256
+const REGION_SIZE := Terrain3D.SIZE_256
 const INITIAL_REGION_RADIUS := 1
 const STREAM_REGION_RADIUS := 1
 const UNLOAD_REGION_RADIUS := 2

@@ -10,8 +10,8 @@ func _initialize() -> void:
 		"BaseScene must contain TerrainGenerator.")
 	assert(base.get_node_or_null("WorldLoading") != null,
 		"BaseScene must contain WorldLoading.")
-	assert(base.get_node_or_null("MultiplayerSpawner") == null,
-		"Players must not be automatically replicated before terrain generation.")
+	assert(base.get_node_or_null("PlayerSpawner") is MultiplayerSpawner,
+		"Players must use MultiplayerSpawner for consistent property synchronization.")
 
 	var generator_script := load("res://scenes/TerrainWorldGenerator.gd") as GDScript
 	assert(generator_script != null, "Terrain generator script must load.")
@@ -48,7 +48,7 @@ func _initialize() -> void:
 	generator._world_region_offset = Vector2i(12, -7)
 	assert(generator._get_world_region_location(Vector2i(-12, 7)) == Vector2i.ZERO,
 		"Rebased local coordinates must map back to their original world region.")
-	assert(generator._get_region_noise_offset(Vector2i(-12, 7)) == Vector3(1024, 1024, 0),
+	assert(generator._get_region_noise_offset(Vector2i(-12, 7)) == Vector3(256, 256, 0),
 		"Rebased regions must preserve the world-space noise offset.")
 	generator._world_region_offset = Vector2i.ZERO
 	var sample := Vector2(123.0, -456.0)
@@ -59,7 +59,7 @@ func _initialize() -> void:
 	var adjacent_offset_a: Vector3 = generator._get_region_noise_offset(Vector2i(-1, 0))
 	var adjacent_offset_b: Vector3 = generator._get_region_noise_offset(Vector2i(0, 0))
 	first_noise.offset = adjacent_offset_a
-	var continuous_sample_a := first_noise.get_noise_2d(1024.0, 50.0)
+	var continuous_sample_a := first_noise.get_noise_2d(256.0, 50.0)
 	first_noise.offset = adjacent_offset_b
 	var continuous_sample_b := first_noise.get_noise_2d(0.0, 50.0)
 	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
@@ -67,7 +67,7 @@ func _initialize() -> void:
 	var adjacent_offset_z_a: Vector3 = generator._get_region_noise_offset(Vector2i(0, -1))
 	var adjacent_offset_z_b: Vector3 = generator._get_region_noise_offset(Vector2i(0, 0))
 	first_noise.offset = adjacent_offset_z_a
-	continuous_sample_a = first_noise.get_noise_2d(50.0, 1024.0)
+	continuous_sample_a = first_noise.get_noise_2d(50.0, 256.0)
 	first_noise.offset = adjacent_offset_z_b
 	continuous_sample_b = first_noise.get_noise_2d(50.0, 0.0)
 	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
