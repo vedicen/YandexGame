@@ -27,6 +27,7 @@ public partial class NetworkManager : Node3D
 	private readonly HashSet<long> _worldReadyPeers = new();
 	private long _nextBuildingId;
 	private bool _worldInitialized;
+	private bool _returningToMenu;
 	private LanServerDiscovery.HostResponder _lanServerResponder;
 	private byte[] _lanWorldIcon = System.Array.Empty<byte>();
 	private bool IsActiveServer =>
@@ -128,6 +129,7 @@ public partial class NetworkManager : Node3D
 		Multiplayer.PeerDisconnected += OnPeerDisconnected;
 		Multiplayer.ConnectedToServer += OnConnectedToServer;
 		Multiplayer.ConnectionFailed += OnConnectionFailed;
+		Multiplayer.ServerDisconnected += OnServerDisconnected;
 
 		if (PlayersContainer == null)
 			PlayersContainer = GetNodeOrNull<Node3D>("Players");
@@ -199,6 +201,7 @@ public partial class NetworkManager : Node3D
 		Multiplayer.PeerDisconnected -= OnPeerDisconnected;
 		Multiplayer.ConnectedToServer -= OnConnectedToServer;
 		Multiplayer.ConnectionFailed -= OnConnectionFailed;
+		Multiplayer.ServerDisconnected -= OnServerDisconnected;
 	}
 
 	private void RegisterExistingEntities()
@@ -639,6 +642,29 @@ public partial class NetworkManager : Node3D
 	{
 		LogWorldFlow("Client connection failed before world initialization.");
 		GameLogger.Error("NetworkManager", "Не удалось подключиться к серверу.");
+		ReturnToConnectionMenu();
+	}
+
+	private void OnServerDisconnected()
+	{
+		if (Multiplayer.IsServer()) return;
+		LogWorldFlow("Server disconnected; returning client to menu.");
+		ReturnToConnectionMenu();
+	}
+
+	private async void ReturnToConnectionMenu()
+	{
+		if (_returningToMenu) return;
+		_returningToMenu = true;
+		if (Multiplayer.MultiplayerPeer != null)
+		{
+			Multiplayer.MultiplayerPeer.Close();
+			Multiplayer.MultiplayerPeer = null;
+		}
+		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		Error error = GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
+		if (error != Error.Ok)
+			GameLogger.Error("NetworkManager", $"Не удалось открыть меню подключения: {error}.");
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
