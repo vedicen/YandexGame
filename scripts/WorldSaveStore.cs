@@ -114,6 +114,7 @@ public static class WorldSaveStore
 
     public static int ActiveSlot { get; private set; } = -1;
     public static StartupAction PendingStartupAction { get; private set; }
+    public static string JoinAddress { get; private set; } = "127.0.0.1";
     public static bool IsNewWorld { get; private set; }
     public static WorldData ActiveWorld { get; private set; }
     public static bool FriendlyFireEnabled { get; private set; } = true;
@@ -168,8 +169,9 @@ public static class WorldSaveStore
         return string.IsNullOrWhiteSpace(normalized) ? $"Мир {slot}" : normalized;
     }
 
-    public static void PrepareJoin()
+    public static void PrepareJoin(string address = "127.0.0.1")
     {
+        JoinAddress = string.IsNullOrWhiteSpace(address) ? "127.0.0.1" : address.Trim();
         ActiveSlot = -1;
         IsNewWorld = false;
         ActiveWorld = null;

@@ -8,7 +8,8 @@ public partial class MainMenu : Control
         Main,
         SaveSelection,
         CreateWorld,
-        WorldSettings
+        WorldSettings,
+        NetworkGame
     }
 
     private LineEdit _nicknameField;
@@ -22,10 +23,12 @@ public partial class MainMenu : Control
     private bool _createFriendlyFire = true;
     private LineEdit _worldNameField;
     private bool _creatingWorld;
+    private NetworkGameMenu _networkMenu;
 
     [Export] public PackedScene SaveSelectionScene { get; set; }
     [Export] public PackedScene SaveSlotScene { get; set; }
     [Export] public PackedScene WorldSetupScene { get; set; }
+    [Export] public PackedScene NetworkGameMenuScene { get; set; }
 
     public override void _Ready()
     {
@@ -41,8 +44,10 @@ public partial class MainMenu : Control
             _nicknameField.TextChanged += OnNicknameChanged;
         }
 
-        GetNode<Button>("CenterContainer/VBoxContainer/CreateGameButton").Pressed += ShowSaveSelection;
-        GetNode<Button>("CenterContainer/VBoxContainer/JoinGameButton").Pressed += StartJoin;
+        GetNode<Control>("CenterContainer/VBoxContainer/CreateGameButtonSlot/CreateGameButton")
+            .Connect("pressed", Callable.From(ShowSaveSelection));
+        GetNode<Control>("CenterContainer/VBoxContainer/JoinGameButtonSlot/JoinGameButton")
+            .Connect("pressed", Callable.From(ShowNetworkMenu));
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)
@@ -55,6 +60,8 @@ public partial class MainMenu : Control
         else if (_currentScreen == MenuScreen.CreateWorld)
             ShowSaveSelection();
         else if (_currentScreen == MenuScreen.SaveSelection)
+            ShowMainMenu();
+        else if (_currentScreen == MenuScreen.NetworkGame)
             ShowMainMenu();
     }
 
@@ -292,12 +299,28 @@ public partial class MainMenu : Control
         StartGameScene();
     }
 
-    private void StartJoin()
+    private void ShowNetworkMenu()
     {
         if (!ValidateNickname())
             return;
 
-        WorldSaveStore.PrepareJoin();
+        _currentScreen = MenuScreen.NetworkGame;
+        _mainContent.Hide();
+        _networkMenu = InstantiateMenuScene(NetworkGameMenuScene, "NetworkGameMenu") as NetworkGameMenu;
+        if (_networkMenu == null)
+        {
+            ShowMainMenu();
+            return;
+        }
+
+        _networkMenu.BackPressed += ShowMainMenu;
+        _networkMenu.ServerSelected += JoinServer;
+        AddChild(_networkMenu);
+    }
+
+    private void JoinServer(string address)
+    {
+        WorldSaveStore.PrepareJoin(address);
         StartGameScene();
     }
 
@@ -322,6 +345,11 @@ public partial class MainMenu : Control
     {
         _currentScreen = MenuScreen.Main;
         ClearSaveMenu();
+        if (_networkMenu != null)
+        {
+            _networkMenu.QueueFree();
+            _networkMenu = null;
+        }
         _mainContent.Show();
     }
 

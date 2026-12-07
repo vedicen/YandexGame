@@ -4,7 +4,6 @@ using System.Text.Json;
 
 public sealed class TradeItemRecord
 {
-    public int Id { get; set; }
     public string ItemPath { get; set; } = "";
     public int Price { get; set; }
     public Item Item { get; set; }
@@ -13,12 +12,12 @@ public sealed class TradeItemRecord
 public static class TradeItemDatabase
 {
     private const string DatabasePath = "res://inventory/items/trade_items.json";
-    private static Dictionary<int, TradeItemRecord> _records;
+    private static Dictionary<string, TradeItemRecord> _records;
 
-    public static bool TryGet(int id, out TradeItemRecord record)
+    public static bool TryGet(string itemPath, out TradeItemRecord record)
     {
         LoadIfNeeded();
-        return _records.TryGetValue(id, out record);
+        return _records.TryGetValue(itemPath ?? string.Empty, out record);
     }
 
     private static void LoadIfNeeded()
@@ -26,7 +25,7 @@ public static class TradeItemDatabase
         if (_records != null)
             return;
 
-        _records = new Dictionary<int, TradeItemRecord>();
+        _records = new Dictionary<string, TradeItemRecord>(System.StringComparer.Ordinal);
         using var file = FileAccess.Open(DatabasePath, FileAccess.ModeFlags.Read);
         if (file == null)
         {
@@ -43,26 +42,26 @@ public static class TradeItemDatabase
 
         foreach (TradeItemRecord entry in entries)
         {
-            if (entry.Id < 0 || entry.Price <= 0 || string.IsNullOrWhiteSpace(entry.ItemPath))
+            if (entry.Price <= 0 || string.IsNullOrWhiteSpace(entry.ItemPath))
             {
-                GameLogger.Error("TradeItemDatabase", $"Invalid trade database entry for item ID {entry.Id}.");
+                GameLogger.Error("TradeItemDatabase", $"Invalid trade database entry for resource path '{entry.ItemPath}'.");
                 continue;
             }
 
-            if (_records.ContainsKey(entry.Id))
+            if (_records.ContainsKey(entry.ItemPath))
             {
-                GameLogger.Error("TradeItemDatabase", $"Duplicate item ID {entry.Id} in trade database.");
+                GameLogger.Error("TradeItemDatabase", $"Duplicate item path '{entry.ItemPath}' in trade database.");
                 continue;
             }
 
             entry.Item = GD.Load<Item>(entry.ItemPath);
             if (entry.Item == null)
             {
-                GameLogger.Error("TradeItemDatabase", $"Could not load item '{entry.ItemPath}' for trade ID {entry.Id}.");
+                GameLogger.Error("TradeItemDatabase", $"Could not load trade item '{entry.ItemPath}'.");
                 continue;
             }
 
-            _records.Add(entry.Id, entry);
+            _records.Add(entry.ItemPath, entry);
         }
     }
 }

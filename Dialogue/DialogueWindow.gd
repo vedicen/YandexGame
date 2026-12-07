@@ -2,8 +2,8 @@
 extends Control
 
 signal dialog_closed
-signal request_action(item_ids: String, total_price: int)
-signal purchase_decided(item_ids: String, total_price: int, accepted: bool)
+signal request_action(item_paths: String, total_price: int)
+signal purchase_decided(item_paths: String, total_price: int, accepted: bool)
 signal model_unavailable
 
 const MODEL_PATH := "res://AImodels/Qwen3.5-9B-Q3_K_M.gguf"
@@ -23,7 +23,7 @@ var is_ready := false
 var is_generating := false
 var inventory: Array[Dictionary] = []
 var history: Array[Dictionary] = []
-var pending_offer_ids := ""
+var pending_offer_paths := ""
 var pending_offer_price := -1
 var pending_offer_names := ""
 var pending_model_context := ""
@@ -85,7 +85,7 @@ func get_system_prompt() -> String:
 
 
 ТОВАРЫ:
-Используй только указанный ассортимент, ПИШИ ТОЛЬКО НАЗВАНИЕ ПРЕДМЕТА, БЕЗ ID. Ничего не выдумывай.
+Используй только указанный ассортимент. В обычном ответе называй предмет, не показывая путь ресурса. Ничего не выдумывай.
 
 ТОРГ:
 Не соглашайся автоматически на предложенную цену. Учитывай аргументы, но не обещай скидку без достаточных оснований.
@@ -95,18 +95,17 @@ func get_system_prompt() -> String:
 Если товар или цена не согласованы, блок не добавляй.
 Если товар неясен, задай уточняющий вопрос.
 
-НЕ ПИШИ ID ВНЕ request
+Не выдумывай путь ресурса; копируй его точно из ассортимента.
 
 ФОРМАТ ПОДТВЕРЖДЁННОЙ ПОКУПКИ:
 
 <request>
-id:1
-id:2
-id:n
+item_path:res://inventory/items/example.tres
 price:100
 </request>
 
-ПИШИ НЕСКОЛЬКО ID ЕСЛИ ПОКУПАТЕЛЬ ХОЧЕТ КУПИТЬ НЕСКОЛЬКО ТОВАРОВ
+
+Пиши отдельную строку item_path для каждого товара, если покупатель хочет несколько товаров.
 
 
 Не утверждай, что предмет уже передан покупателю: сделку завершает игровая система.
@@ -118,7 +117,7 @@ price:100
 
 	for item in inventory:
 		context += "\nПредмет: %s\n" % item.get("name", "Неизвестный предмет")
-		context += "id: %d\n" % int(item.get("id", -1))
+		context += "Путь ресурса: %s\n" % item.get("item_path", "")
 		context += "Описание: %s\n" % item.get("description", "")
 		context += "Базовая цена: %d золотых\n" % int(item.get("price", 0))
 
@@ -178,14 +177,14 @@ func talk_to_merchant(player_message: String) -> void:
 	var request_block_regex := RegEx.new()
 	request_block_regex.compile("(?is)<request>(.*?)</request>")
 	var request_match := request_block_regex.search(final)
-	var request_ids: Array[int] = []
+	var request_item_paths := PackedStringArray()
 	var request_price := -1
 	if request_match:
 		var request_body := request_match.get_string(1)
-		var id_regex := RegEx.new()
-		id_regex.compile("(?i)\\bid\\s*:\\s*(\\d+)")
-		for id_match in id_regex.search_all(request_body):
-			request_ids.append(id_match.get_string(1).to_int())
+		var item_path_regex := RegEx.new()
+		item_path_regex.compile("(?im)^\\s*item_path\\s*:\\s*(res://[^\\r\\n]+)\\s*$")
+		for path_match in item_path_regex.search_all(request_body):
+			request_item_paths.append(path_match.get_string(1).strip_edges())
 		var price_regex := RegEx.new()
 		price_regex.compile("(?i)\\bprice\\s*:\\s*(\\d+)")
 		var price_match := price_regex.search(request_body)
@@ -196,11 +195,8 @@ func talk_to_merchant(player_message: String) -> void:
 	_add_history_message("Торговец", visible_answer)
 	is_generating = false
 	status_label.text = "Торговец готов к разговору"
-	if not request_ids.is_empty() and request_price >= 0:
-		var id_strings := PackedStringArray()
-		for item_id in request_ids:
-			id_strings.append(str(item_id))
-		request_action.emit(",".join(id_strings), request_price)
+	if not request_item_paths.is_empty() and request_price >= 0:
+		request_action.emit(",".join(request_item_paths), request_price)
 
 
 func _add_history_message(speaker: String, message: String) -> void:
@@ -264,9 +260,9 @@ func _scroll_history_to_bottom() -> void:
 	history_scroll.scroll_vertical = int(scrollbar.max_value)
 
 
-func show_trade_offer(item_ids: String, price: int, item_names: String) -> void:
+func show_trade_offer(item_paths: String, price: int, item_names: String) -> void:
 	status_label.text = "Торговец предлагает сделку"
-	pending_offer_ids = item_ids
+	pending_offer_paths = item_paths
 	pending_offer_price = price
 	pending_offer_names = item_names
 	offer_label.text = "Купить %s за %d золотых?" % [item_names, price]
@@ -288,10 +284,10 @@ func show_trade_result(message: String, close_offer: bool) -> void:
 		elif message == "Покупка отклонена.":
 			pending_model_context = "Игрок отказался от предложенной покупки: %s за %d золотых." % [pending_offer_names, pending_offer_price]
 		offer_panel.hide()
-		pending_offer_ids = ""
+		pending_offer_paths = ""
 		pending_offer_price = -1
 		pending_offer_names = ""
-	elif not pending_offer_ids.is_empty():
+	elif not pending_offer_paths.is_empty():
 		accept_button.disabled = false
 		decline_button.disabled = false
 
@@ -320,18 +316,18 @@ func interact_end() -> void:
 
 
 func _on_accept_button_pressed() -> void:
-	if pending_offer_ids.is_empty():
+	if pending_offer_paths.is_empty():
 		return
 	accept_button.disabled = true
 	decline_button.disabled = true
-	purchase_decided.emit(pending_offer_ids, pending_offer_price, true)
+	purchase_decided.emit(pending_offer_paths, pending_offer_price, true)
 
 
 func _on_decline_button_pressed() -> void:
-	if pending_offer_ids.is_empty():
+	if pending_offer_paths.is_empty():
 		offer_panel.hide()
 		return
-	purchase_decided.emit(pending_offer_ids, pending_offer_price, false)
+	purchase_decided.emit(pending_offer_paths, pending_offer_price, false)
 	offer_panel.hide()
-	pending_offer_ids = ""
+	pending_offer_paths = ""
 	pending_offer_price = -1

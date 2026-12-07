@@ -19,7 +19,7 @@ public partial class InventoryService : Node
     private sealed class TradeOffer
     {
         public string StandPath { get; set; }
-        public List<int> ItemIds { get; set; } = new();
+        public List<string> ItemPaths { get; set; } = new();
         public int Price { get; set; }
     }
 
@@ -164,10 +164,10 @@ public partial class InventoryService : Node
     private static bool SameItem(Item left, Item right) => left == right ||
         (!string.IsNullOrEmpty(left?.ResourcePath) && left.ResourcePath == right?.ResourcePath);
 
-    public void RequestTradeOffer(Player player, TradingStand stand, string itemIds, int price)
+    public void RequestTradeOffer(Player player, TradingStand stand, string itemPaths, int price)
     {
-        if (IsServer) ProcessTradeOffer(player, stand, itemIds, price);
-        else RpcId(1, nameof(RequestTradeOfferRpc), stand.GetPath().ToString(), itemIds, price);
+        if (IsServer) ProcessTradeOffer(player, stand, itemPaths, price);
+        else RpcId(1, nameof(RequestTradeOfferRpc), stand.GetPath().ToString(), itemPaths, price);
     }
 
     public void BeginTradeSession(Player player, TradingStand stand)
@@ -267,16 +267,16 @@ public partial class InventoryService : Node
             stand.npc_owner.EndTrading(stand, tradingPlayer);
     }
 
-    public void RequestTradePurchase(Player player, TradingStand stand, string itemIds, int price, bool accepted)
+    public void RequestTradePurchase(Player player, TradingStand stand, string itemPaths, int price, bool accepted)
     {
-        if (IsServer) ProcessTradePurchase(player, stand, itemIds, price, accepted);
-        else RpcId(1, nameof(RequestTradePurchaseRpc), stand.GetPath().ToString(), itemIds, price, accepted);
+        if (IsServer) ProcessTradePurchase(player, stand, itemPaths, price, accepted);
+        else RpcId(1, nameof(RequestTradePurchaseRpc), stand.GetPath().ToString(), itemPaths, price, accepted);
     }
 
-    public void RequestTradeBuy(Player player, TradingStand stand, int id)
+    public void RequestTradeBuy(Player player, TradingStand stand, string itemPath)
     {
-        if (IsServer) ProcessTradeBuy(player, stand, id);
-        else RpcId(1, nameof(RequestTradeBuyRpc), stand.GetPath().ToString(), id);
+        if (IsServer) ProcessTradeBuy(player, stand, itemPath);
+        else RpcId(1, nameof(RequestTradeBuyRpc), stand.GetPath().ToString(), itemPath);
     }
 
     public void RequestTradeSale(Player player, TradingStand stand)
@@ -286,12 +286,12 @@ public partial class InventoryService : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void RequestTradeBuyRpc(string standPath, int id)
+    private void RequestTradeBuyRpc(string standPath, string itemPath)
     {
         if (!IsServer) return;
         int sender = Multiplayer.GetRemoteSenderId();
         var player = GetParent().GetNodeOrNull<Player>($"Players/{sender}");
-        if (player != null) ProcessTradeBuy(player, GetNodeOrNull<TradingStand>(standPath), id);
+        if (player != null) ProcessTradeBuy(player, GetNodeOrNull<TradingStand>(standPath), itemPath);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -303,10 +303,10 @@ public partial class InventoryService : Node
         if (player != null) ProcessTradeSale(player, GetNodeOrNull<TradingStand>(standPath));
     }
 
-    private void ProcessTradeBuy(Player player, TradingStand stand, int id)
+    private void ProcessTradeBuy(Player player, TradingStand stand, string itemPath)
     {
-        if (!CanTrade(player, stand) || !stand.npc_owner.SellsItem(id) ||
-            !TradeItemDatabase.TryGet(id, out TradeItemRecord item)) return;
+        if (!CanTrade(player, stand) || !stand.npc_owner.SellsItem(itemPath) ||
+            !TradeItemDatabase.TryGet(itemPath, out TradeItemRecord item)) return;
 
         int peer = player.GetMultiplayerAuthority();
         int balance = GetMoney(player);
@@ -368,23 +368,23 @@ public partial class InventoryService : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void RequestTradeOfferRpc(string standPath, string itemIds, int price)
+    private void RequestTradeOfferRpc(string standPath, string itemPaths, int price)
     {
         if (!IsServer) return;
         int sender = Multiplayer.GetRemoteSenderId();
         var player = GetParent().GetNodeOrNull<Player>($"Players/{sender}");
         var stand = GetNodeOrNull<TradingStand>(standPath);
-        if (player != null) ProcessTradeOffer(player, stand, itemIds, price);
+        if (player != null) ProcessTradeOffer(player, stand, itemPaths, price);
     }
 
     [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void RequestTradePurchaseRpc(string standPath, string itemIds, int price, bool accepted)
+    private void RequestTradePurchaseRpc(string standPath, string itemPaths, int price, bool accepted)
     {
         if (!IsServer) return;
         int sender = Multiplayer.GetRemoteSenderId();
         var player = GetParent().GetNodeOrNull<Player>($"Players/{sender}");
         var stand = GetNodeOrNull<TradingStand>(standPath);
-        if (player != null) ProcessTradePurchase(player, stand, itemIds, price, accepted);
+        if (player != null) ProcessTradePurchase(player, stand, itemPaths, price, accepted);
     }
 
     private bool CanTrade(Player player, TradingStand stand)
@@ -400,11 +400,11 @@ public partial class InventoryService : Node
             stand.npc_owner.TradingPlayer == player;
     }
 
-    private void ProcessTradeOffer(Player player, TradingStand stand, string itemIdsText, int price)
+    private void ProcessTradeOffer(Player player, TradingStand stand, string itemPathsText, int price)
     {
         int peer = player.GetMultiplayerAuthority();
-        List<int> itemIds = ParseTradeItemIds(itemIdsText);
-        if (itemIds.Count == 0 || !CanTrade(player, stand) || price <= 0)
+        List<string> itemPaths = ParseTradeItemPaths(itemPathsText);
+        if (itemPaths.Count == 0 || !CanTrade(player, stand) || price <= 0)
         {
             _tradeOffers.Remove(peer);
             DeliverTradeResult(peer, player, "Предложение не прошло проверку.", false);
@@ -414,9 +414,11 @@ public partial class InventoryService : Node
         List<TradeItemRecord> items = new();
         long baseTotal = 0;
         bool valid = true;
-        foreach (int id in itemIds)
+        foreach (string itemPath in itemPaths)
         {
-            if (!stand.npc_owner.SellsItem(id) || !TradeItemDatabase.TryGet(id, out TradeItemRecord item))
+            if (!itemPath.StartsWith("res://", StringComparison.Ordinal) ||
+                !stand.npc_owner.SellsItem(itemPath) ||
+                !TradeItemDatabase.TryGet(itemPath, out TradeItemRecord item))
             {
                 valid = false;
                 break;
@@ -434,20 +436,20 @@ public partial class InventoryService : Node
         _tradeOffers[peer] = new TradeOffer
         {
             StandPath = stand.GetPath().ToString(),
-            ItemIds = itemIds,
+            ItemPaths = itemPaths,
             Price = price
         };
         string itemNames = string.Join(", ", items.Select(item => item.Item.DisplayName));
-        DeliverTradeOffer(peer, player, itemIdsText, price, itemNames);
+        DeliverTradeOffer(peer, player, itemPathsText, price, itemNames);
     }
 
-    private void ProcessTradePurchase(Player player, TradingStand stand, string itemIdsText, int price, bool accepted)
+    private void ProcessTradePurchase(Player player, TradingStand stand, string itemPathsText, int price, bool accepted)
     {
         int peer = player.GetMultiplayerAuthority();
-        List<int> itemIds = ParseTradeItemIds(itemIdsText);
+        List<string> itemPaths = ParseTradeItemPaths(itemPathsText);
         if (!_tradeOffers.TryGetValue(peer, out TradeOffer offer) ||
             offer.StandPath != stand?.GetPath().ToString() ||
-            !offer.ItemIds.SequenceEqual(itemIds) || offer.Price != price)
+            !offer.ItemPaths.SequenceEqual(itemPaths) || offer.Price != price)
         {
             DeliverTradeResult(peer, player, "Предложение больше недействительно.", false);
             return;
@@ -460,7 +462,8 @@ public partial class InventoryService : Node
             return;
         }
 
-        if (!CanTrade(player, stand) || !TryGetValidTradeItems(stand, itemIds, price, out List<TradeItemRecord> items))
+        if (!CanTrade(player, stand) ||
+            !TryGetValidTradeItems(stand, itemPaths, price, out List<TradeItemRecord> items))
         {
             DeliverTradeResult(peer, player, "Не удалось подтвердить покупку.", false);
             return;
@@ -489,19 +492,24 @@ public partial class InventoryService : Node
         DeliverTradeResult(peer, player, $"Куплено: {string.Join(", ", items.Select(item => item.Item.DisplayName))}.", true);
     }
 
-    private static List<int> ParseTradeItemIds(string value) => (value ?? string.Empty)
+    private static List<string> ParseTradeItemPaths(string value) => (value ?? string.Empty)
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-        .Select(id => int.TryParse(id, out int parsed) ? parsed : -1)
         .ToList();
 
-    private static bool TryGetValidTradeItems(TradingStand stand, List<int> ids, int totalPrice, out List<TradeItemRecord> items)
+    private static bool TryGetValidTradeItems(
+        TradingStand stand,
+        List<string> itemPaths,
+        int totalPrice,
+        out List<TradeItemRecord> items)
     {
         items = new();
-        if (ids.Count == 0 || totalPrice <= 0) return false;
+        if (itemPaths.Count == 0 || totalPrice <= 0) return false;
         long baseTotal = 0;
-        foreach (int id in ids)
+        foreach (string itemPath in itemPaths)
         {
-            if (!stand.npc_owner.SellsItem(id) || !TradeItemDatabase.TryGet(id, out TradeItemRecord item))
+            if (!itemPath.StartsWith("res://", StringComparison.Ordinal) ||
+                !stand.npc_owner.SellsItem(itemPath) ||
+                !TradeItemDatabase.TryGet(itemPath, out TradeItemRecord item))
                 return false;
             items.Add(item);
             baseTotal += item.Price;
@@ -549,12 +557,12 @@ public partial class InventoryService : Node
         _money[peerId] = Math.Max(0, amount);
     }
 
-    private void DeliverTradeOffer(int peer, Player player, string itemIds, int price, string itemNames)
+    private void DeliverTradeOffer(int peer, Player player, string itemPaths, int price, string itemNames)
     {
         if (!Multiplayer.HasMultiplayerPeer() || peer == Multiplayer.GetUniqueId())
-            player.ShowTradeOffer(itemIds, price, itemNames);
+            player.ShowTradeOffer(itemPaths, price, itemNames);
         else
-            RpcId(peer, nameof(ReceiveTradeOffer), peer, itemIds, price, itemNames);
+            RpcId(peer, nameof(ReceiveTradeOffer), peer, itemPaths, price, itemNames);
     }
 
     private void DeliverTradeResult(int peer, Player player, string message, bool closeOffer)
@@ -566,9 +574,9 @@ public partial class InventoryService : Node
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-    private void ReceiveTradeOffer(int peer, string itemIds, int price, string itemNames)
+    private void ReceiveTradeOffer(int peer, string itemPaths, int price, string itemNames)
     {
-        GetParent().GetNodeOrNull<Player>($"Players/{peer}")?.ShowTradeOffer(itemIds, price, itemNames);
+        GetParent().GetNodeOrNull<Player>($"Players/{peer}")?.ShowTradeOffer(itemPaths, price, itemNames);
     }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

@@ -4,33 +4,51 @@
 [ext_resource type="Texture2D" uid="uid://b45o0q43ihxxl" path="res://UI/imgs/arrow.png" id="2_arrow"]
 [ext_resource type="Script" uid="uid://bydikibjpxdcd" path="res://UI/imgbutton.gd" id="3_script"]
 
-[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_button"]
-
-[node name="ImgButton" type="Button" unique_id=380499600]
-custom_minimum_size = Vector2(320, 88)
-theme_override_styles/normal = SubResource("StyleBoxEmpty_button")
-theme_override_styles/pressed = SubResource("StyleBoxEmpty_button")
-theme_override_styles/hover = SubResource("StyleBoxEmpty_button")
-theme_override_styles/focus = SubResource("StyleBoxEmpty_button")
+[node name="ImgButton" type="NinePatchRect" unique_id=380499600]
+custom_minimum_size = Vector2(305, 78)
+offset_right = 305.0
+offset_bottom = 78.0
+focus_mode = 2
+mouse_filter = 0
+texture = ExtResource("1_button")
+patch_margin_left = 107
+patch_margin_top = 98
+patch_margin_right = 123
+patch_margin_bottom = 90
 script = ExtResource("3_script")
 label_text = "Button"
 
 [node name="Arrow" type="TextureRect" parent="." unique_id=1267610301]
+visible = false
+layout_mode = 1
+anchors_preset = 4
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = -197.0
+offset_top = -100.0
+offset_right = 3.0
+offset_bottom = 100.0
+grow_vertical = 2
+mouse_filter = 2
+texture = ExtResource("2_arrow")
+
+[node name="Arrow2" type="TextureRect" parent="." unique_id=825958072]
+visible = false
 layout_mode = 1
 anchors_preset = 6
 anchor_left = 1.0
 anchor_top = 0.5
 anchor_right = 1.0
 anchor_bottom = 0.5
-offset_left = -375.0
-offset_top = -8.0
-offset_right = -175.0
-offset_bottom = 192.0
+offset_left = -6.0
+offset_top = -100.0
+offset_right = 194.0
+offset_bottom = 100.0
 grow_horizontal = 0
 grow_vertical = 2
-scale = Vector2(0.345, 0.345)
 mouse_filter = 2
 texture = ExtResource("2_arrow")
+flip_h = true
 
 [node name="Label" type="Label" parent="." unique_id=28905537]
 z_index = 5
@@ -38,29 +56,11 @@ layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -5.0
-offset_right = 18.0
-offset_bottom = -3.0
 grow_horizontal = 2
 grow_vertical = 2
-offset_transform_scale = Vector2(0.79, 0.79)
 theme_override_colors/font_color = Color(0.9, 0.86, 0.96, 1)
-theme_override_font_sizes/font_size = 22
+theme_override_font_sizes/font_size = 50
 text = "Button"
 horizontal_alignment = 1
 vertical_alignment = 1
-
-[node name="Background" type="NinePatchRect" parent="." unique_id=564656017]
-layout_mode = 1
-anchors_preset = -1
-anchor_right = 1.3010001
-anchor_bottom = 1.58
-offset_top = 1.0
-offset_right = 0.12966919
-offset_bottom = -0.040008545
-texture = ExtResource("1_button")
-patch_margin_left = 69
-patch_margin_top = 42
-patch_margin_right = 71
-patch_margin_bottom = 42
+autowrap_mode = 2

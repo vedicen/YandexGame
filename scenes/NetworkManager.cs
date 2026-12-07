@@ -19,6 +19,8 @@ public partial class NetworkManager : Node3D
 	private readonly HashSet<string> _destroyedEntityPaths = new();
 	private readonly HashSet<ulong> _registeredEntities = new();
 	private long _nextBuildingId;
+	private LanServerDiscovery.HostResponder _lanServerResponder;
+	private byte[] _lanWorldIcon = System.Array.Empty<byte>();
 
 	public override void _Ready()
 	{
@@ -49,7 +51,7 @@ public partial class NetworkManager : Node3D
 				HostGame();
 				break;
 			case WorldSaveStore.StartupAction.JoinServer:
-				JoinGame();
+				JoinGame(WorldSaveStore.JoinAddress);
 				break;
 		}
 	}
@@ -62,6 +64,7 @@ public partial class NetworkManager : Node3D
 
 	public override void _ExitTree()
 	{
+		_lanServerResponder?.Dispose();
 		GetTree().NodeAdded -= OnNodeAdded;
 		Multiplayer.PeerConnected -= OnPeerConnected;
 		Multiplayer.PeerDisconnected -= OnPeerDisconnected;
@@ -197,6 +200,8 @@ public partial class NetworkManager : Node3D
 
 		Multiplayer.MultiplayerPeer = peer;
 		GameLogger.Info("NetworkManager", "Сервер успешно запущен!");
+		_lanServerResponder = LanServerDiscovery.StartHost();
+		UpdateLanServerAdvertisement();
 
 		// Спавним хоста
 		NicknameManager.LoadOrCreate();
@@ -228,7 +233,27 @@ public partial class NetworkManager : Node3D
 
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		Image screenshot = GetViewport().GetTexture().GetImage();
-		return WorldSaveStore.SaveWorld(this, screenshot);
+		bool saved = WorldSaveStore.SaveWorld(this, screenshot);
+		if (saved)
+			UpdateLanServerAdvertisement(screenshot);
+		return saved;
+	}
+
+	private void UpdateLanServerAdvertisement(Image screenshot = null)
+	{
+		if (_lanServerResponder == null)
+			return;
+
+		if (screenshot != null)
+			_lanWorldIcon = LanServerDiscovery.EncodeWorldIcon(screenshot);
+
+		string worldName = WorldSaveStore.ActiveWorld?.WorldName ?? "Мой мир";
+		int playerCount = Multiplayer.GetPeers().Length + 1;
+		_lanServerResponder.Update(
+			NicknameManager.LoadOrCreate(),
+			worldName,
+			playerCount,
+			_lanWorldIcon);
 	}
 
 	public List<WorldSaveStore.BuildingData> CaptureBuildings()
@@ -301,6 +326,7 @@ public partial class NetworkManager : Node3D
 		if (!Multiplayer.IsServer())
 			return;
 
+		UpdateLanServerAdvertisement();
 		SendBuildingsToPeer(id);
 		SendDestroyedEntitiesToPeer(id);
 		RpcId(id, nameof(RequestPlayerNickname));
@@ -309,6 +335,8 @@ public partial class NetworkManager : Node3D
 	private void OnPeerDisconnected(long id)
 	{
 		GameLogger.Info("NetworkManager", $"Игрок отключился: {id}");
+		if (Multiplayer.IsServer())
+			UpdateLanServerAdvertisement();
 		if (_playerNicknames.TryGetValue(id, out string nickname) &&
 			PlayersContainer?.GetNodeOrNull<Player>(id.ToString()) is Player disconnectedPlayer)
 		{

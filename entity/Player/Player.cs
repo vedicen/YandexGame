@@ -575,10 +575,10 @@ public partial class Player : AnimatedEntity
         _tradeDialog = dialog;
     }
 
-    public void ShowTradeOffer(string itemIds, int price, string itemNames)
+    public void ShowTradeOffer(string itemPaths, int price, string itemNames)
     {
         if (GodotObject.IsInstanceValid(_tradeDialog))
-            _tradeDialog.Call("show_trade_offer", itemIds, price, itemNames);
+            _tradeDialog.Call("show_trade_offer", itemPaths, price, itemNames);
     }
 
     public void ShowTradeResult(string message, bool closeOffer)

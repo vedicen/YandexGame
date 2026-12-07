@@ -9,7 +9,7 @@ public partial class ItemUI : PanelContainer
     private bool _tradeMode;
     private bool _isTradeOffer;
     private TradingStand _stand;
-    private int _tradeId;
+    private string _tradeItemPath;
     private int _tradePrice;
     private Item _displayItem;
     private Item _renderedItem;
@@ -35,11 +35,11 @@ public partial class ItemUI : PanelContainer
         if (IsInsideTree()) Refresh();
     }
 
-    public void BindTradeOffer(Player player, TradingStand stand, int id, Item item, int price, bool canAfford)
+    public void BindTradeOffer(Player player, TradingStand stand, string itemPath, Item item, int price, bool canAfford)
     {
         Player = player;
         _stand = stand;
-        _tradeId = id;
+        _tradeItemPath = itemPath;
         _tradePrice = price;
         _displayItem = item;
         _canAfford = canAfford;
@@ -131,7 +131,7 @@ public partial class ItemUI : PanelContainer
         if (_isTradeOffer && ev is InputEventMouseButton
             { Pressed: true, ButtonIndex: MouseButton.Left, ShiftPressed: true })
         {
-            if (_canAfford) InventoryService.Instance?.RequestTradeBuy(Player, _stand, _tradeId);
+            if (_canAfford) InventoryService.Instance?.RequestTradeBuy(Player, _stand, _tradeItemPath);
             AcceptEvent();
             return;
         }
@@ -173,7 +173,7 @@ public partial class ItemUI : PanelContainer
             return new Godot.Collections.Dictionary
             {
                 ["trade_offer"] = true,
-                ["id"] = _tradeId,
+                ["item_path"] = _tradeItemPath,
                 ["stand"] = _stand.GetPath().ToString(),
                 ["can_afford"] = _canAfford
             };
@@ -240,7 +240,8 @@ public partial class ItemUI : PanelContainer
             var offer = data.AsGodotDictionary();
             if (Inventory == Player?.Inventory && offer["can_afford"].AsBool() &&
                 offer["stand"].AsString() == Player?.ActiveTradingStand?.GetPath().ToString())
-                InventoryService.Instance?.RequestTradeBuy(Player, Player.ActiveTradingStand, offer["id"].AsInt32());
+                InventoryService.Instance?.RequestTradeBuy(
+                    Player, Player.ActiveTradingStand, offer["item_path"].AsString());
             return;
         }
         if (Inventory == null || !IsStackDrag(data)) return;

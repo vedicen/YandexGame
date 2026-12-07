@@ -4,7 +4,8 @@
 [ext_resource type="PackedScene" path="res://UI/SaveSelection.tscn" id="2_save_selection"]
 [ext_resource type="PackedScene" uid="uid://nps17bw2esvq" path="res://UI/SaveSlot.tscn" id="3_save_slot"]
 [ext_resource type="PackedScene" path="res://UI/WorldSetup.tscn" id="4_world_setup"]
-[ext_resource type="PackedScene" path="res://UI/imgbutton.tscn" id="5_imgbutton"]
+[ext_resource type="PackedScene" uid="uid://b8wqh2niy1sd" path="res://UI/imgbutton.tscn" id="5_imgbutton"]
+[ext_resource type="PackedScene" path="res://UI/NetworkGameMenu.tscn" id="6_network_game_menu"]
 
 [node name="MainMenu" type="Control" unique_id=422671760]
 layout_mode = 3
@@ -17,6 +18,7 @@ script = ExtResource("1_2n3h4")
 SaveSelectionScene = ExtResource("2_save_selection")
 SaveSlotScene = ExtResource("3_save_slot")
 WorldSetupScene = ExtResource("4_world_setup")
+NetworkGameMenuScene = ExtResource("6_network_game_menu")
 
 [node name="CenterContainer" type="CenterContainer" parent="." unique_id=827371636]
 layout_mode = 1
@@ -25,32 +27,95 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+metadata/_edit_lock_ = true
 
 [node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer" unique_id=1604406574]
+custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
 alignment = 1
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=2068667141]
 layout_mode = 2
-text = "The RPG Game"
+theme_override_font_sizes/font_size = 43
+text = "Venilict"
 horizontal_alignment = 1
-
-[node name="NicknameField" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=1001001001]
-custom_minimum_size = Vector2(220, 36)
-layout_mode = 2
-placeholder_text = "Никнейм"
-max_length = 24
 
 [node name="StatusLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=1001001002]
 layout_mode = 2
 horizontal_alignment = 1
 
-[node name="CreateGameButton" parent="CenterContainer/VBoxContainer" instance=ExtResource("5_imgbutton")]
+[node name="CreateGameButtonSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=585999315]
+custom_minimum_size = Vector2(500, 80)
 layout_mode = 2
-size_flags_horizontal = 3
+size_flags_horizontal = 0
+size_flags_vertical = 4
+
+[node name="CreateGameButton" parent="CenterContainer/VBoxContainer/CreateGameButtonSlot" unique_id=287144414 instance=ExtResource("5_imgbutton")]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -291.17502
+offset_top = -94.0
+offset_right = 854.27954
+offset_bottom = 132.87872
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(0.33, 0.33)
+pivot_offset = Vector2(152.5, 39)
 label_text = "Создать игру"
 
-[node name="JoinGameButton" parent="CenterContainer/VBoxContainer" instance=ExtResource("5_imgbutton")]
+[node name="JoinGameButtonSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=1700862393]
+custom_minimum_size = Vector2(500, 80)
 layout_mode = 2
-size_flags_horizontal = 3
-label_text = "Подключиться к localhost"
+size_flags_horizontal = 0
+size_flags_vertical = 4
+
+[node name="JoinGameButton" parent="CenterContainer/VBoxContainer/JoinGameButtonSlot" unique_id=380499600 instance=ExtResource("5_imgbutton")]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -291.17502
+offset_top = -94.0
+offset_right = 854.27954
+offset_bottom = 132.87872
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(0.33, 0.33)
+pivot_offset = Vector2(152.5, 39)
+label_text = "Присоединиться"
+
+[node name="SettingsSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=856295636]
+custom_minimum_size = Vector2(500, 80)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+
+[node name="SettingsButton" parent="CenterContainer/VBoxContainer/SettingsSlot" unique_id=1312259005 instance=ExtResource("5_imgbutton")]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -291.17502
+offset_top = -94.0
+offset_right = 854.27954
+offset_bottom = 132.87872
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(0.33, 0.33)
+pivot_offset = Vector2(152.5, 39)
+label_text = "Настройки"
+
+[node name="NicknameField" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=1001001001]
+custom_minimum_size = Vector2(392.99, 37.565)
+layout_mode = 2
+size_flags_horizontal = 4
+placeholder_text = "Никнейм"
+max_length = 24

@@ -130,10 +130,26 @@ material = ExtResource("5_oelfw")
 
 [node name="TradingStand" parent="." unique_id=1533664349 node_paths=PackedStringArray("npc_owner") instance=ExtResource("11_1stcl")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.5576172, 0.36187744, 8.411316)
+ApplyGravity = null
+display_name = null
 npc_owner = NodePath("../NPC")
 
 [node name="NPC" parent="." unique_id=158455418 instance=ExtResource("11_sybwi")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.7910838, 0.85694325, 4.284189)
+ReplicatedAttack = null
+BowDebugLogging = null
+BowBodyYawDegrees = null
+BowCrouchBodyPitchDegrees = null
+ReplicatedBowState = null
+ReplicatedBowAimPitch = null
+RunMultiplier = null
+BlendDuration = null
+ModelTurnSpeed = null
+ReplicatedModelFacing = null
+ReplicatedAnimation = null
+DeathDissolveDuration = null
+ApplyGravity = null
+display_name = null
 
 [node name="EnemySkeleton" parent="." unique_id=1051724412 instance=ExtResource("7_e5sna")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.315491, 0.8570043, 24.600708)

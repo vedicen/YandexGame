@@ -61,10 +61,10 @@ public partial class TradingStand : interact_obj
         _activeDialog = dialog;
         dialog.Connect("dialog_closed", Callable.From(() => EndTrading(player, npc_owner, dialog)));
         dialog.Connect("model_unavailable", Callable.From(() => SwitchToFallback(player, dialog)));
-        dialog.Connect("request_action", Callable.From<string, int>((itemIds, price) =>
-            InventoryService.Instance?.RequestTradeOffer(player, this, itemIds, price)));
-        dialog.Connect("purchase_decided", Callable.From<string, int, bool>((itemIds, price, accepted) =>
-            InventoryService.Instance?.RequestTradePurchase(player, this, itemIds, price, accepted)));
+        dialog.Connect("request_action", Callable.From<string, int>((itemPaths, price) =>
+            InventoryService.Instance?.RequestTradeOffer(player, this, itemPaths, price)));
+        dialog.Connect("purchase_decided", Callable.From<string, int, bool>((itemPaths, price, accepted) =>
+            InventoryService.Instance?.RequestTradePurchase(player, this, itemPaths, price, accepted)));
         _moneyChangedHandler = amount =>
         {
             if (GodotObject.IsInstanceValid(dialog)) dialog.Call("set_money", amount);

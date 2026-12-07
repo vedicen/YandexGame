@@ -197,10 +197,10 @@ public partial class InventoryUI : CanvasLayer
     {
         foreach (Godot.Collections.Dictionary offerData in _tradingStand.npc_owner.GetTradeCatalog())
         {
-            int id = offerData["id"].AsInt32();
-            if (!TradeItemDatabase.TryGet(id, out TradeItemRecord record)) continue;
+            string itemPath = offerData["item_path"].AsString();
+            if (!TradeItemDatabase.TryGet(itemPath, out TradeItemRecord record)) continue;
             ItemUI offer = ItemScene.Instantiate<ItemUI>();
-            offer.BindTradeOffer(Player, _tradingStand, id, record.Item, record.Price, Player.Money >= record.Price);
+            offer.BindTradeOffer(Player, _tradingStand, itemPath, record.Item, record.Price, Player.Money >= record.Price);
             _tradeGoodsGrid.AddChild(offer);
         }
     }
