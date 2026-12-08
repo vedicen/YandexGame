@@ -1,6 +1,10 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://cq43dirugvrfm"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+content_margin_left = 32.0
+content_margin_top = 28.0
+content_margin_right = 32.0
+content_margin_bottom = 28.0
 bg_color = Color(0.055, 0.075, 0.11, 0.98)
 border_width_left = 1
 border_width_top = 1
@@ -11,16 +15,11 @@ corner_radius_top_left = 12
 corner_radius_top_right = 12
 corner_radius_bottom_right = 12
 corner_radius_bottom_left = 12
-content_margin_left = 32.0
-content_margin_top = 28.0
-content_margin_right = 32.0
-content_margin_bottom = 28.0
 
-[node name="WorldLoading" type="CanvasLayer"]
+[node name="WorldLoading" type="CanvasLayer" unique_id=443095701]
 layer = 100
-visible = true
 
-[node name="Backdrop" type="ColorRect" parent="."]
+[node name="Backdrop" type="ColorRect" parent="." unique_id=178035943]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -28,35 +27,33 @@ grow_horizontal = 2
 grow_vertical = 2
 color = Color(0.015, 0.022, 0.035, 0.88)
 
-[node name="Center" type="CenterContainer" parent="."]
+[node name="Center" type="CenterContainer" parent="." unique_id=1650158306]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="Panel" type="PanelContainer" parent="Center"]
+[node name="Panel" type="PanelContainer" parent="Center" unique_id=666253657]
 custom_minimum_size = Vector2(480, 0)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
-[node name="Content" type="VBoxContainer" parent="Center/Panel"]
+[node name="Content" type="VBoxContainer" parent="Center/Panel" unique_id=36957353]
 layout_mode = 2
 theme_override_constants/separation = 18
 
-[node name="Title" type="Label" parent="Center/Panel/Content"]
+[node name="Title" type="Label" parent="Center/Panel/Content" unique_id=82316487]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
 text = "Создание мира"
 horizontal_alignment = 1
 
-[node name="Status" type="Label" parent="Center/Panel/Content"]
+[node name="Status" type="Label" parent="Center/Panel/Content" unique_id=2062162292]
 layout_mode = 2
 text = "Подготовка..."
 horizontal_alignment = 1
 
-[node name="Progress" type="ProgressBar" parent="Center/Panel/Content"]
+[node name="Progress" type="ProgressBar" parent="Center/Panel/Content" unique_id=526505072]
 custom_minimum_size = Vector2(0, 24)
 layout_mode = 2
-max_value = 100.0
-show_percentage = true

@@ -6,8 +6,8 @@ signal world_rebase_requested(region_center: Vector2i)
 
 const REGION_SIZE := Terrain3D.SIZE_256
 const INITIAL_REGION_RADIUS := 1
-const STREAM_REGION_RADIUS := 1
-const UNLOAD_REGION_RADIUS := 2
+var stream_region_radius := 10
+var unload_region_radius := 11
 const STREAM_CHECK_INTERVAL := 0.25
 const REGION_RETRY_DELAY_MSEC := 5000
 const INITIAL_NOISE_OFFSET := REGION_SIZE
@@ -145,6 +145,12 @@ func set_collision_target(target: Node3D) -> bool:
 		center = _rebase_region_window(center)
 	_stream_around(center)
 	return true
+
+
+func set_view_distance_chunks(chunks: int) -> void:
+	stream_region_radius = clampi(chunks, 2, 16)
+	unload_region_radius = stream_region_radius + 1
+	_log("View distance applied: chunks=%d." % stream_region_radius)
 
 
 func set_world_region_offset(offset: Vector2i) -> bool:
@@ -345,7 +351,7 @@ func _stream_around(center: Vector2i) -> void:
 		return
 	_streaming = true
 
-	var nearby_regions := _get_regions_in_radius(center, STREAM_REGION_RADIUS)
+	var nearby_regions := _get_regions_in_radius(center, stream_region_radius)
 	for region_location in nearby_regions:
 		if not _has_active_region(region_location):
 			var retry_after: int = _region_retry_after.get(region_location, 0)
@@ -389,13 +395,13 @@ func _unload_distant_regions(center: Vector2i) -> void:
 	var removed_region := false
 	for region: Terrain3DRegion in terrain.data.get_regions_active():
 		var location: Vector2i = region.location
-		if abs(location.x - center.x) > UNLOAD_REGION_RADIUS or \
-			abs(location.y - center.y) > UNLOAD_REGION_RADIUS:
+		if abs(location.x - center.x) > unload_region_radius or \
+			abs(location.y - center.y) > unload_region_radius:
 			terrain.data.remove_region(region, false)
 			removed_region = true
 	for region_location in _region_retry_after.keys():
-		if abs(region_location.x - center.x) > UNLOAD_REGION_RADIUS or \
-			abs(region_location.y - center.y) > UNLOAD_REGION_RADIUS:
+		if abs(region_location.x - center.x) > unload_region_radius or \
+			abs(region_location.y - center.y) > unload_region_radius:
 			_region_retry_after.erase(region_location)
 
 	if removed_region:

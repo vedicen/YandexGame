@@ -18,6 +18,7 @@ public partial class PauseMenu : Control
     {
         GetNode<Button>("Sidebar/Margin/VBox/ContinueButton").Pressed += CloseMenu;
         GetNode<Button>("Sidebar/Margin/VBox/SaveButton").Pressed += SaveWorld;
+        GetNode<Button>("Sidebar/Margin/VBox/SettingsButton").Pressed += OpenSettings;
         Button exitButton = GetNode<Button>("Sidebar/Margin/VBox/ExitButton");
         exitButton.Text = _isHost ? "Сохранить и выйти" : "Выйти";
         exitButton.Pressed += ExitWorld;
@@ -48,6 +49,24 @@ public partial class PauseMenu : Control
         Hide();
         if (GodotObject.IsInstanceValid(_player?.playerInputComponent))
             _player.playerInputComponent.SetInputEnabled(_inputWasEnabled);
+    }
+
+    private void OpenSettings()
+    {
+        Hide();
+        SettingsMenu settings = GD.Load<PackedScene>("res://UI/SettingsMenu.tscn")?.Instantiate<SettingsMenu>();
+        if (settings == null)
+        {
+            Show();
+            return;
+        }
+
+        settings.Closed += () =>
+        {
+            Show();
+            GetNode<Button>("Sidebar/Margin/VBox/ContinueButton").GrabFocus();
+        };
+        GetTree().CurrentScene.AddChild(settings);
     }
 
     private async void SaveWorld()

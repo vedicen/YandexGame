@@ -25,6 +25,7 @@ public partial class MainMenu : Control
     private LineEdit _worldSeedField;
     private bool _creatingWorld;
     private NetworkGameMenu _networkMenu;
+    private SettingsMenu _settingsMenu;
 
     [Export] public PackedScene SaveSelectionScene { get; set; }
     [Export] public PackedScene SaveSlotScene { get; set; }
@@ -49,6 +50,8 @@ public partial class MainMenu : Control
             .Connect("pressed", Callable.From(ShowSaveSelection));
         GetNode<Control>("CenterContainer/VBoxContainer/JoinGameButtonSlot/JoinGameButton")
             .Connect("pressed", Callable.From(ShowNetworkMenu));
+        GetNode<Control>("CenterContainer/VBoxContainer/SettingsSlot/SettingsButton")
+            .Connect("pressed", Callable.From(ShowSettings));
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)
@@ -64,6 +67,8 @@ public partial class MainMenu : Control
             ShowMainMenu();
         else if (_currentScreen == MenuScreen.NetworkGame)
             ShowMainMenu();
+        else if (_settingsMenu != null)
+            CloseSettings();
     }
 
     private void OnNicknameChanged(string value)
@@ -332,6 +337,31 @@ public partial class MainMenu : Control
         _networkMenu.BackPressed += ShowMainMenu;
         _networkMenu.ServerSelected += JoinServer;
         AddChild(_networkMenu);
+    }
+
+    private void ShowSettings()
+    {
+        if (_settingsMenu != null) return;
+        _mainContent.Hide();
+        PackedScene scene = GD.Load<PackedScene>("res://UI/SettingsMenu.tscn");
+        _settingsMenu = scene?.Instantiate<SettingsMenu>();
+        if (_settingsMenu == null)
+        {
+            _mainContent.Show();
+            return;
+        }
+        _settingsMenu.Closed += () =>
+        {
+            _mainContent.Show();
+            _settingsMenu = null;
+        };
+        AddChild(_settingsMenu);
+    }
+
+    private void CloseSettings()
+    {
+        if (_settingsMenu != null)
+            _settingsMenu.CloseFromOwner();
     }
 
     private void JoinServer(string address)

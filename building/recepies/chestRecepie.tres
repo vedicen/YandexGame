@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://cg3ovqknos0we"]
+[gd_resource type="Resource" format=3 uid="uid://cg3ovqknos0we"]
 
 [ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="1_bwt7r"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="1_f53ls"]

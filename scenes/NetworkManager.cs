@@ -28,6 +28,7 @@ public partial class NetworkManager : Node3D
 	private long _nextBuildingId;
 	private bool _worldInitialized;
 	private bool _returningToMenu;
+	private int _serverDrawDistanceChunks = GraphicsSettings.MaxChunks;
 	private LanServerDiscovery.HostResponder _lanServerResponder;
 	private byte[] _lanWorldIcon = System.Array.Empty<byte>();
 	private bool IsActiveServer =>
@@ -124,6 +125,7 @@ public partial class NetworkManager : Node3D
 
 	public override void _Ready()
 	{
+		GraphicsSettings.DrawDistanceChanged += OnDrawDistancePreferenceChanged;
 		AddChild(new InventoryService { Name = "InventoryService" });
 		Multiplayer.PeerConnected += OnPeerConnected;
 		Multiplayer.PeerDisconnected += OnPeerDisconnected;
@@ -189,12 +191,18 @@ public partial class NetworkManager : Node3D
 			_pendingPlayerSpawnPositions.Remove(peerId, out Vector3 spawnPosition))
 			player.GlobalPosition = spawnPosition;
 
+		if (entity is Player localPlayer &&
+			(!Multiplayer.HasMultiplayerPeer() ||
+			 localPlayer.GetMultiplayerAuthority() == Multiplayer.GetUniqueId()))
+			Callable.From(() => BindTerrainCollisionToPlayer(localPlayer)).CallDeferred();
+
 		if (IsActiveServer)
 			Callable.From(() => RegisterEntity(entity)).CallDeferred();
 	}
 
 	public override void _ExitTree()
 	{
+		GraphicsSettings.DrawDistanceChanged -= OnDrawDistancePreferenceChanged;
 		_lanServerResponder?.Dispose();
 		GetTree().NodeAdded -= OnNodeAdded;
 		Multiplayer.PeerConnected -= OnPeerConnected;
@@ -202,6 +210,26 @@ public partial class NetworkManager : Node3D
 		Multiplayer.ConnectedToServer -= OnConnectedToServer;
 		Multiplayer.ConnectionFailed -= OnConnectionFailed;
 		Multiplayer.ServerDisconnected -= OnServerDisconnected;
+	}
+
+	private void OnDrawDistancePreferenceChanged(int chunks)
+	{
+		if (TerrainGenerator == null) return;
+		int effectiveChunks;
+		if (Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
+		{
+			_serverDrawDistanceChunks = chunks;
+			effectiveChunks = chunks;
+			TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+			foreach (long peerId in _worldReadyPeers)
+				RpcId(peerId, nameof(ReceiveServerDrawDistance), _serverDrawDistanceChunks);
+			return;
+		}
+
+		effectiveChunks = Multiplayer.HasMultiplayerPeer()
+			? Mathf.Min(chunks, _serverDrawDistanceChunks)
+			: chunks;
+		TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
 	}
 
 	private void RegisterExistingEntities()
@@ -336,6 +364,7 @@ public partial class NetworkManager : Node3D
 		UpdateLanServerAdvertisement();
 
 		NicknameManager.LoadOrCreate();
+		_serverDrawDistanceChunks = GraphicsSettings.DrawDistanceChunks;
 		Callable.From(InitializeActiveWorld).CallDeferred();
 	}
 
@@ -397,7 +426,11 @@ public partial class NetworkManager : Node3D
 				$"Failed to set initial terrain world offset: {worldRegionOffset}.");
 			return false;
 		}
-		TerrainGenerator.Call("generate_terrain", seed);
+		int effectiveChunks = Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer()
+			? Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks)
+			: GraphicsSettings.DrawDistanceChunks;
+	TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+	TerrainGenerator.Call("generate_terrain", seed);
 		Variant[] result = await ToSignal(TerrainGenerator, "terrain_generated");
 		if (result.Length == 0 || !result[0].AsBool())
 		{
@@ -438,122 +471,6 @@ public partial class NetworkManager : Node3D
 			worldName,
 			playerCount,
 			_lanWorldIcon);
-	}
-
-	public List<WorldSaveStore.BuildingData> CaptureBuildings()
-	{
-		var savedBuildings = new List<WorldSaveStore.BuildingData>();
-		foreach (KeyValuePair<string, Node3D> entry in _buildings)
-		{
-			Node3D building = entry.Value;
-			if (!GodotObject.IsInstanceValid(building) || building.IsQueuedForDeletion() ||
-				string.IsNullOrEmpty(_buildingScenePaths.GetValueOrDefault(entry.Key)))
-				continue;
-
-			WorldSaveStore.BuildingData savedBuilding = new()
-			{
-				Name = entry.Key,
-				ScenePath = _buildingScenePaths[entry.Key],
-				X = building.GlobalPosition.X,
-				Y = building.GlobalPosition.Y,
-				Z = building.GlobalPosition.Z,
-				RotationY = building.GlobalRotation.Y,
-				Health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1
-			};
-			savedBuildings.Add(savedBuilding);
-		}
-		return savedBuildings;
-	}
-
-	public void RestoreBuilding(WorldSaveStore.BuildingData savedBuilding)
-	{
-		if (!Multiplayer.IsServer() || savedBuilding == null || BuildingsContainer == null ||
-			BuildingsContainer.GetNodeOrNull(savedBuilding.Name) != null)
-			return;
-
-		if (savedBuilding.Name.StartsWith("Building_", System.StringComparison.Ordinal) &&
-			long.TryParse(savedBuilding.Name.Substring("Building_".Length), out long buildingId))
-			_nextBuildingId = System.Math.Max(_nextBuildingId, buildingId);
-
-		PackedScene scene = GD.Load<PackedScene>(savedBuilding.ScenePath);
-		if (scene == null)
-		{
-			GameLogger.Warning("NetworkManager", $"Cannot restore building '{savedBuilding.Name}': scene '{savedBuilding.ScenePath}' is unavailable.");
-			return;
-		}
-
-		Node3D building = CreateBuilding(scene, savedBuilding.Name,
-			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY);
-		if (building != null && savedBuilding.Health >= 0)
-			building.GetNodeOrNull<HealthComponent>("HealthComponent")?
-				.SetReplicatedHealth(savedBuilding.Health);
-	}
-
-	public void RestorePickup(string name, string itemPath, int count, Vector3 position)
-	{
-		if (!Multiplayer.IsServer()) return;
-		CreatePickup(name, itemPath, count, position);
-	}
-
-	private PickUpObj CreatePickup(string name, string itemPath, int count, Vector3 position)
-	{
-		if (_pickups.TryGetValue(name, out PickUpObj existing) && GodotObject.IsInstanceValid(existing))
-			return existing;
-		PackedScene scene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
-		Item item = GD.Load<Item>(itemPath);
-		if (scene == null || item == null) return null;
-		PickUpObj pickup = scene.Instantiate<PickUpObj>();
-		pickup.Name = name;
-		pickup.Slot = new Stack { Item = item, ItemCount = count };
-		AddChild(pickup, true);
-		pickup.GlobalPosition = position;
-		_pickups[name] = pickup;
-		return pickup;
-	}
-
-	public void PublishPickup(PickUpObj pickup)
-	{
-		if (!Multiplayer.IsServer() || pickup?.Slot?.Item == null) return;
-		_pickups[pickup.Name] = pickup;
-		Rpc(nameof(ReceivePickup), pickup.Name, pickup.Slot.Item.ResourcePath,
-			pickup.Slot.ItemCount, pickup.GlobalPosition);
-	}
-
-	public void SendPickupsToPeer(long peerId)
-	{
-		foreach (Node node in GetTree().GetNodesInGroup("pickups"))
-			if (node is PickUpObj pickup && pickup.Slot?.Item != null)
-				RpcId(peerId, nameof(ReceivePickup), pickup.Name, pickup.Slot.Item.ResourcePath,
-					pickup.Slot.ItemCount, pickup.GlobalPosition);
-	}
-
-	public void RemovePickup(PickUpObj pickup)
-	{
-		if (!Multiplayer.IsServer() || pickup == null) return;
-		string name = pickup.Name;
-		_pickups.Remove(name);
-		Rpc(nameof(ReceivePickupRemoved), name);
-	}
-
-	public void RefreshPickup(PickUpObj pickup)
-	{
-		if (pickup?.Slot?.Item == null) { RemovePickup(pickup); return; }
-		PublishPickup(pickup);
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceivePickup(string name, string itemPath, int count, Vector3 position)
-	{
-		if (!Multiplayer.IsServer()) CreatePickup(name, itemPath, count, position);
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceivePickupRemoved(string name)
-	{
-		if (Multiplayer.IsServer()) return;
-		_pickups.Remove(name);
-		PickUpObj pickup = GetNodeOrNull<PickUpObj>(name);
-		if (pickup != null) pickup.QueueFree();
 	}
 
 	public void JoinGame(string ip = DefaultIp)
@@ -740,10 +657,20 @@ public partial class NetworkManager : Node3D
 		}
 
 		SendBuildingsToPeer(senderId);
+		RpcId(senderId, nameof(ReceiveServerDrawDistance), _serverDrawDistanceChunks);
 		SendPickupsToPeer(senderId);
 		SendDestroyedEntitiesToPeer(senderId);
 		// Send after terrain generation and player spawn have completed on both peers.
 		InventoryService.Instance?.SendSnapshotToPeer(senderId);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveServerDrawDistance(int chunks)
+	{
+		if (Multiplayer.IsServer()) return;
+		_serverDrawDistanceChunks = Mathf.Clamp(chunks, GraphicsSettings.MinChunks, GraphicsSettings.MaxChunks);
+		int effectiveChunks = Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks);
+		TerrainGenerator?.Call("set_view_distance_chunks", effectiveChunks);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -920,21 +847,25 @@ public partial class NetworkManager : Node3D
 
 		if (!Multiplayer.HasMultiplayerPeer() ||
 			player.GetMultiplayerAuthority() == Multiplayer.GetUniqueId())
-		{
-			Node3D collisionTarget =
-				player.GetNodeOrNull<Node3D>("CameraPivot/SpringArm3D/Camera3D") ?? player;
-			Variant result = TerrainGenerator?.Call("set_collision_target", collisionTarget) ?? default;
-			if (result.VariantType != Variant.Type.Bool || !result.AsBool())
-			{
-				GameLogger.Error("WorldFlow",
-					$"Failed to bind terrain collision to local player {id} at {collisionTarget.GetPath()}.");
-			}
-			else
-			{
-				LogWorldFlow($"Bound terrain collision to local camera: peer={id}, target={collisionTarget.GetPath()}.");
-			}
-		}
+			BindTerrainCollisionToPlayer(player);
 		return true;
+	}
+
+	private void BindTerrainCollisionToPlayer(Player player)
+	{
+		if (!GodotObject.IsInstanceValid(player) || !player.IsInsideTree() || TerrainGenerator == null)
+			return;
+		if (Multiplayer.HasMultiplayerPeer() &&
+			player.GetMultiplayerAuthority() != Multiplayer.GetUniqueId())
+			return;
+
+		Node3D collisionTarget =
+			player.GetNodeOrNull<Node3D>("CameraPivot/SpringArm3D/Camera3D") ?? player;
+		Variant result = TerrainGenerator.Call("set_collision_target", collisionTarget);
+		if (result.VariantType != Variant.Type.Bool || !result.AsBool())
+			GameLogger.Error("WorldFlow", $"Failed to bind terrain collision for player {player.Name}.");
+		else
+			LogWorldFlow($"Bound terrain collision to local camera: peer={player.Name}, target={collisionTarget.GetPath()}.");
 	}
 
 	public void SpawnEnemy(Vector3 position)
@@ -956,140 +887,5 @@ public partial class NetworkManager : Node3D
 		enemy.SetMultiplayerAuthority(1);
 		enemy.Position = position;
 		EnemiesContainer.AddChild(enemy, true);
-	}
-
-	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY)
-	{
-		if (!Multiplayer.IsServer() || scene == null || BuildingsContainer == null ||
-			string.IsNullOrEmpty(scene.ResourcePath))
-			return false;
-
-		string buildingId = $"Building_{++_nextBuildingId}";
-		Node3D building = CreateBuilding(scene, buildingId, position, rotationY);
-		if (building == null)
-			return false;
-
-		float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
-		Rpc(nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health);
-		return true;
-	}
-
-	private void SendBuildingsToPeer(long peerId)
-	{
-		int sentCount = 0;
-		LogWorldFlow($"Sending building snapshot: peer={peerId}, tracked={_buildings.Count}.");
-		foreach (KeyValuePair<string, Node3D> entry in _buildings)
-		{
-			Node3D building = entry.Value;
-			if (!GodotObject.IsInstanceValid(building) || building.IsQueuedForDeletion())
-			{
-				GameLogger.Warning("WorldFlow",
-					$"Skipping building snapshot entry '{entry.Key}': node is invalid or queued for deletion.");
-				continue;
-			}
-
-			if (!_buildingScenePaths.TryGetValue(entry.Key, out string scenePath) ||
-				string.IsNullOrWhiteSpace(scenePath))
-			{
-				GameLogger.Error("WorldFlow",
-					$"Cannot send building '{entry.Key}': its scene path is missing.");
-				continue;
-			}
-
-			float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
-			RpcId(peerId, nameof(ReceiveBuildingSpawn), scenePath, entry.Key,
-				building.GlobalPosition, building.GlobalRotation.Y, health);
-			sentCount++;
-		}
-
-		LogWorldFlow($"Building snapshot queued: peer={peerId}, sent={sentCount}.");
-	}
-
-	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY)
-	{
-		if (BuildingsContainer.GetNodeOrNull(buildingId) != null)
-			return null;
-
-		Node3D building = scene.Instantiate<Node3D>();
-		if (building == null)
-		{
-			GameLogger.Error("NetworkManager", $"Building scene '{scene.ResourcePath}' must have a Node3D root.");
-			return null;
-		}
-
-		building.Name = buildingId;
-		BuildingsContainer.AddChild(building, true);
-		building.GlobalPosition = position;
-		building.GlobalRotation = new Vector3(0, rotationY, 0);
-		_buildings.Add(buildingId, building);
-		_buildingScenePaths.Add(buildingId, scene.ResourcePath);
-
-		if (Multiplayer.IsServer() && building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent health)
-		{
-			health.HealthChanged += (currentHealth, _) =>
-			{
-				if (_buildings.ContainsKey(buildingId))
-					Rpc(nameof(ReceiveBuildingHealth), buildingId, currentHealth);
-			};
-			health.Died += () => OnBuildingDestroyed(buildingId);
-		}
-
-		return building;
-	}
-
-	private void OnBuildingDestroyed(string buildingId)
-	{
-		if (!Multiplayer.IsServer() || !_buildings.Remove(buildingId))
-			return;
-
-		_buildingScenePaths.Remove(buildingId);
-		Rpc(nameof(ReceiveBuildingDestroyed), buildingId);
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveBuildingSpawn(string scenePath, string buildingId, Vector3 position, float rotationY, float health)
-	{
-		LogWorldFlow($"Received building snapshot entry: id={buildingId}, scene={scenePath}, position={position}.");
-		if (Multiplayer.IsServer())
-			return;
-		if (_buildings.ContainsKey(buildingId))
-		{
-			LogWorldFlow($"Building snapshot entry already exists locally: id={buildingId}.");
-			return;
-		}
-
-		PackedScene scene = GD.Load<PackedScene>(scenePath);
-		if (scene == null)
-		{
-			GameLogger.Error("NetworkManager", $"Cannot sync building '{buildingId}': scene '{scenePath}' could not be loaded.");
-			return;
-		}
-
-		Node3D building = CreateBuilding(scene, buildingId, position, rotationY);
-		if (building != null && health >= 0 &&
-			building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent healthComponent)
-			healthComponent.SetReplicatedHealth(health);
-		LogWorldFlow($"Building snapshot entry applied: id={buildingId}, created={building != null}.");
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveBuildingHealth(string buildingId, float currentHealth)
-	{
-		if (Multiplayer.IsServer() || !_buildings.TryGetValue(buildingId, out Node3D building) ||
-			!GodotObject.IsInstanceValid(building))
-			return;
-
-		building.GetNodeOrNull<HealthComponent>("HealthComponent")?.SetReplicatedHealth(currentHealth);
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveBuildingDestroyed(string buildingId)
-	{
-		if (Multiplayer.IsServer())
-			return;
-
-		_buildingScenePaths.Remove(buildingId);
-		if (_buildings.Remove(buildingId, out Node3D building) && GodotObject.IsInstanceValid(building))
-			building.QueueFree();
 	}
 }
