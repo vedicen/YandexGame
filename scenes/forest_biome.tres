@@ -6,10 +6,9 @@
 
 [sub_resource type="Resource" id="BiomeStructureRes_forest_tree"]
 script = ExtResource("2_structure")
-density = 3000.0
+density = 10000.0
 structure = ExtResource("3_tree")
 
 [resource]
 script = ExtResource("1_biome")
-temperature_range = Vector2(0.5, 1)
 generated_structures = Array[ExtResource("2_structure")]([SubResource("BiomeStructureRes_forest_tree")])

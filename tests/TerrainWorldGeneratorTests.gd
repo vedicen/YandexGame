@@ -36,6 +36,22 @@ func _initialize() -> void:
 	assert(generator_script.source_code.contains("REGION_RETRY_DELAY_MSEC"),
 		"Failed region generation must be rate-limited instead of retried every frame.")
 	var generator = generator_script.new()
+	assert(generator._get_structure_count_for_region(1.0, Vector2i.ZERO, 0) == 1,
+		"Density 1 must create one structure in each matching region.")
+	assert(generator._get_structure_count_for_region(10.0, Vector2i.ZERO, 0) == 10,
+		"Integer density must create that many structures in a matching region.")
+	assert(generator._get_structure_count_for_region(1.25, Vector2i.ZERO, 0) >= 1 and \
+		generator._get_structure_count_for_region(1.25, Vector2i.ZERO, 0) <= 2,
+		"Arbitrary fractional density must create its integer part plus an optional instance.")
+	assert(generator._get_structure_count_for_region(6000.0, Vector2i.ZERO, 0) == 6000,
+		"Large arbitrary density must not collapse to the same count as density 1.")
+	var sparse_region_count := 0
+	for region_x in range(1000):
+		sparse_region_count += generator._get_structure_count_for_region(
+			0.1, Vector2i(region_x, 0), 0
+		)
+	assert(sparse_region_count > 50 and sparse_region_count < 150,
+		"Fractional density must distribute structures across regions at the requested rate.")
 	assert(generator_script.source_code.contains("terrain.data.import_images("),
 		"Regions must use Terrain3D's native image import and region-map generation.")
 	assert(generator_script.source_code.contains("region_location.x * REGION_SIZE"),

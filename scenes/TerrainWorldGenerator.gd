@@ -234,7 +234,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
 	for structure_index in range(selected_biome.generated_structures.size()):
 		var definition := selected_biome.generated_structures[structure_index]
-		if definition == null or definition.structure == null or definition.density <= 0.0:
+		if definition == null or definition.structure == null or definition.density < 0.0:
 			continue
 		var source := definition.structure.instantiate()
 		if source == null:
@@ -245,17 +245,23 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			_log("ERROR: Biome structure must contain a MeshInstance3D or CSG shape.")
 			continue
 
-		var rng := RandomNumberGenerator.new()
-		rng.seed = region_seed ^ (structure_index * 83492791)
-		var count := floori(definition.density)
-		if rng.randf() < definition.density - count:
-			count += 1
+		var world_region := _get_world_region_location(region_location)
+		var count := _get_structure_count_for_region(
+			definition.density, world_region, structure_index
+		)
 		if count <= 0:
 			continue
+		var rng := RandomNumberGenerator.new()
+		rng.seed = region_seed ^ (structure_index * 83492791)
 		var multi_mesh := MultiMesh.new()
 		multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
 		multi_mesh.mesh = mesh
 		multi_mesh.instance_count = count
+		multi_mesh.visible_instance_count = count
+		multi_mesh.custom_aabb = AABB(
+			Vector3(0.0, -150.0, 0.0),
+			Vector3(REGION_SIZE, 450.0, REGION_SIZE)
+		)
 		var mesh_height := mesh.get_aabb().size.y
 		for instance_index in range(count):
 			var local_x := rng.randf_range(0.0, REGION_SIZE)
@@ -270,7 +276,11 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 		var batch := MultiMeshInstance3D.new()
 		batch.name = "StructureBatch_%d" % structure_index
 		batch.multimesh = multi_mesh
+		batch.custom_aabb = multi_mesh.custom_aabb
 		biome_root.add_child(batch)
+		_log("Generated structure batch: region=%s, structure=%s, instances=%d." % [
+			str(region_location), definition.structure.resource_path, count
+		])
 
 
 func _get_biome_for_temperature(temperature: float) -> BiomeRes:
@@ -280,6 +290,32 @@ func _get_biome_for_temperature(temperature: float) -> BiomeRes:
 			temperature <= biome.temperature_range.y:
 			selected_biome = biome
 	return selected_biome
+
+
+func _get_structure_count_for_region(
+	density: float,
+	world_region: Vector2i,
+	structure_index: int
+) -> int:
+	if not is_finite(density) or density <= 0.0:
+		return 0
+
+	var count := floori(density)
+	var fraction := density - float(count)
+	if fraction <= 0.0:
+		return count
+
+	# The fractional part is an expected amount spread over matching regions.
+	# The result is deterministic in world coordinates, so rebasing does not
+	# change which regions contain the extra instance.
+	var selection_rng := RandomNumberGenerator.new()
+	selection_rng.seed = int(generated_seed) ^ \
+		(world_region.x * 73856093) ^ \
+		(world_region.y * 19349663) ^ \
+		(structure_index * 83492791)
+	if selection_rng.randf() < fraction:
+		count += 1
+	return count
 
 
 func _get_structure_mesh(root: Node) -> Mesh:
