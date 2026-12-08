@@ -34,7 +34,7 @@ public partial class SettingsMenu : Control
 
         var row = new HBoxContainer();
         graphics.AddChild(row);
-        row.AddChild(new Label { Text = "Прорисовка (чанки)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
+        row.AddChild(new Label { Text = "Радиус прорисовки (чанки)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
         _drawDistanceValue = new Label { CustomMinimumSize = new Vector2(48, 0), HorizontalAlignment = HorizontalAlignment.Right };
         row.AddChild(_drawDistanceValue);
 
@@ -47,6 +47,15 @@ public partial class SettingsMenu : Control
         var back = new Button { Text = "Назад", CustomMinimumSize = new Vector2(0, 44) };
         back.Pressed += Close;
         layout.AddChild(back);
+    }
+
+    public override void _UnhandledKeyInput(InputEvent @event)
+    {
+        if (@event is not InputEventKey { Pressed: true, Keycode: Key.Escape })
+            return;
+
+        GetViewport().SetInputAsHandled();
+        Close();
     }
 
     public void CloseFromOwner() => Close();

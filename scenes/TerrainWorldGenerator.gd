@@ -148,9 +148,11 @@ func set_collision_target(target: Node3D) -> bool:
 
 
 func set_view_distance_chunks(chunks: int) -> void:
-	stream_region_radius = clampi(chunks, 2, 16)
-	unload_region_radius = stream_region_radius + 1
-	_log("View distance applied: chunks=%d." % stream_region_radius)
+	stream_region_radius = clampi(chunks, 1, 16)
+	unload_region_radius = stream_region_radius
+	_log("View distance applied: setting=%d, region_radius=%d." % [chunks, stream_region_radius])
+	if terrain != null and is_instance_valid(_collision_target):
+		_stream_around(_get_target_region_location())
 
 
 func set_world_region_offset(offset: Vector2i) -> bool:
@@ -353,6 +355,11 @@ func _stream_around(center: Vector2i) -> void:
 
 	var nearby_regions := _get_regions_in_radius(center, stream_region_radius)
 	for region_location in nearby_regions:
+		# The slider can change while a large set of regions is being generated.
+		# Stop the old request as soon as its remaining locations exceed the new radius.
+		if abs(region_location.x - center.x) > stream_region_radius or \
+			abs(region_location.y - center.y) > stream_region_radius:
+			continue
 		if not _has_active_region(region_location):
 			var retry_after: int = _region_retry_after.get(region_location, 0)
 			if Time.get_ticks_msec() < retry_after:

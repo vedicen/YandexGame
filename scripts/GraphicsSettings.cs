@@ -3,7 +3,7 @@ using System;
 
 public static class GraphicsSettings
 {
-    public const int MinChunks = 2;
+    public const int MinChunks = 1;
     public const int MaxChunks = 16;
     private const string ConfigPath = "user://settings.cfg";
     private const string Section = "graphics";
