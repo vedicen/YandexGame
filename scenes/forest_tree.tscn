@@ -1,0 +1,7 @@
+[gd_scene load_steps=2 format=3]
+
+[sub_resource type="BoxMesh" id="BoxMesh_tree"]
+size = Vector3(1, 3, 1)
+
+[node name="ForestTree" type="MeshInstance3D"]
+mesh = SubResource("BoxMesh_tree")

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://cosa52gq2ucnq"]
+[gd_resource type="Resource" script_class="BuildingRecipe" format=3 uid="uid://cosa52gq2ucnq"]
 
 [ext_resource type="PackedScene" uid="uid://dh1qinsg2f5jr" path="res://entity/buildings/stolb.tscn" id="1_aox22"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_pij62"]

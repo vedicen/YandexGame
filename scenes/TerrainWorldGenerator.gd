@@ -13,10 +13,17 @@ const REGION_RETRY_DELAY_MSEC := 5000
 const INITIAL_NOISE_OFFSET := REGION_SIZE
 const REGION_REBASE_THRESHOLD := 8
 const REGION_MAP_HALF_SIZE := 16
+const TEMPERATURE_NOISE_SEED_OFFSET := 104729
+
+@export var biome_resources: Array[BiomeRes] = [
+	preload("res://scenes/forest_biome.tres")
+]
 
 var terrain: Terrain3D
 var generated_seed: int
 var _terrain_noise: FastNoiseLite
+var _temperature_noise: FastNoiseLite
+var _biome_nodes: Dictionary = {}
 var _collision_target: Node3D
 var _world_region_offset := Vector2i.ZERO
 var _pending_rebase_shift := Vector2i.ZERO
@@ -105,6 +112,8 @@ func generate_terrain(seed: int) -> void:
 	_log("Runtime texture assets configured.")
 
 	_terrain_noise = create_seeded_noise(seed)
+	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET)
+	generated_seed = seed
 	var initial_regions := _get_regions_in_radius(Vector2i.ZERO, INITIAL_REGION_RADIUS)
 	for index in range(initial_regions.size()):
 		var region_location: Vector2i = initial_regions[index]
@@ -118,7 +127,6 @@ func generate_terrain(seed: int) -> void:
 			return
 		await get_tree().process_frame
 
-	generated_seed = seed
 	_log("Initial terrain regions generated: count=%d, seed=%d." % [
 		initial_regions.size(), seed
 	])
@@ -199,12 +207,92 @@ func _generate_region(region_location: Vector2i) -> bool:
 		0.0,
 		150.0
 	)
+	_generate_region_biome(region_location, region_origin)
 
 	var added := _has_active_region(region_location)
 	_log("Region generated: location=%s, imported=%s, loaded=%d." % [
 		str(region_location), str(added), terrain.data.get_region_count()
 	])
 	return added
+
+
+func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -> void:
+	if _temperature_noise == null or _biome_nodes.has(region_location):
+		return
+
+	_temperature_noise.offset = _get_region_noise_offset(region_location)
+	var temperature := (_temperature_noise.get_noise_2d(REGION_SIZE * 0.5, REGION_SIZE * 0.5) + 1.0) * 0.5
+	var selected_biome := _get_biome_for_temperature(temperature)
+	if selected_biome == null:
+		return
+
+	var biome_root := Node3D.new()
+	biome_root.name = "Biome_%d_%d" % [region_location.x, region_location.y]
+	biome_root.position = region_origin
+	terrain.add_child(biome_root)
+	_biome_nodes[region_location] = biome_root
+	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
+	for structure_index in range(selected_biome.generated_structures.size()):
+		var definition := selected_biome.generated_structures[structure_index]
+		if definition == null or definition.structure == null or definition.density <= 0.0:
+			continue
+		var source := definition.structure.instantiate()
+		if source == null:
+			continue
+		var mesh := _get_structure_mesh(source)
+		source.free()
+		if mesh == null:
+			_log("ERROR: Biome structure must contain a MeshInstance3D or CSG shape.")
+			continue
+
+		var rng := RandomNumberGenerator.new()
+		rng.seed = region_seed ^ (structure_index * 83492791)
+		var count := floori(definition.density)
+		if rng.randf() < definition.density - count:
+			count += 1
+		if count <= 0:
+			continue
+		var multi_mesh := MultiMesh.new()
+		multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
+		multi_mesh.mesh = mesh
+		multi_mesh.instance_count = count
+		var mesh_height := mesh.get_aabb().size.y
+		for instance_index in range(count):
+			var local_x := rng.randf_range(0.0, REGION_SIZE)
+			var local_z := rng.randf_range(0.0, REGION_SIZE)
+			var ground := terrain.data.get_height(region_origin + Vector3(local_x, 0.0, local_z))
+			var scale_factor := rng.randf_range(0.85, 1.15)
+			var transform := Transform3D(
+				Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * scale_factor),
+				Vector3(local_x, ground + mesh_height * scale_factor * 0.5, local_z)
+			)
+			multi_mesh.set_instance_transform(instance_index, transform)
+		var batch := MultiMeshInstance3D.new()
+		batch.name = "StructureBatch_%d" % structure_index
+		batch.multimesh = multi_mesh
+		biome_root.add_child(batch)
+
+
+func _get_biome_for_temperature(temperature: float) -> BiomeRes:
+	var selected_biome: BiomeRes
+	for biome: BiomeRes in biome_resources:
+		if biome != null and temperature >= biome.temperature_range.x and \
+			temperature <= biome.temperature_range.y:
+			selected_biome = biome
+	return selected_biome
+
+
+func _get_structure_mesh(root: Node) -> Mesh:
+	if root is MeshInstance3D:
+		return root.mesh
+	if root is CSGShape3D:
+		var csg_meshes = root.get_meshes()
+		return csg_meshes[1] if csg_meshes.size() > 1 else null
+	for child in root.get_children():
+		var mesh := _get_structure_mesh(child)
+		if mesh != null:
+			return mesh
+	return null
 
 
 func _has_active_region(region_location: Vector2i) -> bool:
@@ -287,6 +375,21 @@ func _apply_world_rebase(shift: Vector2i) -> bool:
 			"region_size": region.region_size,
 			"vertex_spacing": region.vertex_spacing
 		})
+
+	for region_location in _biome_nodes.keys():
+		var biome_root: Node3D = _biome_nodes[region_location]
+		var new_location: Vector2i = region_location - shift
+		if new_location.x < -REGION_MAP_HALF_SIZE or \
+			new_location.x >= REGION_MAP_HALF_SIZE or \
+			new_location.y < -REGION_MAP_HALF_SIZE or \
+			new_location.y >= REGION_MAP_HALF_SIZE:
+			biome_root.queue_free()
+			_biome_nodes.erase(region_location)
+		else:
+			_biome_nodes.erase(region_location)
+			_biome_nodes[new_location] = biome_root
+			biome_root.position.x -= shift.x * REGION_SIZE
+			biome_root.position.z -= shift.y * REGION_SIZE
 
 	for region in active_regions:
 		terrain.data.remove_region(region, false)
@@ -410,6 +513,12 @@ func _unload_distant_regions(center: Vector2i) -> void:
 		if abs(region_location.x - center.x) > unload_region_radius or \
 			abs(region_location.y - center.y) > unload_region_radius:
 			_region_retry_after.erase(region_location)
+	for region_location in _biome_nodes.keys():
+		if abs(region_location.x - center.x) > unload_region_radius or \
+			abs(region_location.y - center.y) > unload_region_radius:
+			var biome_root: Node3D = _biome_nodes[region_location]
+			biome_root.queue_free()
+			_biome_nodes.erase(region_location)
 
 	if removed_region:
 		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
