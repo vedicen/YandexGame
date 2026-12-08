@@ -1,6 +1,7 @@
-[gd_scene format=3 uid="uid://gpr2lfpt6pc1"]
+[gd_scene format=3 uid="uid://dqkecpqxxhypb"]
 
 [ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_dg42t"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_dmxfo"]
 [ext_resource type="PackedScene" uid="uid://felcm0f7u21q" path="res://entity/buildings/marker.tscn" id="2_o8ixs"]
 [ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="3_06ddq"]
 
@@ -30,6 +31,16 @@ shape = SubResource("BoxShape3D_8s10a")
 [node name="CollisionShape3D4" type="CollisionShape3D" parent="." index="3" unique_id=1027880905]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.76934814, 1.0465534, 0.12207031)
 shape = SubResource("BoxShape3D_8s10a")
+
+[node name="InventoryComponent" parent="." index="5" unique_id=1914823812]
+MaxSlots = 20
+Slots = Array[ExtResource("2_dmxfo")]([])
+DropOnDeath = 1
+MinSlotsForDeathChest = 4
+
+[node name="HealthComponent" parent="." index="6" unique_id=1182051469]
+RequiredToolType = 0
+HideHealthBar = false
 
 [node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("2_o8ixs")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)
@@ -64,3 +75,7 @@ material_override = ExtResource("3_06ddq")
 operation = 2
 size = Vector3(1.0622559, 0.87524414, 0.66845703)
 material = ExtResource("3_06ddq")
+
+[node name="Pivot" type="Node3D" parent="." index="8" unique_id=1641156263]
+
+[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1039650940]

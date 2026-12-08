@@ -50,7 +50,6 @@ public partial class Player : AnimatedEntity
     private float _cameraRotationX = 0f;
     private Control _tempUi;
     private BuildMenu _buildMenu;
-    private PauseMenu _pauseMenu;
     private PlayerHUD _playerHUD;
     private double _buildInputLogTimer;
     public bool IsBuildPlacementActive => _buildingController?.IsActive == true;

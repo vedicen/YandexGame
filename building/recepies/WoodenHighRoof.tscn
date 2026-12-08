@@ -1,5 +1,20 @@
-[gd_scene format=3 uid="uid://bpnpy3ko08oit"]
+[gd_scene format=3 uid="uid://cvloxflilc1jt"]
 
 [ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_x41wr"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_qquee"]
 
 [node name="BaseBuilding" unique_id=1924824913 instance=ExtResource("1_x41wr")]
+
+[node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
+MaxSlots = 20
+Slots = Array[ExtResource("2_qquee")]([])
+DropOnDeath = 1
+MinSlotsForDeathChest = 4
+
+[node name="HealthComponent" parent="." index="3" unique_id=1182051469]
+RequiredToolType = 0
+HideHealthBar = false
+
+[node name="Pivot" type="Node3D" parent="." index="5" unique_id=1641156263]
+
+[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1039650940]

@@ -31,9 +31,9 @@ MinSlotsForDeathChest = null
 to_display_name = null
 
 [node name="CSGBox3D" type="CSGBox3D" parent="." index="4" unique_id=1939711751]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0025004, 0.12394333)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0361023, 0)
 material_override = ExtResource("4_t5nbs")
-size = Vector3(2, 2, 0.25)
+size = Vector3(2, 2, 0.33)
 
 [node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("4_kh3kp")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0)

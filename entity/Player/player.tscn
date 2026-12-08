@@ -95,6 +95,7 @@ IdleAnimationScene = ExtResource("5_vuud8")
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.125, 0)
 shape = SubResource("CapsuleShape3D_8udm0")
+DeathDissolveDuration = 1.5
 
 [node name="PlayerInputComponent" parent="." index="1" unique_id=1285831222 instance=ExtResource("4_1y8k7")]
 
@@ -172,9 +173,10 @@ MinSlotsForDeathChest = 5
 [node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
 Strength = null
 Constitution = null
+>>>>>>> main
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0
 RequiredToolType = null
 HideHealthBar = null
-to_display_name = true
+ToDisplayName = true
