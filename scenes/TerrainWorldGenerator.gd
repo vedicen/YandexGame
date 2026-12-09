@@ -14,11 +14,14 @@ const INITIAL_NOISE_OFFSET := REGION_SIZE
 const REGION_REBASE_THRESHOLD := 8
 const REGION_MAP_HALF_SIZE := 16
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
+const REGION_WORKER_COUNT := 3
+@export var biome_resources: Array[BiomeRes] = []
+@export_group("Noise Scale")
+@export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
+@export_range(0.00001, 0.01, 0.00001, "or_greater") var temperature_noise_scale := 0.0005
+@export_range(0.00001, 0.01, 0.00001, "or_greater") var humidity_noise_scale := 0.0005
 
-@export var biome_resources: Array[BiomeRes] = [
-	preload("res://scenes/forest_biome.tres"),
-	preload("res://scenes/desert_biome.tres")
-]
+
 
 var terrain: Terrain3D
 var generated_seed: int
@@ -26,11 +29,14 @@ var _terrain_noise: FastNoiseLite
 var _temperature_noise: FastNoiseLite
 var _humidity_noise: FastNoiseLite
 var _biome_nodes: Dictionary = {}
+var _hidden_behind_regions: Dictionary = {}
 var _collision_target: Node3D
 var _world_region_offset := Vector2i.ZERO
 var _pending_rebase_shift := Vector2i.ZERO
 var _rebase_request_pending := false
 var _streaming := false
+var _view_distance_changed_while_streaming := false
+var _view_distance_revision := 0
 var _stream_check_elapsed := 0.0
 var _rebase_request_elapsed := 0.0
 var _region_retry_after: Dictionary = {}
@@ -52,6 +58,7 @@ func _process(delta: float) -> void:
 		if _rebase_request_elapsed >= 1.0:
 			_rebase_request_pending = false
 			_rebase_request_elapsed = 0.0
+	_update_behind_camera_regions()
 
 	var center := _get_target_region_location()
 	if _needs_region_rebase(center):
@@ -91,7 +98,8 @@ func generate_terrain(seed: int) -> void:
 	terrain.name = "Terrain3D"
 	terrain.data_directory = ""
 	terrain.free_editor_textures = false
-	terrain.region_size = Terrain3D.SIZE_1024
+	# Keep Terrain3D's region grid aligned with generated height/control maps.
+	terrain.region_size = REGION_SIZE
 	terrain.collision_mode = Terrain3DCollision.DYNAMIC_GAME
 	terrain.collision_radius = 96
 	terrain.tessellation_level = 3
@@ -113,22 +121,16 @@ func generate_terrain(seed: int) -> void:
 	_configure_runtime_assets(terrain_material, terrain_assets)
 	_log("Runtime texture assets configured.")
 
-	_terrain_noise = create_seeded_noise(seed)
-	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET)
-	_humidity_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2)
+	_terrain_noise = create_seeded_noise(seed, terrain_noise_scale)
+	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_noise_scale)
+	_humidity_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_noise_scale)
 	generated_seed = seed
 	var initial_regions := _get_regions_in_radius(Vector2i.ZERO, INITIAL_REGION_RADIUS)
-	for index in range(initial_regions.size()):
-		var region_location: Vector2i = initial_regions[index]
-		_set_progress(
-			25.0 + 40.0 * float(index) / float(initial_regions.size()),
-			"Генерация начальных чанков %d/%d..." % [index + 1, initial_regions.size()]
-		)
-		if not await _generate_region(region_location):
-			_log("ERROR: Initial terrain region generation failed at %s." % str(region_location))
-			_finish_generation(false)
-			return
-		await get_tree().process_frame
+	var initial_failures: Array[Vector2i] = await _generate_region_batch(initial_regions)
+	if not initial_failures.is_empty():
+		_log("ERROR: Initial terrain region generation failed at %s." % str(initial_failures))
+		_finish_generation(false)
+		return
 
 	_log("Initial terrain regions generated: count=%d, seed=%d." % [
 		initial_regions.size(), seed
@@ -159,11 +161,20 @@ func set_collision_target(target: Node3D) -> bool:
 
 
 func set_view_distance_chunks(chunks: int) -> void:
-	stream_region_radius = clampi(chunks, 1, 16)
+	var new_radius := clampi(chunks, 1, 16)
+	if new_radius == stream_region_radius:
+		return
+	stream_region_radius = new_radius
 	unload_region_radius = stream_region_radius
+	_view_distance_revision += 1
 	_log("View distance applied: setting=%d, region_radius=%d." % [chunks, stream_region_radius])
 	if terrain != null and is_instance_valid(_collision_target):
-		_stream_around(_get_target_region_location())
+		var center := _get_target_region_location()
+		_unload_distant_regions(center)
+		if _streaming:
+			_view_distance_changed_while_streaming = true
+			return
+		_stream_around(center)
 
 
 func set_world_region_offset(offset: Vector2i) -> bool:
@@ -199,7 +210,8 @@ func _generate_region(region_location: Vector2i) -> bool:
 	var start_error := worker.start(_create_region_maps.bind(
 		generated_seed,
 		_get_region_noise_offset(region_location),
-		_get_biome_climate_config()
+		_get_biome_climate_config(),
+		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
 	))
 	if start_error != OK:
 		return false
@@ -221,7 +233,7 @@ func _generate_region(region_location: Vector2i) -> bool:
 		0.0,
 		150.0
 	)
-	_generate_region_biome(region_location, region_origin)
+	await _generate_region_biome(region_location, region_origin)
 
 	var added := _has_active_region(region_location)
 	_log("Region generated: location=%s, imported=%s, loaded=%d." % [
@@ -230,12 +242,83 @@ func _generate_region(region_location: Vector2i) -> bool:
 	return added
 
 
-func _create_region_maps(seed: int, noise_offset: Vector3, climate_config: Array) -> Dictionary:
-	var height_noise := create_seeded_noise(seed)
+func _generate_region_batch(locations: Array[Vector2i], respect_view_distance := true) -> Array[Vector2i]:
+	var failures: Array[Vector2i] = []
+	var climate_config := _get_biome_climate_config()
+	var request_revision := _view_distance_revision
+	for batch_start in range(0, locations.size(), REGION_WORKER_COUNT):
+		if respect_view_distance and request_revision != _view_distance_revision:
+			break
+		var jobs: Array[Dictionary] = []
+		for i in range(batch_start, mini(batch_start + REGION_WORKER_COUNT, locations.size())):
+			var location := locations[i]
+			if _has_active_region(location) or _hidden_behind_regions.has(location):
+				continue
+			var thread := Thread.new()
+			var error := thread.start(_create_region_maps.bind(
+				generated_seed, _get_region_noise_offset(location), climate_config,
+				terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
+			))
+			if error != OK:
+				failures.append(location)
+			else:
+				jobs.append({"location": location, "thread": thread})
+
+		var running := true
+		while running:
+			running = false
+			for job in jobs:
+				if job.thread.is_alive():
+					running = true
+					break
+			if running:
+				await get_tree().process_frame
+
+		for job in jobs:
+			var location: Vector2i = job.location
+			var maps: Dictionary = job.thread.wait_to_finish()
+			var current_center := _get_target_region_location() if is_instance_valid(_collision_target) else Vector2i.ZERO
+			var still_in_range: bool = not respect_view_distance or (
+				abs(location.x - current_center.x) <= stream_region_radius and
+				abs(location.y - current_center.y) <= stream_region_radius
+			)
+			if still_in_range and not await _import_region_maps(location, maps):
+				failures.append(location)
+			await get_tree().process_frame
+			_set_progress(
+				25.0 + 40.0 * float(batch_start + jobs.find(job) + 1) / float(maxi(locations.size(), 1)),
+				"Генерация чанков %d/%d..." % [mini(batch_start + jobs.find(job) + 1, locations.size()), locations.size()]
+			)
+		await get_tree().process_frame
+		if respect_view_distance and is_instance_valid(_collision_target):
+			_unload_distant_regions(_get_target_region_location())
+	return failures
+
+
+func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
+	var heightmap: Image = maps.get("heightmap")
+	var control_map: Image = maps.get("controlmap")
+	if heightmap == null or control_map == null:
+		return false
+	var region_origin := Vector3(region_location.x * REGION_SIZE, 0, region_location.y * REGION_SIZE)
+	terrain.data.import_images([heightmap, control_map, null], region_origin, 0.0, 150.0)
+	await _generate_region_biome(region_location, region_origin)
+	return _has_active_region(region_location)
+
+
+func _create_region_maps(
+	seed: int,
+	noise_offset: Vector3,
+	climate_config: Array,
+	height_scale: float,
+	temperature_scale: float,
+	humidity_scale: float
+) -> Dictionary:
+	var height_noise := create_seeded_noise(seed, height_scale)
 	height_noise.offset = noise_offset
 	var heightmap := height_noise.get_image(REGION_SIZE, REGION_SIZE, false, false, false)
-	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET)
-	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2)
+	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_scale)
+	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_scale)
 	temperature_noise.offset = noise_offset
 	humidity_noise.offset = noise_offset
 	var control_map := Image.create(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
@@ -310,8 +393,11 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			var rng := RandomNumberGenerator.new()
 			rng.seed = region_seed ^ (structure_id * 83492791)
 			var transforms: Array[Transform3D] = []
-			var mesh_height := mesh.get_aabb().size.y
 			for _attempt in range(count):
+				if _attempt > 0 and _attempt % 128 == 0:
+					await get_tree().process_frame
+					if not _is_biome_root_current(region_location, biome_root):
+						return
 				var x := rng.randf_range(0.0, REGION_SIZE)
 				var z := rng.randf_range(0.0, REGION_SIZE)
 				var candidate_region := terrain.data.get_region_location(region_origin + Vector3(x, 0.0, z))
@@ -320,7 +406,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 					continue
 				var ground := terrain.data.get_height(region_origin + Vector3(x, 0, z))
 				var scale := rng.randf_range(0.85, 1.15)
-				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground + mesh_height * scale * 0.5, z))
+				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
 				transforms.append(transform)
 			if transforms.is_empty():
 				continue
@@ -331,6 +417,10 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			multi_mesh.visible_instance_count = transforms.size()
 			multi_mesh.custom_aabb = AABB(Vector3(0, -150, 0), Vector3(REGION_SIZE, 450, REGION_SIZE))
 			for i in range(transforms.size()):
+				if i > 0 and i % 64 == 0:
+					await get_tree().process_frame
+					if not _is_biome_root_current(region_location, biome_root):
+						return
 				multi_mesh.set_instance_transform(i, transforms[i])
 				if definition.spawn_collisions:
 					_add_structure_collision(biome_root, collision_shapes, transforms[i], i)
@@ -338,7 +428,23 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
 			batch.multimesh = multi_mesh
 			batch.custom_aabb = multi_mesh.custom_aabb
-			biome_root.add_child(batch)
+			if _is_biome_root_current(region_location, biome_root):
+				biome_root.add_child(batch)
+			else:
+				return
+
+
+func _is_biome_root_current(region_location: Vector2i, biome_root) -> bool:
+	if not is_instance_valid(biome_root) or biome_root.is_queued_for_deletion():
+		return false
+	if _biome_nodes.get(region_location) != biome_root or not _has_active_region(region_location):
+		return false
+	if is_instance_valid(_collision_target):
+		var center := _get_target_region_location()
+		if abs(region_location.x - center.x) > unload_region_radius or \
+			abs(region_location.y - center.y) > unload_region_radius:
+			return false
+	return true
 
 
 func _get_biome_at(region_location: Vector2i, local_x: float, local_z: float) -> BiomeRes:
@@ -403,8 +509,8 @@ func _collect_collision_shapes(root: Node, current: Node, output: Array[Collisio
 		_collect_collision_shapes(root, child, output)
 
 
-func _add_structure_collision(parent: Node3D, shapes: Array[CollisionShape3D], instance_transform: Transform3D, instance_index: int) -> void:
-	if shapes.is_empty():
+func _add_structure_collision(parent, shapes: Array[CollisionShape3D], instance_transform: Transform3D, instance_index: int) -> void:
+	if shapes.is_empty() or not is_instance_valid(parent) or parent.is_queued_for_deletion():
 		return
 	var body := StaticBody3D.new()
 	body.name = "StructureCollision_%d" % instance_index
@@ -474,6 +580,7 @@ func rebase_world_at(region_center: Vector2i) -> bool:
 
 
 func _apply_world_rebase(shift: Vector2i) -> bool:
+	_restore_all_hidden_regions()
 	var active_regions: Array[Terrain3DRegion] = terrain.data.get_regions_active()
 	var snapshots: Array[Dictionary] = []
 	for region in active_regions:
@@ -566,10 +673,20 @@ func _get_regions_in_radius(center: Vector2i, radius: int) -> Array[Vector2i]:
 	for x in range(center.x - radius, center.x + radius + 1):
 		for z in range(center.y - radius, center.y + radius + 1):
 			locations.append(Vector2i(x, z))
-	locations.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return a.distance_squared_to(center) < b.distance_squared_to(center)
-	)
+	_sort_regions_by_distance(locations, center)
 	return locations
+
+
+func _sort_regions_by_distance(locations: Array[Vector2i], center: Vector2i) -> void:
+	locations.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		var distance_a := a.distance_squared_to(center)
+		var distance_b := b.distance_squared_to(center)
+		if distance_a != distance_b:
+			return distance_a < distance_b
+		if a.x != b.x:
+			return a.x < b.x
+		return a.y < b.y
+	)
 
 
 func _stream_around(center: Vector2i) -> void:
@@ -578,29 +695,37 @@ func _stream_around(center: Vector2i) -> void:
 	_streaming = true
 
 	var nearby_regions := _get_regions_in_radius(center, stream_region_radius)
+	var pending_regions: Array[Vector2i] = []
 	for region_location in nearby_regions:
 		# The slider can change while a large set of regions is being generated.
 		# Stop the old request as soon as its remaining locations exceed the new radius.
 		if abs(region_location.x - center.x) > stream_region_radius or \
 			abs(region_location.y - center.y) > stream_region_radius:
 			continue
-		if not _has_active_region(region_location):
-			var retry_after: int = _region_retry_after.get(region_location, 0)
-			if Time.get_ticks_msec() < retry_after:
-				continue
-			if not await _generate_region(region_location):
-				_log("ERROR: Failed to stream terrain region at %s." % str(region_location))
-				_region_retry_after[region_location] = \
-					Time.get_ticks_msec() + REGION_RETRY_DELAY_MSEC
-			else:
-				_region_retry_after.erase(region_location)
-			await get_tree().process_frame
+		if _has_active_region(region_location) or _hidden_behind_regions.has(region_location):
+			continue
+		var retry_after: int = _region_retry_after.get(region_location, 0)
+		if Time.get_ticks_msec() >= retry_after:
+			pending_regions.append(region_location)
+	_sort_regions_by_distance(pending_regions, _get_target_region_location())
+	var failed_regions := await _generate_region_batch(pending_regions)
+	for region_location in pending_regions:
+		if failed_regions.has(region_location):
+			_log("ERROR: Failed to stream terrain region at %s." % str(region_location))
+			_region_retry_after[region_location] = Time.get_ticks_msec() + REGION_RETRY_DELAY_MSEC
+		else:
+			_region_retry_after.erase(region_location)
 
 	var unload_center := center
 	if is_instance_valid(_collision_target):
 		unload_center = _get_target_region_location()
 	_unload_distant_regions(unload_center)
 	_streaming = false
+	if _view_distance_changed_while_streaming:
+		_view_distance_changed_while_streaming = false
+		if is_instance_valid(_collision_target):
+			_stream_around(_get_target_region_location())
+			return
 
 	if _pending_rebase_shift != Vector2i.ZERO:
 		var pending_shift := _pending_rebase_shift
@@ -630,6 +755,14 @@ func _unload_distant_regions(center: Vector2i) -> void:
 			abs(location.y - center.y) > unload_region_radius:
 			terrain.data.remove_region(region, false)
 			removed_region = true
+	for region_location in _hidden_behind_regions.keys():
+		if abs(region_location.x - center.x) > unload_region_radius or \
+			abs(region_location.y - center.y) > unload_region_radius:
+			var hidden_region: Terrain3DRegion = terrain.data.get_region(region_location)
+			if hidden_region != null:
+				terrain.data.remove_region(hidden_region, false)
+			removed_region = true
+			_hidden_behind_regions.erase(region_location)
 	for region_location in _region_retry_after.keys():
 		if abs(region_location.x - center.x) > unload_region_radius or \
 			abs(region_location.y - center.y) > unload_region_radius:
@@ -646,6 +779,53 @@ func _unload_distant_regions(center: Vector2i) -> void:
 		_log("Distant regions unloaded around %s; loaded=%d." % [
 			str(center), terrain.data.get_region_count()
 		])
+
+
+func _update_behind_camera_regions() -> void:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null or terrain == null:
+		return
+	var camera_forward := -camera.global_transform.basis.z
+	var forward := Vector2(camera_forward.x, camera_forward.z).normalized()
+	var camera_position := camera.global_position
+	var changed := false
+	for region: Terrain3DRegion in terrain.data.get_regions_active():
+		var location: Vector2i = region.location
+		var center := Vector3((location.x + 0.5) * REGION_SIZE, camera_position.y, (location.y + 0.5) * REGION_SIZE)
+		var to_region := Vector2(center.x - camera_position.x, center.z - camera_position.z)
+		if to_region.length() <= REGION_SIZE * 2.0:
+			continue
+		if forward.dot(to_region.normalized()) < -0.15:
+			terrain.data.set_region_deleted(location, true)
+			_hidden_behind_regions[location] = true
+			if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):
+				_biome_nodes[location].hide()
+			changed = true
+
+	for location in _hidden_behind_regions.keys():
+		var region_center := Vector3((location.x + 0.5) * REGION_SIZE, camera_position.y, (location.y + 0.5) * REGION_SIZE)
+		var to_region := Vector2(region_center.x - camera_position.x, region_center.z - camera_position.z)
+		var in_front := to_region.length() <= REGION_SIZE * 2.0 or \
+			forward.dot(to_region.normalized()) >= -0.15
+		if in_front:
+			terrain.data.set_region_deleted(location, false)
+			_hidden_behind_regions.erase(location)
+			if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):
+				_biome_nodes[location].show()
+			changed = true
+	if changed:
+		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+
+
+func _restore_all_hidden_regions() -> void:
+	if _hidden_behind_regions.is_empty():
+		return
+	for location in _hidden_behind_regions.keys():
+		terrain.data.set_region_deleted(location, false)
+		if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):
+			_biome_nodes[location].show()
+	_hidden_behind_regions.clear()
+	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
 
 
 func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAssets) -> void:
@@ -680,10 +860,10 @@ func _create_texture_asset(asset_name: String, texture: Texture2D) -> Terrain3DT
 	return texture_asset
 
 
-func create_seeded_noise(seed: int) -> FastNoiseLite:
+func create_seeded_noise(seed: int, noise_scale: float) -> FastNoiseLite:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed
-	noise.frequency = 0.0005
+	noise.frequency = maxf(noise_scale, 0.000001)
 	return noise
 
 

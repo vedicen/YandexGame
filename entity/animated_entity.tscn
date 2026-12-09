@@ -81,6 +81,7 @@ transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, -
 script = ExtResource("11_combat")
 
 [node name="HealthComponent" parent="." index="4" unique_id=1182051469 instance=ExtResource("12_2dmw2")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0380722, 0)
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="5" unique_id=110891255]
 replication_config = SubResource("SceneReplicationConfig_animated_entity")

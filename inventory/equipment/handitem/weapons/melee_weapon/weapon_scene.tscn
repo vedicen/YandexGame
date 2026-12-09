@@ -3,7 +3,7 @@
 [ext_resource type="Script" uid="uid://b0to83fkik07u" path="res://inventory/equipment/handitem/weapons/melee_weapon/WeaponScene.cs" id="1_u2hu0"]
 [ext_resource type="Script" uid="uid://bumcm1f37303y" path="res://inventory/equipment/handitem/weapons/melee_weapon/WeaponDamageZone.cs" id="2_14em1"]
 [ext_resource type="Script" uid="uid://cpkyp55iog31p" path="res://VFX/Trails/SwordTrail.cs" id="3_l8g61"]
-[ext_resource type="Shader" uid="uid://c7ind2xtt1feu" path="res://VFX/Trails/SimpleAirTrail.gdshader" id="4_f7v5e"]
+[ext_resource type="Shader" uid="uid://nbc0of0wqydt" path="res://VFX/Trails/SimpleAirTrail.gdshader" id="4_u2hu0"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_blade"]
 size = Vector3(0.18, 0.7621094, 0.14)
@@ -23,7 +23,7 @@ shape = SubResource("BoxShape3D_blade")
 
 [node name="SlashTrail" type="MeshInstance3D" parent="." unique_id=1512631411]
 script = ExtResource("3_l8g61")
-TrailShader = ExtResource("4_f7v5e")
+TrailShader = ExtResource("4_u2hu0")
 TrailLifetime = 0.715
 
 [node name="BladeBase" type="Marker3D" parent="." unique_id=405118514]

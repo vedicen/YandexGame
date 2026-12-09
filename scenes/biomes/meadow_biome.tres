@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="BiomeRes" format=3 uid="uid://cqux7x81khbuw"]
+
+[ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biomes/biome_structure_res.gd" id="1_y1m1w"]
+[ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biomes/biome_res.gd" id="3_v5iun"]
+[ext_resource type="Texture2D" uid="uid://da2usmy4tjlj1" path="res://textures/grass.jpeg" id="4_pdea3"]
+
+[resource]
+script = ExtResource("3_v5iun")
+humidity_range = Vector2(0.5, 1)
+surface_texture = ExtResource("4_pdea3")

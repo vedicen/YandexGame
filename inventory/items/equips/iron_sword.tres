@@ -6,7 +6,6 @@
 
 [resource]
 script = ExtResource("1_sword")
-Damage = null
 HandItemScene = ExtResource("3_iron_sword_scene")
 RequiredHand = null
 EquipPosition = null

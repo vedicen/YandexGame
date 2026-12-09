@@ -1,6 +1,7 @@
 [gd_resource type="Resource" format=3 uid="uid://cvnk0rrvui3lj"]
 
 [ext_resource type="Script" uid="uid://dsrst5684ux7j" path="res://inventory/equipment/handitem/tools/Hammer.cs" id="1_hammer"]
+[ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/BuildingRecipe.cs" id="1_y30vx"]
 [ext_resource type="Resource" uid="uid://3abydmxacwow" path="res://building/recepies/StoneWall.tres" id="2_7yl8k"]
 [ext_resource type="PackedScene" path="res://inventory/models/hammer_model.tscn" id="2_model"]
 [ext_resource type="Resource" uid="uid://b31kc5g0uy3n" path="res://building/recepies/StonePlatform.tres" id="3_2hcn3"]
@@ -9,15 +10,10 @@
 
 [resource]
 script = ExtResource("1_hammer")
-BuildingRecipes = [ExtResource("3_2hcn3"), ExtResource("3_y30vx"), ExtResource("2_7yl8k"), ExtResource("5_y30vx")]
-RequiredHand = null
-EquipPosition = null
-EquipRotationDegrees = null
-EquipScale = null
+BuildingRecipes = Array[ExtResource("1_y30vx")]([ExtResource("3_2hcn3"), ExtResource("3_y30vx"), ExtResource("2_7yl8k"), ExtResource("5_y30vx")])
+HandItemScene = ExtResource("2_model")
 DisplayName = "Молоток"
 Description = "ПКМ открывает меню строительства."
 Model = ExtResource("2_model")
 MaxStackSize = 1
 Weight = 1.0
-SalePrice = null
-Rarity = null

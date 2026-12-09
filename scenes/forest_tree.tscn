@@ -1,6 +1,0 @@
-[gd_scene format=3 uid="uid://i41jvuadmodh"]
-
-[ext_resource type="ArrayMesh" uid="uid://b1lrjqksx248u" path="res://models/enviroment/trees/first_tree.fbx" id="1_2q745"]
-
-[node name="ForestTree" type="MeshInstance3D" unique_id=1360827164]
-mesh = ExtResource("1_2q745")

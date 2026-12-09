@@ -42,6 +42,7 @@ public static class WorldSaveStore
         public List<BuildingData> Buildings { get; set; } = new();
         public List<PickupData> Pickups { get; set; } = new();
         public List<PlayerInventoryData> PlayerInventories { get; set; } = new();
+        public List<PlayerPositionData> PlayerPositions { get; set; } = new();
     }
 
     public sealed class EntityData
@@ -101,6 +102,14 @@ public static class WorldSaveStore
         public int Money { get; set; }
         public int MaxSlots { get; set; }
         public List<StackData> Slots { get; set; } = new();
+    }
+
+    public sealed class PlayerPositionData
+    {
+        public string Nickname { get; set; } = "";
+        public float X { get; set; }
+        public float Y { get; set; }
+        public float Z { get; set; }
     }
 
     public sealed class SlotInfo
@@ -361,6 +370,49 @@ public static class WorldSaveStore
         return true;
     }
 
+    public static bool TryGetPlayerPosition(string nickname, out Vector3 position)
+    {
+        position = Vector3.Zero;
+        if (ActiveWorld?.PlayerPositions == null || !NicknameManager.IsValidNickname(nickname))
+            return false;
+
+        string normalizedNickname = NicknameManager.Normalize(nickname);
+        PlayerPositionData savedPosition = ActiveWorld.PlayerPositions.FirstOrDefault(entry =>
+            string.Equals(entry.Nickname, normalizedNickname, StringComparison.OrdinalIgnoreCase));
+        if (savedPosition == null)
+            return false;
+
+        position = new Vector3(savedPosition.X, savedPosition.Y, savedPosition.Z);
+        return true;
+    }
+
+    public static void CapturePlayerPosition(Player player, string nickname)
+    {
+        if (ActiveWorld == null || !GodotObject.IsInstanceValid(player) ||
+            !NicknameManager.IsValidNickname(nickname))
+            return;
+
+        ActiveWorld.PlayerPositions ??= new();
+        UpsertPlayerPosition(ActiveWorld.PlayerPositions, player, nickname);
+    }
+
+    private static void UpsertPlayerPosition(
+        List<PlayerPositionData> positions, Player player, string nickname)
+    {
+        string normalizedNickname = NicknameManager.Normalize(nickname);
+        PlayerPositionData savedPosition = positions.FirstOrDefault(entry =>
+            string.Equals(entry.Nickname, normalizedNickname, StringComparison.OrdinalIgnoreCase));
+        if (savedPosition == null)
+        {
+            savedPosition = new PlayerPositionData { Nickname = normalizedNickname };
+            positions.Add(savedPosition);
+        }
+
+        savedPosition.X = player.GlobalPosition.X;
+        savedPosition.Y = player.GlobalPosition.Y;
+        savedPosition.Z = player.GlobalPosition.Z;
+    }
+
     private static void PersistPlayerInventory(PlayerInventoryData playerInventory)
     {
         string directory = $"{GetSlotDirectory(ActiveSlot)}/players";
@@ -481,11 +533,22 @@ public static class WorldSaveStore
             manager, ActiveSlot, ActiveWorld?.WorldName, worldRegionOffset);
         data.LastSavedUtc = DateTimeOffset.UtcNow;
         data.DeadEntities = DeadEntityPaths.OrderBy(path => path, StringComparer.Ordinal).ToList();
+        data.PlayerPositions = ActiveWorld?.PlayerPositions?
+            .Select(position => new PlayerPositionData
+            {
+                Nickname = position.Nickname,
+                X = position.X,
+                Y = position.Y,
+                Z = position.Z
+            }).ToList() ?? new List<PlayerPositionData>();
         foreach (Node node in manager.GetTree().GetNodesInGroup("players"))
         {
-            if (node is Player player &&
+            if (node is Player player && player.IsInsideTree() &&
                 manager.TryGetPlayerNickname(player.GetMultiplayerAuthority(), out string nickname))
+            {
                 CapturePlayerInventory(player, nickname);
+                UpsertPlayerPosition(data.PlayerPositions, player, nickname);
+            }
         }
         data.PlayerInventories = ActiveWorld?.PlayerInventories ?? data.PlayerInventories;
 
@@ -774,6 +837,7 @@ public static class WorldSaveStore
             data.Buildings ??= new();
             data.Pickups ??= new();
             data.PlayerInventories ??= new();
+            data.PlayerPositions ??= new();
             return true;
         }
         catch (JsonException exception)

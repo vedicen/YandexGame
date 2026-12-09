@@ -1,0 +1,13 @@
+[gd_scene format=3 uid="uid://i41jvuadmodh"]
+
+[ext_resource type="ArrayMesh" uid="uid://b1lrjqksx248u" path="res://models/enviroment/trees/first_tree.fbx" id="1_8lden"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
+size = Vector3(2.7617188, 9.184509, 2.5185547)
+
+[node name="ForestTree" type="MeshInstance3D" unique_id=1360827164]
+mesh = ExtResource("1_8lden")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=496449254]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07080078, 2.9779358, -0.03845215)
+shape = SubResource("BoxShape3D_eg6r0")

@@ -21,9 +21,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.063812256, 0)
 shape = SubResource("BoxShape3D_eg6r0")
 
 [node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
-Slots = Array[ExtResource("2_p7nj3")]([SubResource("Resource_lleu5")])
-DropOnDeath = 1
+Slots = [SubResource("Resource_lleu5")]
 MinSlotsForDeathChest = 67
+DropOnDeath = 1
 
 [node name="Marker" parent="ConnectionMarkers" parent_id_path=PackedInt32Array(1156961845) index="0" unique_id=1652331057 instance=ExtResource("2_b4eqh")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1)
@@ -41,3 +41,6 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, -1)
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06161499, 0)
 size = Vector3(2, 0.109313965, 2)
 material = ExtResource("3_b4eqh")
+
+[node name="Pivot" parent="." index="6" unique_id=1432032460]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.0012207)

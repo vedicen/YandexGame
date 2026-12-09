@@ -45,16 +45,21 @@ public sealed class PlayerBuildingController
             _player.HideBuildMenuForPlacement();
             _selectedBuilding = recipe;
             _rotation = 0;
+            // Return control as soon as the menu selection is accepted. A bad
+            // building scene must not leave the player stuck in BuildMenu.
+            _player.States.Transition(PlayerStateMachine.State.Locomotion);
+            _player.playerInputComponent.SetInputEnabled(true);
             if (!CreateGhost())
             {
                 _selectedBuilding = null;
                 return;
             }
-
-            _player.States.Transition(PlayerStateMachine.State.Locomotion);
         }
         catch (Exception exception)
         {
+            ClearGhost();
+            _selectedBuilding = null;
+            _player.States.Transition(PlayerStateMachine.State.Locomotion);
             GameLogger.Error("PlayerBuildingController",
                 $"[BuildDebug][Select] exception while selecting '{recipe.DisplayName}': {exception}");
         }
@@ -112,8 +117,10 @@ public sealed class PlayerBuildingController
             pivot.Rotation.X,
             Mathf.Wrap(_player.BuildViewYaw - _rotation, -Mathf.Pi, Mathf.Pi),
             pivot.Rotation.Z);
-        Node3D startPoint = _ghost.GetNode<Node3D>("Pivot/StartPoint");
-        Vector3 startPointOffset = startPoint.GlobalPosition - _ghost.GlobalPosition;
+        Node3D startPoint = _ghost.GetNodeOrNull<Node3D>("Pivot/StartPoint");
+        Vector3 startPointOffset = startPoint != null
+            ? startPoint.GlobalPosition - _ghost.GlobalPosition
+            : Vector3.Zero;
         _ghost.GlobalPosition = target - startPointOffset;
         TrySnap();
     }
@@ -186,15 +193,6 @@ public sealed class PlayerBuildingController
 
         if (_ghost is Entity ghostEntity)
             ghostEntity.ApplyGravity = false;
-        if (_ghost.GetNodeOrNull<Node3D>("Pivot/StartPoint") == null)
-        {
-            GameLogger.Error("PlayerBuildingController",
-                $"[BuildDebug][Ghost] Building scene '{_selectedBuilding.BuildingScene.ResourcePath}' requires a Pivot/StartPoint node.");
-            _ghost.QueueFree();
-            _ghost = null;
-            return false;
-        }
-
         _ghost.Name = "LocalBuildingGhost";
         _ghost.SetPhysicsProcess(false);
         var ghostMaterial = new StandardMaterial3D

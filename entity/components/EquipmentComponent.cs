@@ -445,7 +445,15 @@ public partial class EquipmentComponent : InventoryComponent
 
         visual.Position = item.EquipPosition;
         visual.RotationDegrees = item.EquipRotationDegrees;
-        visual.Scale = item.EquipScale;
+        Vector3 equipScale = item.EquipScale;
+        if (Mathf.IsZeroApprox(equipScale.X) || Mathf.IsZeroApprox(equipScale.Y) ||
+            Mathf.IsZeroApprox(equipScale.Z))
+        {
+            GameLogger.Warning("EquipmentComponent",
+                $"Hand item '{item.DisplayName}' has a zero EquipScale; using Vector3.One.");
+            equipScale = Vector3.One;
+        }
+        visual.Scale = equipScale;
         return visual;
     }
 

@@ -1,0 +1,11 @@
+[gd_resource type="Resource" script_class="BiomeRes" format=3 uid="uid://cgktoxfse32ap"]
+
+[ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biomes/biome_structure_res.gd" id="1_eh4ur"]
+[ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biomes/biome_res.gd" id="2_cu3cf"]
+[ext_resource type="Texture2D" uid="uid://cbvy5kfkhh4ed" path="res://textures/dirt.jpeg" id="3_1unia"]
+
+[resource]
+script = ExtResource("2_cu3cf")
+temperature_range = Vector2(0.5, 1)
+humidity_range = Vector2(0, 0.4)
+surface_texture = ExtResource("3_1unia")

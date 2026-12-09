@@ -644,6 +644,8 @@ public partial class NetworkManager : Node3D
 		if (_playerNicknames.TryGetValue(id, out string nickname) &&
 			PlayersContainer?.GetNodeOrNull<Player>(id.ToString()) is Player disconnectedPlayer)
 		{
+			// Save the remote player's last known position before removing its node.
+			WorldSaveStore.CapturePlayerPosition(disconnectedPlayer, nickname);
 			WorldSaveStore.CapturePlayerInventory(disconnectedPlayer, nickname);
 			_ = SaveActiveWorld();
 		}
@@ -966,6 +968,13 @@ public partial class NetworkManager : Node3D
 
 	private Vector3 GetPlayerSpawnPosition(long id)
 	{
+		if (_playerNicknames.TryGetValue(id, out string nickname) &&
+			WorldSaveStore.TryGetPlayerPosition(nickname, out Vector3 savedPosition))
+		{
+			LogWorldFlow($"Restoring saved position for player '{nickname}': {savedPosition}.");
+			return savedPosition;
+		}
+
 		Vector3 spawnPosition = Vector3.Zero;
 		if (SpawnPointsContainer != null && SpawnPointsContainer.GetChildCount() > 0)
 		{
