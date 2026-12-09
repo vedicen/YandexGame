@@ -117,18 +117,25 @@ public partial class PlayerInputComponent : Node
 
     public override void _UnhandledInput(InputEvent @event)
     {
-        if (!HasInputAuthority || !IsInputEnabled)
+        if (!HasInputAuthority)
             return;
-        if (GetParent() is Player player && player.States?.CanLook == false) return;
-
+        Player player = GetParent() as Player;
         if (@event.IsActionPressed("ui_cancel"))
         {
-            Input.MouseMode = IsMouseCaptured
-                ? Input.MouseModeEnum.Visible
-                : Input.MouseModeEnum.Captured;
+            if (player?.IsConsoleOpen == true)
+            {
+                player.CloseConsole();
+            }
+            else
+                player?.TogglePauseMenu();
             GetViewport().SetInputAsHandled();
             return;
         }
+
+        if (!IsInputEnabled)
+            return;
+
+        if (player?.States?.CanLook == false) return;
 
         if (IsMouseCaptured && @event is InputEventMouseMotion mouseMotion)
             _lookMotion += mouseMotion.Relative;

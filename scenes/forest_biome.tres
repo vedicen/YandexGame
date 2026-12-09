@@ -2,7 +2,8 @@
 
 [ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biome_res.gd" id="1_biome"]
 [ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biome_structure_res.gd" id="2_structure"]
-[ext_resource type="PackedScene" path="res://scenes/forest_tree.tscn" id="3_tree"]
+[ext_resource type="PackedScene" uid="uid://i41jvuadmodh" path="res://scenes/forest_tree.tscn" id="3_tree"]
+[ext_resource type="Texture2D" uid="uid://da2usmy4tjlj1" path="res://textures/grass.jpeg" id="4_mt24j"]
 
 [sub_resource type="Resource" id="BiomeStructureRes_forest_tree"]
 script = ExtResource("2_structure")
@@ -11,4 +12,6 @@ structure = ExtResource("3_tree")
 
 [resource]
 script = ExtResource("1_biome")
+humidity_range = Vector2(0.5, 1)
+surface_texture = ExtResource("4_mt24j")
 generated_structures = Array[ExtResource("2_structure")]([SubResource("BiomeStructureRes_forest_tree")])

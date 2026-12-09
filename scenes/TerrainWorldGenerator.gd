@@ -16,13 +16,15 @@ const REGION_MAP_HALF_SIZE := 16
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 
 @export var biome_resources: Array[BiomeRes] = [
-	preload("res://scenes/forest_biome.tres")
+	preload("res://scenes/forest_biome.tres"),
+	preload("res://scenes/desert_biome.tres")
 ]
 
 var terrain: Terrain3D
 var generated_seed: int
 var _terrain_noise: FastNoiseLite
 var _temperature_noise: FastNoiseLite
+var _humidity_noise: FastNoiseLite
 var _biome_nodes: Dictionary = {}
 var _collision_target: Node3D
 var _world_region_offset := Vector2i.ZERO
@@ -113,6 +115,7 @@ func generate_terrain(seed: int) -> void:
 
 	_terrain_noise = create_seeded_noise(seed)
 	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET)
+	_humidity_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2)
 	generated_seed = seed
 	var initial_regions := _get_regions_in_radius(Vector2i.ZERO, INITIAL_REGION_RADIUS)
 	for index in range(initial_regions.size()):
@@ -121,7 +124,7 @@ func generate_terrain(seed: int) -> void:
 			25.0 + 40.0 * float(index) / float(initial_regions.size()),
 			"Генерация начальных чанков %d/%d..." % [index + 1, initial_regions.size()]
 		)
-		if not _generate_region(region_location):
+		if not await _generate_region(region_location):
 			_log("ERROR: Initial terrain region generation failed at %s." % str(region_location))
 			_finish_generation(false)
 			return
@@ -192,17 +195,28 @@ func _generate_region(region_location: Vector2i) -> bool:
 		_log("ERROR: Cannot generate region before seeded noise is initialized.")
 		return false
 
-	_terrain_noise.offset = _get_region_noise_offset(region_location)
-	var heightmap := _terrain_noise.get_image(
-		REGION_SIZE, REGION_SIZE, false, false, false
-	)
+	var worker := Thread.new()
+	var start_error := worker.start(_create_region_maps.bind(
+		generated_seed,
+		_get_region_noise_offset(region_location),
+		_get_biome_climate_config()
+	))
+	if start_error != OK:
+		return false
+	while worker.is_alive():
+		await get_tree().process_frame
+	var region_maps: Dictionary = worker.wait_to_finish()
+	var heightmap: Image = region_maps.get("heightmap")
+	var control_map: Image = region_maps.get("controlmap")
+	if heightmap == null or control_map == null:
+		return false
 	var region_origin := Vector3(
 		region_location.x * REGION_SIZE,
 		0,
 		region_location.y * REGION_SIZE
 	)
 	terrain.data.import_images(
-		[heightmap, null, null],
+		[heightmap, control_map, null],
 		region_origin,
 		0.0,
 		150.0
@@ -216,14 +230,51 @@ func _generate_region(region_location: Vector2i) -> bool:
 	return added
 
 
+func _create_region_maps(seed: int, noise_offset: Vector3, climate_config: Array) -> Dictionary:
+	var height_noise := create_seeded_noise(seed)
+	height_noise.offset = noise_offset
+	var heightmap := height_noise.get_image(REGION_SIZE, REGION_SIZE, false, false, false)
+	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET)
+	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2)
+	temperature_noise.offset = noise_offset
+	humidity_noise.offset = noise_offset
+	var control_map := Image.create(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
+	var control_bytes := PackedByteArray()
+	control_bytes.resize(4)
+	for z in range(REGION_SIZE):
+		for x in range(REGION_SIZE):
+			var temperature := (temperature_noise.get_noise_2d(x, z) + 1.0) * 0.5
+			var humidity := (humidity_noise.get_noise_2d(x, z) + 1.0) * 0.5
+			var texture_id := _get_configured_biome_id(temperature, humidity, climate_config)
+			control_bytes.encode_u32(0, (texture_id & 0x1f) << 27)
+			control_map.set_pixel(x, z, Color(control_bytes.decode_float(0), 0.0, 0.0, 1.0))
+	return {"heightmap": heightmap, "controlmap": control_map}
+
+
+func _get_biome_climate_config() -> Array:
+	var config: Array = []
+	for biome: BiomeRes in biome_resources:
+		if biome == null:
+			config.append(null)
+		else:
+			config.append({"temperature": biome.temperature_range, "humidity": biome.humidity_range})
+	return config
+
+
+func _get_configured_biome_id(temperature: float, humidity: float, config: Array) -> int:
+	var selected := 0
+	for index in range(config.size()):
+		var biome: Variant = config[index]
+		if biome == null:
+			continue
+		if temperature >= biome.temperature.x and temperature <= biome.temperature.y and \
+			humidity >= biome.humidity.x and humidity <= biome.humidity.y:
+			selected = index
+	return selected
+
+
 func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -> void:
 	if _temperature_noise == null or _biome_nodes.has(region_location):
-		return
-
-	_temperature_noise.offset = _get_region_noise_offset(region_location)
-	var temperature := (_temperature_noise.get_noise_2d(REGION_SIZE * 0.5, REGION_SIZE * 0.5) + 1.0) * 0.5
-	var selected_biome := _get_biome_for_temperature(temperature)
-	if selected_biome == null:
 		return
 
 	var biome_root := Node3D.new()
@@ -232,62 +283,76 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 	terrain.add_child(biome_root)
 	_biome_nodes[region_location] = biome_root
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
-	for structure_index in range(selected_biome.generated_structures.size()):
-		var definition := selected_biome.generated_structures[structure_index]
-		if definition == null or definition.structure == null or definition.density < 0.0:
+	_temperature_noise.offset = _get_region_noise_offset(region_location)
+	_humidity_noise.offset = _get_region_noise_offset(region_location)
+	for biome_index in range(biome_resources.size()):
+		var biome := biome_resources[biome_index]
+		if biome == null:
 			continue
-		var source := definition.structure.instantiate()
-		if source == null:
-			continue
-		var mesh := _get_structure_mesh(source)
-		source.free()
-		if mesh == null:
-			_log("ERROR: Biome structure must contain a MeshInstance3D or CSG shape.")
-			continue
+		for structure_index in range(biome.generated_structures.size()):
+			var definition := biome.generated_structures[structure_index]
+			if definition == null or definition.structure == null or definition.density <= 0.0:
+				continue
+			var source := definition.structure.instantiate()
+			if source == null:
+				continue
+			var mesh := _get_structure_mesh(source)
+			var collision_shapes: Array[CollisionShape3D] = []
+			if definition.spawn_collisions:
+				_collect_collision_shapes(source, source, collision_shapes)
+			source.free()
+			if mesh == null:
+				continue
+			var structure_id := biome_index * 1000 + structure_index
+			var count := _get_structure_count_for_region(definition.density, _get_world_region_location(region_location), structure_id)
+			if count <= 0:
+				continue
+			var rng := RandomNumberGenerator.new()
+			rng.seed = region_seed ^ (structure_id * 83492791)
+			var transforms: Array[Transform3D] = []
+			var mesh_height := mesh.get_aabb().size.y
+			for _attempt in range(count):
+				var x := rng.randf_range(0.0, REGION_SIZE)
+				var z := rng.randf_range(0.0, REGION_SIZE)
+				var candidate_region := terrain.data.get_region_location(region_origin + Vector3(x, 0.0, z))
+				if candidate_region != region_location or \
+					terrain.data.get_control_base_id(region_origin + Vector3(x, 0.0, z)) != biome_index:
+					continue
+				var ground := terrain.data.get_height(region_origin + Vector3(x, 0, z))
+				var scale := rng.randf_range(0.85, 1.15)
+				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground + mesh_height * scale * 0.5, z))
+				transforms.append(transform)
+			if transforms.is_empty():
+				continue
+			var multi_mesh := MultiMesh.new()
+			multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
+			multi_mesh.mesh = mesh
+			multi_mesh.instance_count = transforms.size()
+			multi_mesh.visible_instance_count = transforms.size()
+			multi_mesh.custom_aabb = AABB(Vector3(0, -150, 0), Vector3(REGION_SIZE, 450, REGION_SIZE))
+			for i in range(transforms.size()):
+				multi_mesh.set_instance_transform(i, transforms[i])
+				if definition.spawn_collisions:
+					_add_structure_collision(biome_root, collision_shapes, transforms[i], i)
+			var batch := MultiMeshInstance3D.new()
+			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
+			batch.multimesh = multi_mesh
+			batch.custom_aabb = multi_mesh.custom_aabb
+			biome_root.add_child(batch)
 
-		var world_region := _get_world_region_location(region_location)
-		var count := _get_structure_count_for_region(
-			definition.density, world_region, structure_index
-		)
-		if count <= 0:
-			continue
-		var rng := RandomNumberGenerator.new()
-		rng.seed = region_seed ^ (structure_index * 83492791)
-		var multi_mesh := MultiMesh.new()
-		multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
-		multi_mesh.mesh = mesh
-		multi_mesh.instance_count = count
-		multi_mesh.visible_instance_count = count
-		multi_mesh.custom_aabb = AABB(
-			Vector3(0.0, -150.0, 0.0),
-			Vector3(REGION_SIZE, 450.0, REGION_SIZE)
-		)
-		var mesh_height := mesh.get_aabb().size.y
-		for instance_index in range(count):
-			var local_x := rng.randf_range(0.0, REGION_SIZE)
-			var local_z := rng.randf_range(0.0, REGION_SIZE)
-			var ground := terrain.data.get_height(region_origin + Vector3(local_x, 0.0, local_z))
-			var scale_factor := rng.randf_range(0.85, 1.15)
-			var transform := Transform3D(
-				Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(Vector3.ONE * scale_factor),
-				Vector3(local_x, ground + mesh_height * scale_factor * 0.5, local_z)
-			)
-			multi_mesh.set_instance_transform(instance_index, transform)
-		var batch := MultiMeshInstance3D.new()
-		batch.name = "StructureBatch_%d" % structure_index
-		batch.multimesh = multi_mesh
-		batch.custom_aabb = multi_mesh.custom_aabb
-		biome_root.add_child(batch)
-		_log("Generated structure batch: region=%s, structure=%s, instances=%d." % [
-			str(region_location), definition.structure.resource_path, count
-		])
+
+func _get_biome_at(region_location: Vector2i, local_x: float, local_z: float) -> BiomeRes:
+	var temperature := (_temperature_noise.get_noise_2d(local_x, local_z) + 1.0) * 0.5
+	var humidity := (_humidity_noise.get_noise_2d(local_x, local_z) + 1.0) * 0.5
+	return _get_biome_for_climate(temperature, humidity)
 
 
-func _get_biome_for_temperature(temperature: float) -> BiomeRes:
+func _get_biome_for_climate(temperature: float, humidity: float) -> BiomeRes:
 	var selected_biome: BiomeRes
 	for biome: BiomeRes in biome_resources:
 		if biome != null and temperature >= biome.temperature_range.x and \
-			temperature <= biome.temperature_range.y:
+			temperature <= biome.temperature_range.y and \
+			humidity >= biome.humidity_range.x and humidity <= biome.humidity_range.y:
 			selected_biome = biome
 	return selected_biome
 
@@ -329,6 +394,26 @@ func _get_structure_mesh(root: Node) -> Mesh:
 		if mesh != null:
 			return mesh
 	return null
+
+
+func _collect_collision_shapes(root: Node, current: Node, output: Array[CollisionShape3D]) -> void:
+	if current is CollisionShape3D and current.shape != null:
+		output.append(current.duplicate() as CollisionShape3D)
+	for child in current.get_children():
+		_collect_collision_shapes(root, child, output)
+
+
+func _add_structure_collision(parent: Node3D, shapes: Array[CollisionShape3D], instance_transform: Transform3D, instance_index: int) -> void:
+	if shapes.is_empty():
+		return
+	var body := StaticBody3D.new()
+	body.name = "StructureCollision_%d" % instance_index
+	body.transform = instance_transform
+	parent.add_child(body)
+	for source_shape in shapes:
+		var shape := source_shape.duplicate() as CollisionShape3D
+		body.add_child(shape)
+		shape.transform = source_shape.transform
 
 
 func _has_active_region(region_location: Vector2i) -> bool:
@@ -503,7 +588,7 @@ func _stream_around(center: Vector2i) -> void:
 			var retry_after: int = _region_retry_after.get(region_location, 0)
 			if Time.get_ticks_msec() < retry_after:
 				continue
-			if not _generate_region(region_location):
+			if not await _generate_region(region_location):
 				_log("ERROR: Failed to stream terrain region at %s." % str(region_location))
 				_region_retry_after[region_location] = \
 					Time.get_ticks_msec() + REGION_RETRY_DELAY_MSEC
@@ -570,10 +655,10 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 	material.set_shader_param("auto_slope", 10.0)
 	material.set_shader_param("blend_sharpness", 0.975)
 	_log("Terrain material configured.")
-	assets.set_texture_asset(0, _create_solid_texture_asset("Grass", Color(0.24, 0.36, 0.19)))
-	_log("Grass terrain texture registered.")
-	assets.set_texture_asset(1, _create_solid_texture_asset("Dirt", Color(0.38, 0.29, 0.19)))
-	_log("Dirt terrain texture registered.")
+	for texture_id in range(mini(biome_resources.size(), 32)):
+		var biome := biome_resources[texture_id]
+		if biome != null:
+			assets.set_texture_asset(texture_id, _create_texture_asset("%s Surface" % biome.resource_name, biome.surface_texture))
 
 
 func _create_solid_texture_asset(asset_name: String, color: Color) -> Terrain3DTextureAsset:
@@ -583,6 +668,15 @@ func _create_solid_texture_asset(asset_name: String, color: Color) -> Terrain3DT
 	texture_asset.name = asset_name
 	texture_asset.albedo_texture = ImageTexture.create_from_image(image)
 	_log("Created runtime texture asset: %s." % asset_name)
+	return texture_asset
+
+
+func _create_texture_asset(asset_name: String, texture: Texture2D) -> Terrain3DTextureAsset:
+	if texture == null:
+		return _create_solid_texture_asset(asset_name, Color(0.24, 0.36, 0.19))
+	var texture_asset := Terrain3DTextureAsset.new()
+	texture_asset.name = asset_name
+	texture_asset.albedo_texture = texture
 	return texture_asset
 
 

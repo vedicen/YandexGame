@@ -60,12 +60,12 @@ public partial class WorldHealthBar : Node3D
 
         bool isLocalPlayer = _entity is Player player &&
             player.playerInputComponent?.HasInputAuthority == true;
-        bool canShowName = _health?.to_display_name == true &&
+        bool canShowName = _health?.ToDisplayName == true &&
             !isLocalPlayer &&
             _entity != null &&
-            NicknameManager.IsValidNickname(_entity.display_name);
+            NicknameManager.IsValidNickname(_entity.DisplayName);
 
-        _nameLabel.Text = canShowName ? _entity.display_name : "";
+        _nameLabel.Text = canShowName ? _entity.DisplayName : "";
         _nameLabel.Visible = canShowName;
         _sprite.Visible = canShowName || (!_health.HideHealthBar && _health.CurrentHealth < _health.MaxHealth);
     }

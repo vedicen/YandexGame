@@ -90,11 +90,12 @@ public partial class Entity : CharacterBody3D
 	public void RefreshDisplayName()
 	{
 		UpdateDisplayNameLabel();
+		RefreshHealthBarDisplayName();
 	}
 
 	private void CreateHealthBar()
 	{
-		if ((!Health.HideHealthBar || Health.to_display_name) == false ||
+		if ((!Health.HideHealthBar || Health.ToDisplayName) == false ||
 			(this is Player player && player.playerInputComponent?.HasInputAuthority == true))
 			return;
 
@@ -110,7 +111,7 @@ public partial class Entity : CharacterBody3D
 		worldBar.Bind(Health, this);
 	}
 
-	private void RefreshDisplayName()
+	private void RefreshHealthBarDisplayName()
 	{
 		if (Health == null)
 			return;

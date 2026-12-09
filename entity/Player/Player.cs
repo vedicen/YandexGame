@@ -19,6 +19,7 @@ public partial class Player : AnimatedEntity
     private interact_obj _inputLockSource;
     private Node _tradeDialog;
     private PlayerBowController _bowController;
+    private PauseMenu _pauseMenu;
     private PlayerBuildingController _buildingController;
     private bool _lastPhysicsHadRangedWeapon;
     [Export(PropertyHint.Range, "0,1000000")]
@@ -51,10 +52,13 @@ public partial class Player : AnimatedEntity
     private Control _tempUi;
     private BuildMenu _buildMenu;
     private PlayerHUD _playerHUD;
+    private GameConsole _gameConsole;
     private double _buildInputLogTimer;
     public bool IsBuildPlacementActive => _buildingController?.IsActive == true;
     internal float BuildViewYaw => _cameraRotationY;
     public bool IsPauseMenuOpen => GodotObject.IsInstanceValid(_pauseMenu) && _pauseMenu.IsOpen;
+    public bool IsConsoleOpen => _gameConsole?.IsOpen == true;
+    public void CloseConsole() => _gameConsole?.Close();
     private readonly Item[] _hotbarItems = new Item[4];
     public event System.Action<int> HotbarChanged;
     
@@ -103,6 +107,9 @@ public partial class Player : AnimatedEntity
         if (playerInputComponent.HasInputAuthority)
         {
             _camera.Current = true;
+            _gameConsole = new GameConsole { Name = "GameConsole" };
+            AddChild(_gameConsole);
+            _gameConsole.Configure(this);
             if (InventoryUIScene == null)
             {
                 GameLogger.Error("Player", "Player requires an InventoryUIScene.");
@@ -342,6 +349,14 @@ public partial class Player : AnimatedEntity
     public override void _Input(InputEvent ev)
     {
         if (playerInputComponent?.HasInputAuthority != true) return;
+        if (ev.IsActionPressed("console") && !ev.IsEcho())
+        {
+            _gameConsole?.Toggle();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (_gameConsole?.IsOpen == true)
+            return;
         if (InventoryUI?.IsOpen == true)
         {
             for (int i = 0; i < 4; i++)

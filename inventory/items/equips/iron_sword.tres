@@ -6,7 +6,12 @@
 
 [resource]
 script = ExtResource("1_sword")
+Damage = null
 HandItemScene = ExtResource("3_iron_sword_scene")
+RequiredHand = null
+EquipPosition = null
+EquipRotationDegrees = null
+EquipScale = null
 DisplayName = "Железный меч"
 Description = "Простой одноручный меч из железа. Надёжный и недорогой. 10 урон"
 Model = ExtResource("2_model")

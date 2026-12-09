@@ -2,4 +2,7 @@ extends Resource
 class_name BiomeRes
 
 @export var temperature_range := Vector2(0.0, 1.0)
+@export var humidity_range := Vector2(0.0, 1.0)
+@export var surface_texture: Texture2D
+@export_range(0.01, 100.0) var texture_scale := 1.0
 @export var generated_structures: Array[BiomeStructureRes] = []

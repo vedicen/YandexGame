@@ -299,6 +299,121 @@ public partial class NetworkManager : Node3D
 		return _playerNicknames.TryGetValue(peerId, out nickname);
 	}
 
+	public void RequestConsoleTeleport(string nickname, string[] coordinates)
+	{
+		if (coordinates == null || coordinates.Length != 3)
+			return;
+		if (!Multiplayer.HasMultiplayerPeer())
+		{
+			if (PlayersContainer?.GetNodeOrNull<Player>("1") is Player localPlayer &&
+				TryResolveConsoleCoordinates(localPlayer.GlobalPosition, coordinates, out Vector3 position))
+			{
+				localPlayer.GlobalPosition = position;
+				FindLocalConsole()?.Write($"Телепортировано в {position}.");
+			}
+			return;
+		}
+		if (Multiplayer.IsServer())
+			ExecuteConsoleTeleport(1, nickname, coordinates);
+		else
+			RpcId(1, nameof(RequestConsoleTeleportFromClient), nickname, coordinates);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void RequestConsoleTeleportFromClient(string nickname, string[] coordinates)
+	{
+		if (Multiplayer.IsServer())
+			ExecuteConsoleTeleport(Multiplayer.GetRemoteSenderId(), nickname, coordinates);
+	}
+
+	private void ExecuteConsoleTeleport(long requesterId, string nickname, string[] coordinates)
+	{
+		if (coordinates == null || coordinates.Length != 3 || PlayersContainer == null)
+			return;
+		long targetId = requesterId;
+		if (!string.IsNullOrWhiteSpace(nickname) &&
+			!string.Equals(nickname, "me", System.StringComparison.OrdinalIgnoreCase))
+		{
+			targetId = -1;
+			foreach (KeyValuePair<long, string> entry in _playerNicknames)
+				if (string.Equals(entry.Value, nickname, System.StringComparison.OrdinalIgnoreCase))
+				{
+					targetId = entry.Key;
+					break;
+				}
+			if (targetId < 1)
+			{
+				SendConsoleMessage(requesterId, $"Игрок не найден: {nickname}");
+				return;
+			}
+		}
+		if (PlayersContainer.GetNodeOrNull<Player>(targetId.ToString()) is not Player target)
+		{
+			SendConsoleMessage(requesterId, "Целевой игрок сейчас недоступен.");
+			return;
+		}
+		if (targetId != 1)
+		{
+			RpcId(targetId, nameof(ApplyConsoleTeleport), targetId, coordinates);
+			SendConsoleMessage(requesterId, $"Телепортация игрока {nickname} отправлена.");
+			return;
+		}
+		if (!TryResolveConsoleCoordinates(target.GlobalPosition, coordinates, out Vector3 destination))
+		{
+			SendConsoleMessage(requesterId, "Некорректные координаты телепортации.");
+			return;
+		}
+		target.GlobalPosition = destination;
+		SendConsoleMessage(requesterId, $"Телепортировано в {destination}.");
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ApplyConsoleTeleport(long peerId, string[] coordinates)
+	{
+		if (peerId != Multiplayer.GetUniqueId() ||
+			PlayersContainer?.GetNodeOrNull<Player>(peerId.ToString()) is not Player player ||
+			!TryResolveConsoleCoordinates(player.GlobalPosition, coordinates, out Vector3 position))
+			return;
+		player.GlobalPosition = position;
+	}
+
+	private void SendConsoleMessage(long peerId, string message)
+	{
+		if (!Multiplayer.HasMultiplayerPeer() || peerId == Multiplayer.GetUniqueId())
+			FindLocalConsole()?.Write(message);
+		else
+			RpcId(peerId, nameof(ReceiveConsoleMessage), message);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveConsoleMessage(string message) => FindLocalConsole()?.Write(message);
+
+	private GameConsole FindLocalConsole()
+	{
+		foreach (Node node in GetTree().GetNodesInGroup("players"))
+			if (node is Player player && player.IsConsoleOpen &&
+				player.playerInputComponent?.HasInputAuthority == true)
+				return player.GetNodeOrNull<GameConsole>("GameConsole");
+		return null;
+	}
+
+	private static bool TryResolveConsoleCoordinates(Vector3 current, string[] coordinates, out Vector3 position)
+	{
+		position = current;
+		if (coordinates == null || coordinates.Length != 3)
+			return false;
+		float[] origin = { current.X, current.Y, current.Z };
+		float[] result = new float[3];
+		for (int i = 0; i < 3; i++)
+		{
+			if (!GameConsole.TryParseCoordinate(coordinates[i], out bool relative, out float value))
+				return false;
+			result[i] = relative ? origin[i] + value : value;
+		}
+		position = new Vector3(result[0], result[1], result[2]);
+		return true;
+	}
+
 	public void RequestSaveWorld()
 	{
 		if (!Multiplayer.HasMultiplayerPeer() || Multiplayer.IsServer())
@@ -747,7 +862,7 @@ public partial class NetworkManager : Node3D
 
 		Node playerNode = PlayersContainer.GetNodeOrNull(peerId.ToString());
 		if (playerNode is Entity entity)
-			entity.display_name = NicknameManager.Normalize(nickname);
+			entity.DisplayName = NicknameManager.Normalize(nickname);
 		else
 			_pendingPlayerNicknames[peerId] = NicknameManager.Normalize(nickname);
 	}
@@ -797,29 +912,25 @@ public partial class NetworkManager : Node3D
 		if (!NicknameService.IsValidNickname(nickname))
 			nickname = $"Player_{senderId.ToString("D6")}";
 
-		foreach ((long peerId, string existingName) in _peerDisplayNames)
+		foreach (KeyValuePair<long, string> entry in _playerNicknames)
 		{
-			if (peerId != senderId &&
-				existingName.Equals(nickname, System.StringComparison.OrdinalIgnoreCase))
+			if (entry.Key != senderId && entry.Value.Equals(nickname, System.StringComparison.OrdinalIgnoreCase))
 			{
-				GD.PrintErr($"Nick '{nickname}' is already used by peer {peerId}");
-				RpcId(senderId, nameof(ReceiveNicknameRejected),
-					$"Nick '{nickname}' is already in use");
-				Callable.From(() => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)senderId))
-					.CallDeferred();
+				GD.PrintErr($"Nick '{nickname}' is already used by peer {entry.Key}");
+				RpcId(senderId, nameof(ReceiveNicknameRejected), $"Nick '{nickname}' is already in use");
+				Callable.From(() => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)senderId)).CallDeferred();
 				return;
 			}
 		}
 
-		_peerDisplayNames[senderId] = nickname;
+		_playerNicknames[senderId] = nickname;
 		RpcId(senderId, nameof(ReceiveNicknameAccepted), nickname);
 		Rpc(nameof(ReceiveDisplayName), senderId, nickname);
-
 		SpawnPlayer(senderId);
-		foreach ((long peerId, string peerName) in _peerDisplayNames)
-			RpcId(senderId, nameof(ReceiveDisplayName), peerId, peerName);
-	}
 
+		foreach (KeyValuePair<long, string> entry in _playerNicknames)
+			RpcId(senderId, nameof(ReceiveDisplayName), entry.Key, entry.Value);
+	}
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ReceiveDisplayName(long peerId, string nickname)
 	{

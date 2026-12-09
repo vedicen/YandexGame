@@ -173,7 +173,6 @@ MinSlotsForDeathChest = 5
 [node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
 Strength = null
 Constitution = null
->>>>>>> main
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0

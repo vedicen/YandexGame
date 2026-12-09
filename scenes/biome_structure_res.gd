@@ -6,3 +6,4 @@ class_name BiomeStructureRes
 ## every fourth matching region, while 12.75 means 12 or 13 per region.
 @export var density: float = 1.0
 @export var structure: PackedScene
+@export var spawn_collisions := true
