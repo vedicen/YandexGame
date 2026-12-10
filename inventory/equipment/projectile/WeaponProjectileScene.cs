@@ -90,7 +90,18 @@ public partial class WeaponProjectileScene : Entity
         base._PhysicsProcess(delta);
 
         Vector3 previousPosition = GlobalPosition;
+        // The projectile is moved manually (HandlesMovement = true), so apply
+        // gravity here instead of relying on CharacterBody3D.MoveAndSlide.
+        if (ApplyGravity)
+        {
+            float gravity = (float)ProjectSettings.GetSetting("physics/3d/default_gravity", 9.8f);
+            Vector3 gravityDirection = (Vector3)ProjectSettings.GetSetting(
+                "physics/3d/default_gravity_vector", new Vector3(0, -1, 0));
+            Velocity += gravityDirection.Normalized() * gravity * (float)delta;
+        }
         Vector3 displacement = Velocity * (float)delta;
+        if (Velocity.LengthSquared() > 0.0001f)
+            _direction = Velocity.Normalized();
         Vector3 nextPosition = previousPosition + displacement;
         if (Velocity.LengthSquared() > 0.0001f)
             AlignToDirection(Velocity.Normalized());

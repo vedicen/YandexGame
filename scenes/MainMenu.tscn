@@ -5,7 +5,7 @@
 [ext_resource type="PackedScene" uid="uid://nps17bw2esvq" path="res://UI/SaveSlot.tscn" id="3_save_slot"]
 [ext_resource type="PackedScene" path="res://UI/WorldSetup.tscn" id="4_world_setup"]
 [ext_resource type="PackedScene" uid="uid://b8wqh2niy1sd" path="res://UI/imgbutton.tscn" id="5_imgbutton"]
-[ext_resource type="PackedScene" path="res://UI/NetworkGameMenu.tscn" id="6_network_game_menu"]
+[ext_resource type="PackedScene" uid="uid://cjabeqq7qwpln" path="res://UI/NetworkGameMenu.tscn" id="6_network_game_menu"]
 
 [node name="MainMenu" type="Control" unique_id=422671760]
 layout_mode = 3

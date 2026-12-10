@@ -16,7 +16,6 @@ public sealed class PlayerBuildingController
     private float _snapLockRemaining;
     private bool _snapLocked;
     private bool _snapInputMoved;
-    private bool _snapOverlapsInitialized;
     private readonly HashSet<(ulong GhostAreaId, ulong BuildingAreaId)> _snapOverlaps = new();
 
     public bool IsActive => _selectedBuilding != null;
@@ -172,7 +171,6 @@ public sealed class PlayerBuildingController
         _snapInputMoved = false;
         _snapLockRemaining = 0;
         _snapOverlaps.Clear();
-        _snapOverlapsInitialized = false;
     }
 
     private bool CreateGhost()
@@ -235,41 +233,36 @@ public sealed class PlayerBuildingController
 
         Area3D bestGhostArea = null;
         Area3D bestConnectionArea = null;
-        float bestDistanceSquared = float.MaxValue;
-        var currentOverlaps = new HashSet<(ulong GhostAreaId, ulong BuildingAreaId)>();
-        PhysicsDirectSpaceState3D spaceState = _player.GetWorld3D().DirectSpaceState;
+        float bestDistanceSquared = 0.9f * 0.9f;
+        NetworkManager manager = null;
+        for (Node ancestor = _player; ancestor != null; ancestor = ancestor.GetParent())
+        {
+            if (ancestor is NetworkManager networkManager)
+            {
+                manager = networkManager;
+                break;
+            }
+        }
+        if (manager?.BuildingsContainer == null)
+            return;
 
         foreach (Node markerNode in connectionMarkers.GetChildren())
         {
             if (markerNode is not Area3D ghostArea)
                 continue;
 
-            var collisionShapes = new List<CollisionShape3D>();
-            CollectCollisionShapes(ghostArea, collisionShapes);
-            foreach (CollisionShape3D collisionShape in collisionShapes)
+            foreach (Node candidate in manager.BuildingsContainer.GetChildren())
             {
-                if (collisionShape.Shape == null)
+                if (candidate is not Node3D building || building == _ghost)
                     continue;
 
-                var query = new PhysicsShapeQueryParameters3D
-                {
-                    Shape = collisionShape.Shape,
-                    Transform = collisionShape.GlobalTransform,
-                    CollisionMask = ghostArea.CollisionMask,
-                    CollideWithAreas = true,
-                    CollideWithBodies = false,
-                    Exclude = new Godot.Collections.Array<Rid> { ghostArea.GetRid() }
-                };
+                Node buildingMarkers = building.GetNodeOrNull("ConnectionMarkers");
+                if (buildingMarkers == null)
+                    continue;
 
-                foreach (Godot.Collections.Dictionary overlap in spaceState.IntersectShape(query, 32))
+                foreach (Node targetNode in buildingMarkers.GetChildren())
                 {
-                    if (overlap["collider"].AsGodotObject() is not Area3D connectionArea ||
-                        connectionArea.GetParent()?.Name != "ConnectionMarkers")
-                        continue;
-
-                    var overlapPair = (ghostArea.GetInstanceId(), connectionArea.GetInstanceId());
-                    currentOverlaps.Add(overlapPair);
-                    if (!_snapOverlapsInitialized || _snapOverlaps.Contains(overlapPair))
+                    if (targetNode is not Area3D connectionArea)
                         continue;
 
                     float distanceSquared = ghostArea.GlobalPosition.DistanceSquaredTo(connectionArea.GlobalPosition);
@@ -283,14 +276,6 @@ public sealed class PlayerBuildingController
             }
         }
 
-        _snapOverlaps.Clear();
-        _snapOverlaps.UnionWith(currentOverlaps);
-        if (!_snapOverlapsInitialized)
-        {
-            _snapOverlapsInitialized = true;
-            return;
-        }
-
         if (bestConnectionArea == null)
             return;
 
@@ -298,17 +283,6 @@ public sealed class PlayerBuildingController
         _snapLocked = true;
         _snapLockRemaining = SnapMinimumLockDuration;
         _snapInputMoved = false;
-    }
-
-    private static void CollectCollisionShapes(Node node, List<CollisionShape3D> shapes)
-    {
-        foreach (Node child in node.GetChildren())
-        {
-            if (child is CollisionShape3D collisionShape)
-                shapes.Add(collisionShape);
-            else
-                CollectCollisionShapes(child, shapes);
-        }
     }
 
     private static void SetGhostVisual(Node node, StandardMaterial3D ghostMaterial)
