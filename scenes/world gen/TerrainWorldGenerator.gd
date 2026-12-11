@@ -83,6 +83,9 @@ func generate_terrain(seed: int) -> void:
 	if terrain != null:
 		var same_seed := generated_seed == seed
 		_log("Terrain already exists; same_seed=%s" % str(same_seed))
+		if same_seed:
+			_create_cave_hole()
+			_generate_cave(seed)
 		await get_tree().process_frame
 		terrain_generated.emit(same_seed)
 		return
@@ -138,7 +141,20 @@ func generate_terrain(seed: int) -> void:
 		initial_regions.size(), seed
 	])
 	_create_cave_hole()
+	_generate_cave(seed)
 	_finish_generation(true)
+
+
+func _generate_cave(seed: int) -> void:
+	var cave_manager := get_parent().get_node_or_null("CaveManager")
+	if cave_manager == null:
+		return
+	# Сид пещеры должен следовать за сидом мира, чтобы при загрузке
+	# сохранения геометрия пещеры совпадала с исходным миром.
+	cave_manager.set("Seed", seed)
+	var entrance: Vector3 = cave_manager.global_position
+	entrance.y = terrain.data.get_height(entrance)
+	cave_manager.call("GenerateCave", entrance)
 
 
 func _create_cave_hole() -> void:
@@ -148,6 +164,7 @@ func _create_cave_hole() -> void:
 
 	var cave_manager := get_parent().get_node_or_null("CaveManager") as Node3D
 	var center := cave_manager.global_position if cave_manager != null else Vector3.ZERO
+	center.y = terrain.data.get_height(center)
 	var points_set := 0
 	for x in range(-int(CAVE_HOLE_RADIUS), int(CAVE_HOLE_RADIUS) + 1):
 		for z in range(-int(CAVE_HOLE_RADIUS), int(CAVE_HOLE_RADIUS) + 1):

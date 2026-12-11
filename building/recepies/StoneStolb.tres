@@ -13,4 +13,4 @@ Item = ExtResource("3_1drp1")
 script = ExtResource("4_f04lj")
 DisplayName = "Каменная Столб"
 BuildingScene = ExtResource("1_aox22")
-Costs = Array[ExtResource("2_pij62")]([SubResource("StoneCost")])
+Costs = [SubResource("StoneCost")]
