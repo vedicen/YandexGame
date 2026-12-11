@@ -15,8 +15,9 @@ const REGION_REBASE_THRESHOLD := 8
 const REGION_MAP_HALF_SIZE := 16
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 const REGION_WORKER_COUNT := 3
-const CAVE_HOLE_RADIUS := 3.0
+const MIN_CAVE_HOLE_RADIUS := 3.0
 const CAVE_HOLE_STEP := 1.0
+const CAVE_TRANSITION_OVERLAP := 1.5
 @export var biome_resources: Array[BiomeRes] = []
 @export_group("Noise Scale")
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
@@ -154,7 +155,79 @@ func _generate_cave(seed: int) -> void:
 	cave_manager.set("Seed", seed)
 	var entrance: Vector3 = cave_manager.global_position
 	entrance.y = terrain.data.get_height(entrance)
+	var hole_boundary := _get_cave_hole_boundary(entrance)
+	cave_manager.call("SetTerrainHoleBoundary", hole_boundary)
 	cave_manager.call("GenerateCave", entrance)
+
+
+func _get_cave_hole_boundary(center: Vector3) -> Array[Vector3]:
+	# Recreate the exact 1 m lattice written by _create_cave_hole and return
+	# only hole samples adjacent to at least one uncut sample.
+	var hole_samples: Dictionary = {}
+	var hole_radius := _get_cave_hole_radius()
+	var radius_cells := ceili(hole_radius / CAVE_HOLE_STEP)
+	for x in range(-radius_cells, radius_cells + 1):
+		for z in range(-radius_cells, radius_cells + 1):
+			if Vector2(x, z).length_squared() * CAVE_HOLE_STEP * CAVE_HOLE_STEP <= hole_radius * hole_radius:
+				hole_samples[Vector2i(x, z)] = true
+
+	var boundary_corners: Dictionary = {}
+	for sample: Vector2i in hole_samples:
+		var x2 := sample.x * 2
+		var z2 := sample.y * 2
+		# Each masked sample is a 1 m square. Keep its exposed square corners,
+		# not the centers of the boundary samples, to preserve the stepped edge.
+		if not hole_samples.has(sample + Vector2i.UP):
+			boundary_corners[Vector2i(x2 - 1, z2 - 1)] = true
+			boundary_corners[Vector2i(x2 + 1, z2 - 1)] = true
+		if not hole_samples.has(sample + Vector2i.RIGHT):
+			boundary_corners[Vector2i(x2 + 1, z2 - 1)] = true
+			boundary_corners[Vector2i(x2 + 1, z2 + 1)] = true
+		if not hole_samples.has(sample + Vector2i.DOWN):
+			boundary_corners[Vector2i(x2 + 1, z2 + 1)] = true
+			boundary_corners[Vector2i(x2 - 1, z2 + 1)] = true
+		if not hole_samples.has(sample + Vector2i.LEFT):
+			boundary_corners[Vector2i(x2 - 1, z2 + 1)] = true
+			boundary_corners[Vector2i(x2 - 1, z2 - 1)] = true
+
+	var ordered_corners: Array[Vector2i] = []
+	for corner: Vector2i in boundary_corners:
+		ordered_corners.append(corner)
+	ordered_corners.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
+		return atan2(float(a.y), float(a.x)) < atan2(float(b.y), float(b.x))
+	)
+	var boundary: Array[Vector3] = []
+	for corner: Vector2i in ordered_corners:
+		var point := center + Vector3(
+			float(corner.x) * CAVE_HOLE_STEP * 0.5,
+			0.0,
+			float(corner.y) * CAVE_HOLE_STEP * 0.5
+		)
+		# Terrain3D can drop neighboring clipmap triangles around hole vertices.
+		# Extend the apron onto intact terrain to hide that LOD-dependent edge.
+		var outward := Vector2(point.x - center.x, point.z - center.z).normalized()
+		point.x += outward.x * CAVE_TRANSITION_OVERLAP
+		point.z += outward.y * CAVE_TRANSITION_OVERLAP
+		point.y = terrain.data.get_height(point)
+		boundary.append(point)
+	return boundary
+
+
+func _get_cave_hole_radius() -> float:
+	var cave_manager := get_parent().get_node_or_null("CaveManager")
+	if cave_manager == null:
+		return MIN_CAVE_HOLE_RADIUS
+
+	var tunnel_radius := float(cave_manager.get("TunnelRadius"))
+	var mouth_offset := float(cave_manager.get("HoleRadius"))
+	var descent_angle := deg_to_rad(float(cave_manager.get("DescentAngle")))
+	var sine := maxf(sin(descent_angle), 0.01)
+	# The terrain hole must contain the tunnel's full intersection ellipse.
+	var ellipse_radius := tunnel_radius / sine
+	var farthest_opening_point := absf(ellipse_radius - mouth_offset) + ellipse_radius
+	# Extra half-cell ensures the quantized outer edge fully clears that opening.
+	var clearance_radius := ceilf(farthest_opening_point + CAVE_HOLE_STEP * 0.5)
+	return maxf(MIN_CAVE_HOLE_RADIUS, clearance_radius)
 
 
 func _create_cave_hole() -> void:
@@ -166,9 +239,11 @@ func _create_cave_hole() -> void:
 	var center := cave_manager.global_position if cave_manager != null else Vector3.ZERO
 	center.y = terrain.data.get_height(center)
 	var points_set := 0
-	for x in range(-int(CAVE_HOLE_RADIUS), int(CAVE_HOLE_RADIUS) + 1):
-		for z in range(-int(CAVE_HOLE_RADIUS), int(CAVE_HOLE_RADIUS) + 1):
-			if Vector2(x, z).length_squared() > CAVE_HOLE_RADIUS * CAVE_HOLE_RADIUS:
+	var hole_radius := _get_cave_hole_radius()
+	var radius_cells := ceili(hole_radius / CAVE_HOLE_STEP)
+	for x in range(-radius_cells, radius_cells + 1):
+		for z in range(-radius_cells, radius_cells + 1):
+			if Vector2(x, z).length_squared() * CAVE_HOLE_STEP * CAVE_HOLE_STEP > hole_radius * hole_radius:
 				continue
 			var point := center + Vector3(x * CAVE_HOLE_STEP, 0.0, z * CAVE_HOLE_STEP)
 			terrain.data.set_control_hole(point, true)
@@ -176,7 +251,7 @@ func _create_cave_hole() -> void:
 
 	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
 	_log("Cave hole applied at %s, radius=%s, points=%d, verified=%s." % [
-		str(center), str(CAVE_HOLE_RADIUS), points_set,
+		str(center), str(hole_radius), points_set,
 		str(terrain.data.get_control_hole(center))
 	])
 

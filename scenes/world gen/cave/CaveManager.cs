@@ -32,8 +32,16 @@ public partial class CaveManager : Node3D
 
     private readonly List<Vector3[]> _edges = new();
     private readonly Dictionary<Vector3I, float> _field = new();
+    private readonly List<Vector3> _terrainHoleBoundary = new();
     private bool _generated;
     private float _entranceY;
+
+    public void SetTerrainHoleBoundary(Godot.Collections.Array<Vector3> boundary)
+    {
+        _terrainHoleBoundary.Clear();
+        foreach (Vector3 point in boundary)
+            _terrainHoleBoundary.Add(point);
+    }
 
     // Разбиение куба на 6 тетраэдров вокруг диагонали 0-7.
     // Биты номера угла: 1 = X, 2 = Y, 4 = Z.
@@ -85,23 +93,129 @@ public partial class CaveManager : Node3D
     private void SpawnCaveEntrance(Vector3 entrance)
     {
         PackedScene entranceScene = GD.Load<PackedScene>(CaveEntranceScenePath);
-        if (entranceScene == null)
+        if (entranceScene != null)
+        {
+            Node3D entranceNode = entranceScene.Instantiate<Node3D>();
+            if (entranceNode != null)
+            {
+                entranceNode.Name = "CaveEntrance";
+                AddChild(entranceNode);
+                entranceNode.GlobalPosition = entrance;
+                entranceNode.GlobalRotation = new Vector3(0, Mathf.DegToRad(EntranceYaw), 0);
+            }
+            else
+            {
+                GD.PushWarning($"Cave entrance scene '{CaveEntranceScenePath}' must have a Node3D root.");
+            }
+        }
+        else
         {
             GD.PushWarning($"Cave entrance scene '{CaveEntranceScenePath}' could not be loaded.");
-            return;
         }
 
-        Node3D entranceNode = entranceScene.Instantiate<Node3D>();
-        if (entranceNode == null)
+        // Terrain3D cuts holes on a 1 m grid, leaving a square edge. This
+        // annular transition bridges it to the round tunnel and includes
+        // physical surfaces for both the rim and the cut wall.
+        AddTerrainHoleTransition(entrance);
+    }
+
+    private void AddTerrainHoleTransition(Vector3 center)
+    {
+        if (_terrainHoleBoundary.Count < 3)
         {
-            GD.PushWarning($"Cave entrance scene '{CaveEntranceScenePath}' must have a Node3D root.");
+            GD.PushWarning("Terrain hole boundary was not supplied; transition mesh skipped.");
             return;
         }
 
-        entranceNode.Name = "CaveEntrance";
-        AddChild(entranceNode);
-        entranceNode.GlobalPosition = entrance;
-        entranceNode.GlobalRotation = new Vector3(0, Mathf.DegToRad(EntranceYaw), 0);
+        // The input follows the hole boundary and includes an outer overlap
+        // sampled on Terrain3D to hide clipmap triangles dropped around holes.
+        var outer = new List<Vector3>(_terrainHoleBoundary);
+        outer.Sort((a, b) => Mathf.Atan2(a.Z - center.Z, a.X - center.X)
+            .CompareTo(Mathf.Atan2(b.Z - center.Z, b.X - center.X)));
+
+        // Match a circular ring to the rectangular/lattice contour by angular
+        // correspondence; inner vertices use the real tunnel mouth cross-section.
+        Vector3 forward = Vector3.Forward.Rotated(Vector3.Up, Mathf.DegToRad(EntranceYaw));
+        Vector3 side = forward.Cross(Vector3.Up).Normalized();
+        float angle = Mathf.DegToRad(Mathf.Clamp(DescentAngle, 10.0f, 42.0f));
+        float sinAngle = Mathf.Sin(angle);
+        float cosAngle = Mathf.Cos(angle);
+        Vector3 slope = forward * cosAngle + Vector3.Down * sinAngle;
+        Vector3 mouth = center - forward * HoleRadius + Vector3.Up * (TunnelRadius / cosAngle);
+        // Intersect the actual sloped tunnel cylinder with the Terrain3D
+        // surface. A horizontal cut through a sloped cylinder is an ellipse.
+        Vector3 openingCenter = mouth + slope * ((mouth.Y - center.Y) / sinAngle);
+        float openingForwardRadius = TunnelRadius / sinAngle;
+
+        int count = outer.Count;
+
+        var visual = new SurfaceTool();
+        var physical = new SurfaceTool();
+        visual.Begin(Mesh.PrimitiveType.Triangles);
+        physical.Begin(Mesh.PrimitiveType.Triangles);
+
+        for (int i = 0; i < count; i++)
+        {
+            int next = (i + 1) % count;
+            Vector3 a = outer[i] + Vector3.Up * 0.005f;
+            Vector3 b = outer[next] + Vector3.Up * 0.005f;
+            Vector3 fromCenterA = a - center;
+            Vector3 fromCenterB = b - center;
+            float thetaA = Mathf.Atan2(fromCenterA.Dot(side), fromCenterA.Dot(forward));
+            float thetaB = Mathf.Atan2(fromCenterB.Dot(side), fromCenterB.Dot(forward));
+            Vector3 ringA = openingCenter
+                + forward * (Mathf.Cos(thetaA) * openingForwardRadius)
+                + side * (Mathf.Sin(thetaA) * TunnelRadius);
+            Vector3 ringB = openingCenter
+                + forward * (Mathf.Cos(thetaB) * openingForwardRadius)
+                + side * (Mathf.Sin(thetaB) * TunnelRadius);
+
+            // Sloped triangulated roof/floor apron connecting terrain samples
+            // to the tunnel's circular cross section.
+            AddSurfaceTriangle(visual, physical, a, b, ringB);
+            AddSurfaceTriangle(visual, physical, a, ringB, ringA);
+
+        }
+
+        var rockMaterial = new StandardMaterial3D
+        {
+            AlbedoTexture = CaveTexture,
+            Uv1Triplanar = true,
+            Uv1WorldTriplanar = true,
+            Uv1Scale = new Vector3(0.25f, 0.25f, 0.25f),
+            TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
+            CullMode = BaseMaterial3D.CullModeEnum.Disabled
+        };
+        visual.GenerateNormals();
+        visual.SetMaterial(rockMaterial);
+        var transition = new MeshInstance3D { Name = "TerrainHoleTransition", Mesh = visual.Commit() };
+        AddChild(transition);
+
+        var collisionMesh = physical.Commit();
+        var collisionShape = (ConcavePolygonShape3D)collisionMesh.CreateTrimeshShape();
+        collisionShape.BackfaceCollision = true;
+        var body = new StaticBody3D
+        {
+            Name = "TerrainHoleTransitionCollision",
+            CollisionLayer = 1,
+            CollisionMask = 1,
+        };
+        body.AddChild(new CollisionShape3D { Shape = collisionShape });
+        AddChild(body);
+    }
+
+    private void AddSurfaceTriangle(SurfaceTool visual, SurfaceTool physical,
+        Vector3 a, Vector3 b, Vector3 c)
+    {
+        a -= GlobalPosition;
+        b -= GlobalPosition;
+        c -= GlobalPosition;
+        visual.AddVertex(a);
+        visual.AddVertex(b);
+        visual.AddVertex(c);
+        physical.AddVertex(a);
+        physical.AddVertex(b);
+        physical.AddVertex(c);
     }
 
     private void GrowGraph(Vector3 origin, Vector3 incoming, int depth, RandomNumberGenerator rng)

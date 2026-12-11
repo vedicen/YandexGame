@@ -4,7 +4,7 @@
 
 [node name="CSGCombiner3D" type="CSGCombiner3D" parent="." unique_id=967341512]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.3592261, 0)
-use_collision = true
+visible = false
 
 [node name="CSGBox3D" type="CSGBox3D" parent="CSGCombiner3D" unique_id=823927205]
 transform = Transform3D(1.0052471, 0, 0, 0, 1, 0, 0, 0, 1, -3.1523955, 0.18206787, 0)
