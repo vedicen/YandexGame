@@ -7,8 +7,9 @@
 [ext_resource type="Resource" uid="uid://cgktoxfse32ap" path="res://scenes/biomes/desert_biome.tres" id="7_70npj"]
 [ext_resource type="Resource" uid="uid://dww5bi2xkx47n" path="res://scenes/biomes/forest_biome.tres" id="8_7hj75"]
 [ext_resource type="Resource" uid="uid://cqux7x81khbuw" path="res://scenes/biomes/meadow_biome.tres" id="9_de42d"]
+[ext_resource type="Script" uid="uid://cwb4b4xydicms" path="res://scenes/world gen/cave/TestCave.cs" id="10_yfdfb"]
 [ext_resource type="PackedScene" uid="uid://cq43dirugvrfm" path="res://scenes/WorldLoading.tscn" id="12_world_loading"]
-[ext_resource type="Script" uid="uid://cycuijil7qfij" path="res://scenes/TerrainWorldGenerator.gd" id="13_terrain_generator"]
+[ext_resource type="Script" uid="uid://cycuijil7qfij" path="res://scenes/world gen/TerrainWorldGenerator.gd" id="13_terrain_generator"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qcxwf"]
 sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
@@ -76,3 +77,6 @@ spawn_path = NodePath("../LootChests")
 [node name="Buildings" type="Node3D" parent="." unique_id=910838948]
 
 [node name="LootChests" type="Node3D" parent="." unique_id=153940312]
+
+[node name="CaveManager" type="Node3D" parent="." unique_id=533632496]
+script = ExtResource("10_yfdfb")

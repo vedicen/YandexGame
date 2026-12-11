@@ -15,6 +15,8 @@ const REGION_REBASE_THRESHOLD := 8
 const REGION_MAP_HALF_SIZE := 16
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 const REGION_WORKER_COUNT := 3
+const CAVE_HOLE_RADIUS := 3.0
+const CAVE_HOLE_STEP := 1.0
 @export var biome_resources: Array[BiomeRes] = []
 @export_group("Noise Scale")
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
@@ -135,7 +137,31 @@ func generate_terrain(seed: int) -> void:
 	_log("Initial terrain regions generated: count=%d, seed=%d." % [
 		initial_regions.size(), seed
 	])
+	_create_cave_hole()
 	_finish_generation(true)
+
+
+func _create_cave_hole() -> void:
+	if terrain == null or terrain.data == null:
+		push_error("Cannot create cave hole: Terrain3D data is unavailable.")
+		return
+
+	var cave_manager := get_parent().get_node_or_null("CaveManager") as Node3D
+	var center := cave_manager.global_position if cave_manager != null else Vector3.ZERO
+	var points_set := 0
+	for x in range(-int(CAVE_HOLE_RADIUS), int(CAVE_HOLE_RADIUS) + 1):
+		for z in range(-int(CAVE_HOLE_RADIUS), int(CAVE_HOLE_RADIUS) + 1):
+			if Vector2(x, z).length_squared() > CAVE_HOLE_RADIUS * CAVE_HOLE_RADIUS:
+				continue
+			var point := center + Vector3(x * CAVE_HOLE_STEP, 0.0, z * CAVE_HOLE_STEP)
+			terrain.data.set_control_hole(point, true)
+			points_set += 1
+
+	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+	_log("Cave hole applied at %s, radius=%s, points=%d, verified=%s." % [
+		str(center), str(CAVE_HOLE_RADIUS), points_set,
+		str(terrain.data.get_control_hole(center))
+	])
 
 
 func set_collision_target(target: Node3D) -> bool:
