@@ -63,6 +63,27 @@ custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
 text = "Подключиться к localhost"
 
+[node name="DirectConnect" type="HBoxContainer" parent="Center/Content" unique_id=2026121201]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="AddressInput" type="LineEdit" parent="Center/Content/DirectConnect" unique_id=2026121202]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+size_flags_horizontal = 3
+placeholder_text = "IP:порт, например 192.168.1.10:7000"
+clear_button_enabled = true
+
+[node name="ConnectButton" type="Button" parent="Center/Content/DirectConnect" unique_id=2026121203]
+custom_minimum_size = Vector2(200, 44)
+layout_mode = 2
+text = "Прямое подключение"
+
+[node name="DirectConnectStatus" type="Label" parent="Center/Content" unique_id=2026121204]
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 2
+
 [node name="ServerList" type="ScrollContainer" parent="Center/Content" unique_id=1774238705]
 custom_minimum_size = Vector2(760, 430)
 layout_mode = 2

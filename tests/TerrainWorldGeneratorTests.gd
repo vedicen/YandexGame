@@ -13,7 +13,7 @@ func _initialize() -> void:
 	assert(base.get_node_or_null("PlayerSpawner") is MultiplayerSpawner,
 		"Players must use MultiplayerSpawner for consistent property synchronization.")
 
-	var generator_script := load("res://scenes/TerrainWorldGenerator.gd") as GDScript
+	var generator_script := load("res://scenes/world gen/TerrainWorldGenerator.gd") as GDScript
 	assert(generator_script != null, "Terrain generator script must load.")
 	assert(not generator_script.source_code.contains("res://demo/"),
 		"Runtime terrain generation must not depend on demo resources.")
@@ -27,12 +27,6 @@ func _initialize() -> void:
 		"Terrain generator must stream regions around the local player.")
 	assert(generator_script.source_code.contains("func _unload_distant_regions("),
 		"Terrain generator must unload distant regions to bound memory use.")
-	assert(generator_script.source_code.contains("func _rebase_region_window("),
-		"Terrain generator must rebase the finite Terrain3D region window.")
-	assert(generator_script.source_code.contains("signal world_rebased("),
-		"Terrain region rebases must be synchronized across multiplayer peers.")
-	assert(generator_script.source_code.contains("func set_world_region_offset("),
-		"Terrain generator must restore the world-space seed offset from saves.")
 	assert(generator_script.source_code.contains("REGION_RETRY_DELAY_MSEC"),
 		"Failed region generation must be rate-limited instead of retried every frame.")
 	var generator = generator_script.new()
@@ -61,34 +55,36 @@ func _initialize() -> void:
 	var first_noise: FastNoiseLite = generator.create_seeded_noise(12345)
 	var repeated_noise: FastNoiseLite = generator.create_seeded_noise(12345)
 	var different_noise: FastNoiseLite = generator.create_seeded_noise(54321)
-	generator._world_region_offset = Vector2i(12, -7)
-	assert(generator._get_world_region_location(Vector2i(-12, 7)) == Vector2i.ZERO,
-		"Rebased local coordinates must map back to their original world region.")
-	assert(generator._get_region_noise_offset(Vector2i(-12, 7)) == Vector3(256, 256, 0),
-		"Rebased regions must preserve the world-space noise offset.")
-	generator._world_region_offset = Vector2i.ZERO
 	var sample := Vector2(123.0, -456.0)
 	assert(is_equal_approx(
 		first_noise.get_noise_2dv(sample),
 		repeated_noise.get_noise_2dv(sample)),
 		"The same seed must produce the same terrain noise.")
-	var adjacent_offset_a: Vector3 = generator._get_region_noise_offset(Vector2i(-1, 0))
-	var adjacent_offset_b: Vector3 = generator._get_region_noise_offset(Vector2i(0, 0))
-	first_noise.offset = adjacent_offset_a
-	var continuous_sample_a := first_noise.get_noise_2d(256.0, 50.0)
-	first_noise.offset = adjacent_offset_b
-	var continuous_sample_b := first_noise.get_noise_2d(0.0, 50.0)
+	var adjacent_origin_a: Vector2i = generator._get_region_world_origin(Vector2i(-1, 0))
+	var adjacent_origin_b: Vector2i = generator._get_region_world_origin(Vector2i.ZERO)
+	var continuous_sample_a := first_noise.get_noise_2d(adjacent_origin_a.x + 256, 50.0)
+	var continuous_sample_b := first_noise.get_noise_2d(adjacent_origin_b.x, 50.0)
 	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
 		"Adjacent terrain regions must use continuous seeded noise coordinates.")
-	var adjacent_offset_z_a: Vector3 = generator._get_region_noise_offset(Vector2i(0, -1))
-	var adjacent_offset_z_b: Vector3 = generator._get_region_noise_offset(Vector2i(0, 0))
-	first_noise.offset = adjacent_offset_z_a
-	continuous_sample_a = first_noise.get_noise_2d(50.0, 256.0)
-	first_noise.offset = adjacent_offset_z_b
-	continuous_sample_b = first_noise.get_noise_2d(50.0, 0.0)
+	# The same local region and seed must produce the same maps on every generation.
+	var first_region_maps: Dictionary = generator._create_region_maps(
+		12345, generator._get_region_world_origin(Vector2i(1, 2)), [],
+		generator.terrain_noise_scale, generator.temperature_noise_scale,
+		generator.humidity_noise_scale
+	)
+	var same_world_region_maps: Dictionary = generator._create_region_maps(
+		12345, generator._get_region_world_origin(Vector2i(1, 2)), [],
+		generator.terrain_noise_scale, generator.temperature_noise_scale,
+		generator.humidity_noise_scale
+	)
+	assert(first_region_maps.heightmap.get_data() == same_world_region_maps.heightmap.get_data(),
+		"The same seed and world region must generate identical terrain maps.")
+	var adjacent_origin_z_a: Vector2i = generator._get_region_world_origin(Vector2i(0, -1))
+	var adjacent_origin_z_b: Vector2i = generator._get_region_world_origin(Vector2i.ZERO)
+	continuous_sample_a = first_noise.get_noise_2d(50.0, adjacent_origin_z_a.y + 256)
+	continuous_sample_b = first_noise.get_noise_2d(50.0, adjacent_origin_z_b.y)
 	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
 		"Adjacent terrain regions must use continuous seeded noise coordinates on both axes.")
-	first_noise.offset = Vector3.ZERO
 	assert(not is_equal_approx(
 		first_noise.get_noise_2dv(sample),
 		different_noise.get_noise_2dv(sample)),

@@ -1,7 +1,121 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene format=3 uid="uid://bgnhrk1udname"]
 
-[ext_resource type="Script" path="res://UI/SettingsMenu.cs" id="1"]
+[ext_resource type="Script" uid="uid://bou5ywx8i3f13" path="res://UI/SettingsMenu.cs" id="1"]
 
-[node name="SettingsMenu" type="Control"]
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_settings"]
+bg_color = Color(0.055, 0.075, 0.105, 0.98)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.22, 0.28, 0.36, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+
+[node name="SettingsMenu" type="Control" unique_id=1551269260]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 mouse_filter = 1
 script = ExtResource("1")
+
+[node name="Backdrop" type="ColorRect" parent="." unique_id=556609863]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.78)
+
+[node name="Center" type="CenterContainer" parent="." unique_id=1553988344]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="Center" unique_id=245204816]
+custom_minimum_size = Vector2(760, 500)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_settings")
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel" unique_id=966942093]
+layout_mode = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+
+[node name="Content" type="VBoxContainer" parent="Center/Panel/Margin" unique_id=1245344639]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Panel/Margin/Content" unique_id=357377914]
+layout_mode = 2
+theme_override_font_sizes/font_size = 32
+text = "Настройки"
+horizontal_alignment = 1
+
+[node name="Tabs" type="TabContainer" parent="Center/Panel/Margin/Content" unique_id=220150684]
+layout_mode = 2
+size_flags_vertical = 3
+current_tab = 0
+
+[node name="Графика" type="VBoxContainer" parent="Center/Panel/Margin/Content/Tabs" unique_id=1984419754]
+layout_mode = 2
+theme_override_constants/separation = 14
+metadata/_tab_index = 0
+
+[node name="RendererRow" type="HBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Графика" unique_id=1988170774]
+layout_mode = 2
+
+[node name="RendererLabel" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика/RendererRow" unique_id=107225027]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Графический API"
+
+[node name="RendererOption" type="OptionButton" parent="Center/Panel/Margin/Content/Tabs/Графика/RendererRow" unique_id=1227986695]
+custom_minimum_size = Vector2(390, 40)
+layout_mode = 2
+
+[node name="RendererStatus" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика" unique_id=906319022]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="RestartButton" type="Button" parent="Center/Panel/Margin/Content/Tabs/Графика" unique_id=1329626889]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+disabled = true
+text = "Перезапустить игру"
+
+[node name="DrawDistanceRow" type="HBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Графика" unique_id=1193731110]
+layout_mode = 2
+
+[node name="DrawDistanceLabel" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика/DrawDistanceRow" unique_id=779663135]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Радиус прорисовки (чанки)"
+
+[node name="DrawDistanceValue" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика/DrawDistanceRow" unique_id=1803765607]
+custom_minimum_size = Vector2(48, 0)
+layout_mode = 2
+horizontal_alignment = 2
+
+[node name="DrawDistance" type="HSlider" parent="Center/Panel/Margin/Content/Tabs/Графика" unique_id=759852036]
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 1.0
+max_value = 16.0
+value = 1.0
+
+[node name="BackButton" type="Button" parent="Center/Panel/Margin/Content" unique_id=1915194611]
+custom_minimum_size = Vector2(0, 44)
+layout_mode = 2
+text = "Назад"

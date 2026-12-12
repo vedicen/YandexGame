@@ -5,48 +5,35 @@ public partial class SettingsMenu : Control
     [Signal] public delegate void ClosedEventHandler();
     private HSlider _drawDistance;
     private Label _drawDistanceValue;
+    private OptionButton _rendererOption;
+    private Label _rendererStatus;
+    private bool _rendererChanged;
+    private Button _restartButton;
+    private bool _drawDistanceDragging;
 
     public override void _Ready()
     {
-        SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        var shade = new ColorRect { Color = new Color(0, 0, 0, 0.78f), MouseFilter = MouseFilterEnum.Stop };
-        shade.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
-        AddChild(shade);
+        _drawDistance = GetNode<HSlider>("Center/Panel/Margin/Content/Tabs/Графика/DrawDistance");
+        _drawDistanceValue = GetNode<Label>("Center/Panel/Margin/Content/Tabs/Графика/DrawDistanceRow/DrawDistanceValue");
+        _rendererOption = GetNode<OptionButton>("Center/Panel/Margin/Content/Tabs/Графика/RendererRow/RendererOption");
+        _rendererStatus = GetNode<Label>("Center/Panel/Margin/Content/Tabs/Графика/RendererStatus");
+        _restartButton = GetNode<Button>("Center/Panel/Margin/Content/Tabs/Графика/RestartButton");
 
-        var panel = new PanelContainer { CustomMinimumSize = new Vector2(700, 420),
-            Size = new Vector2(700, 420), Position = new Vector2(-350, -210) };
-        panel.SetAnchorsPreset(LayoutPreset.Center);
-        AddChild(panel);
-
-        var layout = new VBoxContainer { Theme = GetTree().Root.Theme };
-        layout.AddThemeConstantOverride("separation", 20);
-        panel.AddChild(layout);
-
-        var title = new Label { Text = "Настройки", HorizontalAlignment = HorizontalAlignment.Center };
-        title.AddThemeFontSizeOverride("font_size", 32);
-        layout.AddChild(title);
-
-        var tabs = new TabContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill };
-        layout.AddChild(tabs);
-        var graphics = new VBoxContainer { Name = "Графика" };
-        graphics.AddThemeConstantOverride("separation", 14);
-        tabs.AddChild(graphics);
-
-        var row = new HBoxContainer();
-        graphics.AddChild(row);
-        row.AddChild(new Label { Text = "Радиус прорисовки (чанки)", SizeFlagsHorizontal = Control.SizeFlags.ExpandFill });
-        _drawDistanceValue = new Label { CustomMinimumSize = new Vector2(48, 0), HorizontalAlignment = HorizontalAlignment.Right };
-        row.AddChild(_drawDistanceValue);
-
-        _drawDistance = new HSlider { MinValue = GraphicsSettings.MinChunks, MaxValue = GraphicsSettings.MaxChunks,
-            Step = 1, Value = GraphicsSettings.DrawDistanceChunks, SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        foreach (GraphicsSettings.RenderingMethod method in System.Enum.GetValues(typeof(GraphicsSettings.RenderingMethod)))
+            _rendererOption.AddItem(GraphicsSettings.GetRendererName(method), (int)method);
+        _rendererOption.Select((int)GraphicsSettings.Renderer);
+        _rendererOption.ItemSelected += OnRendererSelected;
+        UpdateRendererStatus();
+        _restartButton.Pressed += RestartGame;
+        _drawDistance.MinValue = GraphicsSettings.MinChunks;
+        _drawDistance.MaxValue = GraphicsSettings.MaxChunks;
+        _drawDistance.Value = GraphicsSettings.DrawDistanceChunks;
         _drawDistance.ValueChanged += OnDrawDistanceChanged;
-        graphics.AddChild(_drawDistance);
+        _drawDistance.DragStarted += OnDrawDistanceDragStarted;
+        _drawDistance.DragEnded += OnDrawDistanceDragEnded;
         OnDrawDistanceChanged(_drawDistance.Value);
 
-        var back = new Button { Text = "Назад", CustomMinimumSize = new Vector2(0, 44) };
-        back.Pressed += Close;
-        layout.AddChild(back);
+        GetNode<Button>("Center/Panel/Margin/Content/BackButton").Pressed += Close;
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)
@@ -70,6 +57,64 @@ public partial class SettingsMenu : Control
     {
         int chunks = Mathf.Clamp((int)value, GraphicsSettings.MinChunks, GraphicsSettings.MaxChunks);
         _drawDistanceValue.Text = chunks.ToString();
+        if (!_drawDistanceDragging)
+            GraphicsSettings.DrawDistanceChunks = chunks;
+    }
+
+    private void OnDrawDistanceDragStarted() => _drawDistanceDragging = true;
+
+    private void OnDrawDistanceDragEnded(bool _)
+    {
+        _drawDistanceDragging = false;
+        int chunks = Mathf.Clamp((int)_drawDistance.Value, GraphicsSettings.MinChunks, GraphicsSettings.MaxChunks);
         GraphicsSettings.DrawDistanceChunks = chunks;
+    }
+
+    private void OnRendererSelected(long index)
+    {
+        var method = (GraphicsSettings.RenderingMethod)_rendererOption.GetItemId((int)index);
+        _rendererChanged = method != GraphicsSettings.Renderer;
+        GraphicsSettings.Renderer = method;
+        UpdateRendererStatus();
+    }
+
+    private void UpdateRendererStatus()
+    {
+        if (_rendererStatus == null) return;
+        _rendererStatus.Text = _rendererChanged
+            ? "Графический API сохранён. Нажмите «Перезапустить игру», чтобы применить выбор."
+            : "Для старых видеокарт попробуйте Vulkan или Compatibility (OpenGL). При перезапуске текущая сессия завершится; мир хоста будет сохранён.";
+        _restartButton?.SetDisabled(!_rendererChanged);
+    }
+
+    private async void RestartGame()
+    {
+        _restartButton.Disabled = true;
+        _rendererStatus.Text = "Перезапуск игры…";
+        if (GetTree().CurrentScene is NetworkManager manager &&
+            Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer() &&
+            WorldSaveStore.ActiveSlot > 0)
+        {
+            _rendererStatus.Text = "Сохранение мира…";
+            Hide();
+            await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+            if (!await manager.SaveActiveWorld())
+            {
+                Show();
+                _rendererStatus.Text = "Не удалось сохранить мир; перезапуск отменён.";
+                _restartButton.Disabled = false;
+                return;
+            }
+        }
+
+        long processId = GraphicsSettings.RestartGame(GetTree());
+        if (processId <= 0)
+        {
+            Show();
+            _rendererStatus.Text = "Не удалось запустить новую копию игры. Закройте её и запустите снова вручную.";
+            _restartButton.Disabled = false;
+            return;
+        }
+        _rendererStatus.Text = "Перезапуск игры…";
     }
 }

@@ -11,6 +11,8 @@ public partial class NetworkGameMenu : Control
     private VBoxContainer _servers;
     private Label _status;
     private Button _refreshButton;
+    private LineEdit _addressInput;
+    private Label _directConnectStatus;
     private int _scanGeneration;
 
     [Export] public PackedScene ServerListItemScene { get; set; }
@@ -20,11 +22,65 @@ public partial class NetworkGameMenu : Control
         _servers = GetNode<VBoxContainer>("Center/Content/ServerList/Servers");
         _status = GetNode<Label>("Center/Content/Status");
         _refreshButton = GetNode<Button>("Center/Content/Actions/RefreshButton");
+        _addressInput = GetNode<LineEdit>("Center/Content/DirectConnect/AddressInput");
+        _directConnectStatus = GetNode<Label>("Center/Content/DirectConnectStatus");
         GetNode<Button>("Center/Content/Actions/BackButton").Pressed += () => BackPressed?.Invoke();
         GetNode<Button>("Center/Content/Actions/LocalhostButton").Pressed +=
             () => ServerSelected?.Invoke("127.0.0.1");
+        GetNode<Button>("Center/Content/DirectConnect/ConnectButton").Pressed += ConnectDirectly;
+        _addressInput.TextSubmitted += _ => ConnectDirectly();
         _refreshButton.Pressed += RefreshServers;
         RefreshServers();
+    }
+
+    private void ConnectDirectly()
+    {
+        string address = _addressInput.Text.Trim();
+        if (!TryValidateAddress(address, out string error))
+        {
+            _directConnectStatus.Text = error;
+            return;
+        }
+
+        _directConnectStatus.Text = $"Подключение к {address}…";
+        ServerSelected?.Invoke(address);
+    }
+
+    private static bool TryValidateAddress(string address, out string error)
+    {
+        error = "Укажите адрес в формате IP:порт, например 192.168.1.10:7000.";
+        string host;
+        string portText;
+        if (address.StartsWith("[", StringComparison.Ordinal))
+        {
+            int closingBracket = address.IndexOf(']');
+            if (closingBracket <= 1 || closingBracket + 2 >= address.Length || address[closingBracket + 1] != ':')
+                return false;
+            host = address[1..closingBracket];
+            portText = address[(closingBracket + 2)..];
+            if (!IPAddress.TryParse(host, out IPAddress parsed) || parsed.AddressFamily != AddressFamily.InterNetworkV6)
+            {
+                error = "IPv6-адрес нужно указывать в квадратных скобках, например [::1]:7000.";
+                return false;
+            }
+        }
+        else
+        {
+            int separator = address.LastIndexOf(':');
+            if (separator <= 0 || separator == address.Length - 1 || address.IndexOf(':') != separator)
+                return false;
+            host = address[..separator].Trim();
+            portText = address[(separator + 1)..].Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(host) || !int.TryParse(portText, out int port) || port is < 1 or > 65535)
+        {
+            error = "Проверьте адрес и порт (порт должен быть от 1 до 65535).";
+            return false;
+        }
+
+        error = "";
+        return true;
     }
 
     private async void RefreshServers()

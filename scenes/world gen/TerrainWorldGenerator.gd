@@ -1,8 +1,8 @@
 extends Node
 
 signal terrain_generated(success: bool)
-signal world_rebased(region_shift: Vector2i)
-signal world_rebase_requested(region_center: Vector2i)
+signal terrain_region_requested(region_location: Vector2i)
+signal remote_terrain_region_generated(peer_id: int, region_location: Vector2i, height_data: PackedByteArray, control_data: PackedByteArray)
 
 const REGION_SIZE := Terrain3D.SIZE_256
 const INITIAL_REGION_RADIUS := 1
@@ -10,9 +10,6 @@ var stream_region_radius := 10
 var unload_region_radius := 11
 const STREAM_CHECK_INTERVAL := 0.25
 const REGION_RETRY_DELAY_MSEC := 5000
-const INITIAL_NOISE_OFFSET := REGION_SIZE
-const REGION_REBASE_THRESHOLD := 8
-const REGION_MAP_HALF_SIZE := 16
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 const REGION_WORKER_COUNT := 3
 const MIN_CAVE_HOLE_RADIUS := 3.0
@@ -34,15 +31,13 @@ var _humidity_noise: FastNoiseLite
 var _biome_nodes: Dictionary = {}
 var _hidden_behind_regions: Dictionary = {}
 var _collision_target: Node3D
-var _world_region_offset := Vector2i.ZERO
-var _pending_rebase_shift := Vector2i.ZERO
-var _rebase_request_pending := false
 var _streaming := false
 var _view_distance_changed_while_streaming := false
 var _view_distance_revision := 0
 var _stream_check_elapsed := 0.0
-var _rebase_request_elapsed := 0.0
 var _region_retry_after: Dictionary = {}
+var _host_chunk_streaming_enabled := false
+var _remote_requested_regions: Dictionary = {}
 @onready var loading_screen: CanvasLayer = get_node("../WorldLoading")
 @onready var progress_bar: ProgressBar = get_node("../WorldLoading/Center/Panel/Content/Progress")
 @onready var status_label: Label = get_node("../WorldLoading/Center/Panel/Content/Status")
@@ -56,22 +51,9 @@ func _process(delta: float) -> void:
 	if _stream_check_elapsed < STREAM_CHECK_INTERVAL:
 		return
 	_stream_check_elapsed = 0.0
-	if _rebase_request_pending:
-		_rebase_request_elapsed += delta
-		if _rebase_request_elapsed >= 1.0:
-			_rebase_request_pending = false
-			_rebase_request_elapsed = 0.0
 	_update_behind_camera_regions()
 
 	var center := _get_target_region_location()
-	if _needs_region_rebase(center):
-		if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
-			if not _rebase_request_pending:
-				_rebase_request_pending = true
-				_rebase_request_elapsed = 0.0
-				world_rebase_requested.emit(center)
-			return
-		center = _rebase_region_window(center)
 	_stream_around(center)
 
 
@@ -271,9 +253,6 @@ func set_collision_target(target: Node3D) -> bool:
 		str(target.get_path()), str(target.global_position), terrain.collision_radius
 	])
 	var center := _get_target_region_location()
-	if _needs_region_rebase(center) and \
-		(not multiplayer.has_multiplayer_peer() or multiplayer.is_server()):
-		center = _rebase_region_window(center)
 	_stream_around(center)
 	return true
 
@@ -295,21 +274,63 @@ func set_view_distance_chunks(chunks: int) -> void:
 		_stream_around(center)
 
 
-func set_world_region_offset(offset: Vector2i) -> bool:
-	if terrain != null:
-		_log("ERROR: Cannot change world offset after terrain generation.")
-		return false
-	_world_region_offset = offset
-	_log("Initial world region offset set: %s." % str(offset))
-	return true
-
-
-func get_world_region_offset() -> Vector2i:
-	return _world_region_offset
-
-
 func get_region_location_for_world_position(position: Vector3) -> Vector2i:
 	return terrain.data.get_region_location(position)
+
+
+func set_host_chunk_streaming_enabled(enabled: bool) -> void:
+	_host_chunk_streaming_enabled = enabled
+	if enabled and is_instance_valid(_collision_target):
+		_stream_around(_get_target_region_location())
+
+
+func generate_remote_region_for_peer(peer_id: int, region_location: Vector2i) -> void:
+	if terrain == null or _terrain_noise == null:
+		return
+	var worker := Thread.new()
+	var error := worker.start(_create_region_maps.bind(
+		generated_seed, region_location * REGION_SIZE, _get_biome_climate_config(),
+		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
+	))
+	if error != OK:
+		return
+	while worker.is_alive():
+		await get_tree().process_frame
+	var maps: Dictionary = worker.wait_to_finish()
+	var heightmap: Image = maps.get("heightmap")
+	var control_map: Image = maps.get("controlmap")
+	if heightmap == null or control_map == null:
+		return
+	remote_terrain_region_generated.emit(
+		peer_id, region_location,
+		heightmap.get_data().compress(FileAccess.COMPRESSION_DEFLATE),
+		control_map.get_data().compress(FileAccess.COMPRESSION_DEFLATE)
+	)
+
+
+func import_remote_region(
+	region_location: Vector2i,
+	height_data: PackedByteArray,
+	control_data: PackedByteArray
+) -> void:
+	if not _remote_requested_regions.has(region_location):
+		return
+	_remote_requested_regions.erase(region_location)
+	var expected_bytes := REGION_SIZE * REGION_SIZE * 4
+	var height_bytes := height_data.decompress(expected_bytes, FileAccess.COMPRESSION_DEFLATE)
+	var control_bytes := control_data.decompress(expected_bytes, FileAccess.COMPRESSION_DEFLATE)
+	if height_bytes.size() != expected_bytes or control_bytes.size() != expected_bytes:
+		return
+	var heightmap := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, height_bytes)
+	var control_map := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, control_bytes)
+	_import_region_maps(region_location, {
+		"heightmap": heightmap,
+		"controlmap": control_map
+	})
+
+
+func reject_remote_region(region_location: Vector2i) -> void:
+	_remote_requested_regions.erase(region_location)
 
 
 func _get_target_region_location() -> Vector2i:
@@ -327,7 +348,7 @@ func _generate_region(region_location: Vector2i) -> bool:
 	var worker := Thread.new()
 	var start_error := worker.start(_create_region_maps.bind(
 		generated_seed,
-		_get_region_noise_offset(region_location),
+		_get_region_world_origin(region_location),
 		_get_biome_climate_config(),
 		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
 	))
@@ -374,7 +395,7 @@ func _generate_region_batch(locations: Array[Vector2i], respect_view_distance :=
 				continue
 			var thread := Thread.new()
 			var error := thread.start(_create_region_maps.bind(
-				generated_seed, _get_region_noise_offset(location), climate_config,
+				generated_seed, _get_region_world_origin(location), climate_config,
 				terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
 			))
 			if error != OK:
@@ -426,26 +447,26 @@ func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
 
 func _create_region_maps(
 	seed: int,
-	noise_offset: Vector3,
+	world_origin: Vector2i,
 	climate_config: Array,
 	height_scale: float,
 	temperature_scale: float,
 	humidity_scale: float
 ) -> Dictionary:
 	var height_noise := create_seeded_noise(seed, height_scale)
-	height_noise.offset = noise_offset
-	var heightmap := height_noise.get_image(REGION_SIZE, REGION_SIZE, false, false, false)
 	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_scale)
 	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_scale)
-	temperature_noise.offset = noise_offset
-	humidity_noise.offset = noise_offset
+	var heightmap := Image.create(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
 	var control_map := Image.create(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
 	var control_bytes := PackedByteArray()
 	control_bytes.resize(4)
 	for z in range(REGION_SIZE):
 		for x in range(REGION_SIZE):
-			var temperature := (temperature_noise.get_noise_2d(x, z) + 1.0) * 0.5
-			var humidity := (humidity_noise.get_noise_2d(x, z) + 1.0) * 0.5
+			var world_x := world_origin.x + x
+			var world_z := world_origin.y + z
+			heightmap.set_pixel(x, z, Color(height_noise.get_noise_2d(world_x, world_z), 0.0, 0.0, 1.0))
+			var temperature := (temperature_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
+			var humidity := (humidity_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
 			var texture_id := _get_configured_biome_id(temperature, humidity, climate_config)
 			control_bytes.encode_u32(0, (texture_id & 0x1f) << 27)
 			control_map.set_pixel(x, z, Color(control_bytes.decode_float(0), 0.0, 0.0, 1.0))
@@ -484,8 +505,6 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 	terrain.add_child(biome_root)
 	_biome_nodes[region_location] = biome_root
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
-	_temperature_noise.offset = _get_region_noise_offset(region_location)
-	_humidity_noise.offset = _get_region_noise_offset(region_location)
 	for biome_index in range(biome_resources.size()):
 		var biome := biome_resources[biome_index]
 		if biome == null:
@@ -505,7 +524,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			if mesh == null:
 				continue
 			var structure_id := biome_index * 1000 + structure_index
-			var count := _get_structure_count_for_region(definition.density, _get_world_region_location(region_location), structure_id)
+			var count := _get_structure_count_for_region(definition.density, region_location, structure_id)
 			if count <= 0:
 				continue
 			var rng := RandomNumberGenerator.new()
@@ -518,9 +537,10 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 						return
 				var x := rng.randf_range(0.0, REGION_SIZE)
 				var z := rng.randf_range(0.0, REGION_SIZE)
-				var candidate_region := terrain.data.get_region_location(region_origin + Vector3(x, 0.0, z))
+				var candidate_position := region_origin + Vector3(x, 0.0, z)
+				var candidate_region := terrain.data.get_region_location(candidate_position)
 				if candidate_region != region_location or \
-					terrain.data.get_control_base_id(region_origin + Vector3(x, 0.0, z)) != biome_index:
+					terrain.data.get_control_base_id(candidate_position) != biome_index:
 					continue
 				var ground := terrain.data.get_height(region_origin + Vector3(x, 0, z))
 				var scale := rng.randf_range(0.85, 1.15)
@@ -647,143 +667,8 @@ func _has_active_region(region_location: Vector2i) -> bool:
 	return false
 
 
-func _get_region_noise_offset(region_location: Vector2i) -> Vector3:
-	var world_location := _get_world_region_location(region_location)
-	return Vector3(
-		world_location.x * REGION_SIZE + INITIAL_NOISE_OFFSET,
-		world_location.y * REGION_SIZE + INITIAL_NOISE_OFFSET,
-		0
-	)
-
-
-func _get_world_region_location(local_region_location: Vector2i) -> Vector2i:
-	return local_region_location + _world_region_offset
-
-
-func _needs_region_rebase(center: Vector2i) -> bool:
-	return abs(center.x) >= REGION_REBASE_THRESHOLD or \
-		abs(center.y) >= REGION_REBASE_THRESHOLD
-
-
-func _rebase_region_window(center: Vector2i) -> Vector2i:
-	if not _needs_region_rebase(center):
-		return center
-
-	if _streaming:
-		_pending_rebase_shift += center
-		return center
-
-	if not _apply_world_rebase(center):
-		return center
-	return Vector2i.ZERO
-
-
-func apply_world_rebase(shift: Vector2i) -> bool:
-	if shift == Vector2i.ZERO:
-		_log("ERROR: Ignoring empty world rebase shift.")
-		return false
-	if _streaming:
-		if _pending_rebase_shift == Vector2i.ZERO:
-			_pending_rebase_shift = shift
-		_rebase_request_pending = false
-		_log("World rebase queued until current region generation completes: %s." % str(shift))
-		return true
-	return _apply_world_rebase(shift)
-
-
-func rebase_world_at(region_center: Vector2i) -> bool:
-	if not _needs_region_rebase(region_center):
-		return false
-	return apply_world_rebase(region_center)
-
-
-func _apply_world_rebase(shift: Vector2i) -> bool:
-	_restore_all_hidden_regions()
-	var active_regions: Array[Terrain3DRegion] = terrain.data.get_regions_active()
-	var snapshots: Array[Dictionary] = []
-	for region in active_regions:
-		var new_location := region.location - shift
-		if new_location.x < -REGION_MAP_HALF_SIZE or \
-			new_location.x >= REGION_MAP_HALF_SIZE or \
-			new_location.y < -REGION_MAP_HALF_SIZE or \
-			new_location.y >= REGION_MAP_HALF_SIZE:
-			_log("Dropping distant region %s outside rebased Terrain3D window at %s." % [
-				str(region.location), str(new_location)
-			])
-			continue
-		snapshots.append({
-			"location": new_location,
-			"height_map": region.height_map,
-			"control_map": region.control_map,
-			"color_map": region.color_map,
-			"instances": region.instances,
-			"height_range": region.height_range,
-			"region_size": region.region_size,
-			"vertex_spacing": region.vertex_spacing
-		})
-
-	for region_location in _biome_nodes.keys():
-		var biome_root: Node3D = _biome_nodes[region_location]
-		var new_location: Vector2i = region_location - shift
-		if new_location.x < -REGION_MAP_HALF_SIZE or \
-			new_location.x >= REGION_MAP_HALF_SIZE or \
-			new_location.y < -REGION_MAP_HALF_SIZE or \
-			new_location.y >= REGION_MAP_HALF_SIZE:
-			biome_root.queue_free()
-			_biome_nodes.erase(region_location)
-		else:
-			_biome_nodes.erase(region_location)
-			_biome_nodes[new_location] = biome_root
-			biome_root.position.x -= shift.x * REGION_SIZE
-			biome_root.position.z -= shift.y * REGION_SIZE
-
-	for region in active_regions:
-		terrain.data.remove_region(region, false)
-
-	for snapshot in snapshots:
-		var shifted_region := Terrain3DRegion.new()
-		shifted_region.location = snapshot["location"]
-		shifted_region.region_size = snapshot["region_size"]
-		shifted_region.vertex_spacing = snapshot["vertex_spacing"]
-		shifted_region.height_map = snapshot["height_map"]
-		shifted_region.control_map = snapshot["control_map"]
-		shifted_region.color_map = snapshot["color_map"]
-		shifted_region.instances = snapshot["instances"]
-		shifted_region.height_range = snapshot["height_range"]
-		var add_error: Error = terrain.data.add_region(shifted_region, false)
-		if add_error != OK:
-			_log("ERROR: Failed to rebase terrain region to %s: %s." % [
-				str(snapshot["location"]), error_string(add_error)
-			])
-			return false
-
-	_shift_world_nodes(shift)
-	_world_region_offset += shift
-	_region_retry_after.clear()
-	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
-	terrain.collision.update(Vector2i(2147483647, 2147483647), true)
-	_rebase_request_pending = false
-	_log("Terrain region window rebased: shift=%s, world_offset=%s, center=%s." % [
-		str(shift), str(_world_region_offset), str(_get_target_region_location())
-	])
-	world_rebased.emit(shift)
-	return true
-
-
-func _shift_world_nodes(region_shift: Vector2i) -> void:
-	var world_root := get_tree().current_scene
-	if world_root == null:
-		_log("ERROR: Cannot shift world nodes: current scene is missing.")
-		return
-
-	var shift := Vector3(
-		region_shift.x * REGION_SIZE,
-		0,
-		region_shift.y * REGION_SIZE
-	)
-	for child in world_root.get_children():
-		if child is Node3D:
-			child.global_position -= shift
+func _get_region_world_origin(region_location: Vector2i) -> Vector2i:
+	return region_location * REGION_SIZE
 
 
 func _get_regions_in_radius(center: Vector2i, radius: int) -> Array[Vector2i]:
@@ -820,12 +705,21 @@ func _stream_around(center: Vector2i) -> void:
 		if abs(region_location.x - center.x) > stream_region_radius or \
 			abs(region_location.y - center.y) > stream_region_radius:
 			continue
-		if _has_active_region(region_location) or _hidden_behind_regions.has(region_location):
+		if _has_active_region(region_location) or _hidden_behind_regions.has(region_location) or \
+			_remote_requested_regions.has(region_location):
 			continue
 		var retry_after: int = _region_retry_after.get(region_location, 0)
 		if Time.get_ticks_msec() >= retry_after:
 			pending_regions.append(region_location)
 	_sort_regions_by_distance(pending_regions, _get_target_region_location())
+	if _host_chunk_streaming_enabled and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
+		for i in range(mini(pending_regions.size(), REGION_WORKER_COUNT)):
+			var requested_region := pending_regions[i]
+			_remote_requested_regions[requested_region] = true
+			terrain_region_requested.emit(requested_region)
+		_unload_distant_regions(_get_target_region_location())
+		_streaming = false
+		return
 	var failed_regions := await _generate_region_batch(pending_regions)
 	for region_location in pending_regions:
 		if failed_regions.has(region_location):
@@ -845,22 +739,8 @@ func _stream_around(center: Vector2i) -> void:
 			_stream_around(_get_target_region_location())
 			return
 
-	if _pending_rebase_shift != Vector2i.ZERO:
-		var pending_shift := _pending_rebase_shift
-		_pending_rebase_shift = Vector2i.ZERO
-		if _apply_world_rebase(pending_shift) and is_instance_valid(_collision_target):
-			center = _get_target_region_location()
-
 	if is_instance_valid(_collision_target):
 		var current_center := _get_target_region_location()
-		if _needs_region_rebase(current_center):
-			if multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
-				if not _rebase_request_pending:
-					_rebase_request_pending = true
-					_rebase_request_elapsed = 0.0
-					world_rebase_requested.emit(current_center)
-				return
-			current_center = _rebase_region_window(current_center)
 		if current_center != center:
 			_stream_around(current_center)
 
@@ -885,6 +765,10 @@ func _unload_distant_regions(center: Vector2i) -> void:
 		if abs(region_location.x - center.x) > unload_region_radius or \
 			abs(region_location.y - center.y) > unload_region_radius:
 			_region_retry_after.erase(region_location)
+	for region_location in _remote_requested_regions.keys():
+		if abs(region_location.x - center.x) > unload_region_radius or \
+			abs(region_location.y - center.y) > unload_region_radius:
+			_remote_requested_regions.erase(region_location)
 	for region_location in _biome_nodes.keys():
 		if abs(region_location.x - center.x) > unload_region_radius or \
 			abs(region_location.y - center.y) > unload_region_radius:
