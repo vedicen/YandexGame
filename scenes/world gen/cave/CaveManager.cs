@@ -7,6 +7,8 @@ public partial class CaveManager : Node3D
     private const string CaveEntranceScenePath = "res://models/enviroment/caves/enters/CaveEnterance.tscn";
 
     [Export] public Texture2D CaveTexture { get; set; } = GD.Load<Texture2D>("res://textures/dirt.jpeg");
+    [Export(PropertyHint.Range, "0.01,10,0.01")]
+    public float TextureScale { get; set; } = 0.05f;
     [Export] public float TunnelRadius { get; set; } = 2.5f;
     // Глубина первого спуска по вертикали
     [Export] public float InitialDescentLength { get; set; } = 10.0f;
@@ -23,7 +25,7 @@ public partial class CaveManager : Node3D
     [Export] public int Seed { get; set; } = 0;
     [Export] public float CurveAmount { get; set; } = 5.0f;
     // Воксель туннеля: больше = меньше треугольников в коллизии
-    [Export] public float TunnelCellSize { get; set; } = 2f;
+    [Export] public float TunnelCellSize { get; set; } = 1.5f;
     // Воксель входа: меньше = глаже стык с землёй
     [Export] public float EntranceCellSize { get; set; } = 0.2f;
     // Воксель КОЛЛИЗИИ входа: на внешний вид не влияет
@@ -461,13 +463,13 @@ public partial class CaveManager : Node3D
         }
     }
 
-    private static StandardMaterial3D RockMaterial(Texture2D texture) => new()
+    private StandardMaterial3D RockMaterial(Texture2D texture) => new()
     {
         AlbedoTexture = texture,
         // Трипланар: UV не нужны, швов на стыках нет
         Uv1Triplanar = true,
         Uv1WorldTriplanar = true,
-        Uv1Scale = new Vector3(0.25f, 0.25f, 0.25f),
+        Uv1Scale = Vector3.One * TextureScale,
         TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
         CullMode = BaseMaterial3D.CullModeEnum.Disabled
     };
