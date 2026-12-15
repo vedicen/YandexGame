@@ -1,0 +1,31 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Bark"]
+albedo_color = Color(0.32, 0.145, 0.065, 1)
+
+[sub_resource type="StandardMaterial3D" id="Cut"]
+albedo_color = Color(0.87, 0.61, 0.33, 1)
+
+[sub_resource type="CylinderMesh" id="Trunk"]
+material = SubResource("Bark")
+top_radius = 0.145
+bottom_radius = 0.16
+height = 0.62
+radial_segments = 9
+
+[sub_resource type="CylinderMesh" id="Heart"]
+material = SubResource("Cut")
+top_radius = 0.12
+bottom_radius = 0.13
+height = 0.625
+radial_segments = 9
+
+[node name="Wood" type="Node3D"]
+
+[node name="Log" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.17, 0)
+rotation = Vector3(0, 0, 1.570796)
+mesh = SubResource("Trunk")
+
+[node name="Cut" type="MeshInstance3D" parent="Log"]
+mesh = SubResource("Heart")

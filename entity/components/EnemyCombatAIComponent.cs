@@ -40,7 +40,7 @@ public partial class EnemyCombatAIComponent : Node
 
         _navigationAgent = _owner.GetNodeOrNull<NavigationAgent3D>("NavigationAgent3D");
         if (_navigationAgent == null)
-            GameLogger.Warning("EnemyCombatAIComponent", $"Enemy '{_owner.Name}' has no NavigationAgent3D; combat movement will be direct.");
+            GameLogger.Warning("EnemyCombatAIComponent", $"Enemy '{_owner.Name}' has no NavigationAgent3D.");
 
         if (BowMinRange < 0 || BowMaxRange <= BowMinRange)
             GameLogger.Error("EnemyCombatAIComponent", $"EnemyCombatAIComponent on '{_owner.Name}' requires BowMaxRange to be greater than BowMinRange.");
@@ -250,17 +250,7 @@ public partial class EnemyCombatAIComponent : Node
 
     private void MoveToward(Vector3 targetPosition)
     {
-        if (_navigationAgent != null &&
-            _navigationAgent.TargetPosition.DistanceSquaredTo(targetPosition) > 0.25f)
-            _navigationAgent.TargetPosition = targetPosition;
-
-        Vector3 nextPosition = _navigationAgent?.GetNextPathPosition() ?? targetPosition;
-        Vector3 direction = nextPosition - _owner.GlobalPosition;
-        direction.Y = 0.0f;
-        if (direction.LengthSquared() < 0.001f)
-            direction = targetPosition - _owner.GlobalPosition;
-
-        MoveInDirection(direction);
+        MoveInDirection(EnemyAIComponent.PathDirection(_navigationAgent, _owner.GlobalPosition, targetPosition));
     }
 
     private void MoveAwayFrom(Vector3 targetOffset)
@@ -271,7 +261,7 @@ public partial class EnemyCombatAIComponent : Node
             return;
         }
 
-        MoveInDirection(-targetOffset);
+        MoveToward(_owner.GlobalPosition - targetOffset.Normalized() * 4f);
     }
 
     private void MoveInDirection(Vector3 direction)

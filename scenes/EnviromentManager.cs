@@ -43,6 +43,7 @@ public partial class EnviromentManager : Node
 	public override void _Process(double delta)
 	{
 		if (!_running) return;
+		if (Multiplayer.IsServer()) GetParent<NetworkManager>().Harvest.Advance(delta);
 		Seconds = (Seconds + delta) % DayLength;
 		UpdateLighting();
 		if (Multiplayer.IsServer() && (_syncElapsed += delta) >= 30)

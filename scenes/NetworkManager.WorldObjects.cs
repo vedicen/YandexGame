@@ -3,6 +3,46 @@ using System.Collections.Generic;
 
 public partial class NetworkManager
 {
+	public HarvestSystem Harvest { get; private set; }
+
+	private void GiveStarterAxe(Player player, string nickname)
+	{
+		// Also covers existing worlds, once per player, after inventory restoration.
+		var inventory = player?.Inventory;
+		if (inventory == null || !WorldSaveStore.ActiveWorld.StarterAxes.Add(
+			NicknameManager.Normalize(nickname).ToUpperInvariant())) return;
+		var axe = GD.Load<Tool>("res://inventory/items/equips/axe.tres");
+		int free = -1;
+		for (int i = 0; i < inventory.ItemSlotEnd; i++)
+		{
+			if (inventory.Slots[i]?.Item == axe) return;
+			if (free < 0 && i >= inventory.FirstItemSlot && inventory.Slots[i]?.Item == null)
+				free = i;
+		}
+		if (free < 0)
+			DropResource(axe, 1, player.GlobalPosition + Vector3.Up);
+		else
+		{
+			inventory.Slots[free] = new Stack { Item = axe, ItemCount = 1 };
+			inventory.NotifyChanged();
+		}
+	}
+
+	internal void BroadcastHarvest(string change, Vector3 direction)
+	{
+		foreach (long peer in _worldReadyPeers)
+			Harvest.SendChange(peer, change, direction);
+	}
+
+	internal void DropResource(Item item, int count, Vector3 position)
+	{
+		// Terrain3D's dynamic physics only follows the local camera.
+		float height = TerrainGenerator.Call("get_height_at", position).AsSingle();
+		if (float.IsFinite(height)) position.Y = height + 0.08f;
+		var pickup = CreatePickup($"Harvest_{System.Guid.NewGuid():N}", item.ResourcePath, count, position);
+		if (pickup != null) PublishPickup(pickup);
+	}
+
 	public List<WorldSaveStore.BuildingData> CaptureBuildings()
 	{
 		var savedBuildings = new List<WorldSaveStore.BuildingData>();
@@ -67,6 +107,7 @@ public partial class NetworkManager
 		if (scene == null || item == null) return null;
 		PickUpObj pickup = scene.Instantiate<PickUpObj>();
 		pickup.Name = name;
+		if (name.StartsWith("Harvest_", System.StringComparison.Ordinal)) pickup.ApplyGravity = false;
 		pickup.Slot = new Stack { Item = item, ItemCount = count };
 		AddChild(pickup, true);
 		pickup.GlobalPosition = position;

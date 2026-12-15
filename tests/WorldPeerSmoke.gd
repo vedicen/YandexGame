@@ -8,11 +8,11 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() != 1 or args[0] not in ["host", "client"] or not OS.get_user_data_dir().begins_with("/tmp/yg-peer-"):
-		push_error("Use an isolated /tmp/yg-peer-* profile and pass -- host or -- client.")
+	if args.size() != 1 or args[0] not in ["host", "client", "reload"] or not OS.get_user_data_dir().begins_with("/tmp/yg-peer-"):
+		push_error("Use an isolated /tmp/yg-peer-* profile and pass -- host, -- client or -- reload.")
 		quit(1)
 		return
-	var host := args[0] == "host"
+	var host := args[0] != "client"
 	var settings := ConfigFile.new()
 	settings.set_value("graphics", "draw_distance_chunks", 1)
 	settings.save("user://settings.cfg")
@@ -20,7 +20,9 @@ func _run() -> void:
 	root.add_child(menu)
 	current_scene = menu
 	menu.find_child("NicknameField", true, false).text = "TestHost" if host else "TestGuest"
-	if host:
+	if args[0] == "reload":
+		menu.LoadWorld(1)
+	elif host:
 		menu.ShowSaveSelection()
 		menu.find_child("EmptyButton", true, false).pressed.emit()
 		menu.find_child("WorldSeed", true, false).text = "1843288680"
@@ -35,10 +37,23 @@ func _run() -> void:
 	var players = world.get_node("Players")
 	var enemies = world.get_node("Enemies")
 	await generator.terrain_generated
+	if args[0] == "reload":
+		await create_timer(0.5).timeout
+		var saved_tree := _tree_body(world)
+		assert(saved_tree.is_shape_owner_disabled(saved_tree.shape_find_owner(0)))
+		assert(get_nodes_in_group("pickups").any(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/wood.tres") and n.Slot.ItemCount in [3, 4]))
+		var slots = players.get_node("1/EquipmentComponent").Slots
+		assert(slots.filter(func(s): return s and s.Item == preload("res://inventory/items/equips/axe.tres")).size() == 1)
+		print("PEER OK: reload")
+		quit()
+		return
 	if host:
 		await create_timer(0.5).timeout
 		assert(clock.SetTime(2300))
 		world.get_node("EntitySpawnerManager").SpawnInterval = 1
+		await _chop(world)
+		assert(_tree_body(world).is_shape_owner_disabled(_tree_body(world).shape_find_owner(0)))
+		world.RequestSaveWorld()
 		print("HOST READY")
 	var deadline := Time.get_ticks_msec() + 20000
 	while players.get_child_count() < 2 or enemies.get_child_count() == 0:
@@ -52,7 +67,39 @@ func _run() -> void:
 	assert(generator.terrain.collision_target == local_player.get_node("CameraPivot/SpringArm3D/Camera3D"))
 	assert(clock.Seconds == 2300)
 	assert(enemies.get_child(0).is_multiplayer_authority() == host)
+	var inventory = local_player.get_node("EquipmentComponent")
+	assert(inventory.Slots.any(func(slot): return slot and slot.Item == preload("res://inventory/items/equips/axe.tres")))
+	var body := _tree_body(world)
+	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)))
+	assert(body.get_children().any(func(n): return n is StaticBody3D))
+	assert(get_nodes_in_group("pickups").any(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/wood.tres") and n.Slot.ItemCount in [3, 4]))
+	if host:
+		await create_timer(1.0).timeout
+		await _chop(world, 1)
+	else:
+		await create_timer(2.0).timeout
+	assert(not body.get_children().any(func(n): return n is StaticBody3D))
 	print("PEER OK: ", args[0])
 	if host:
 		await create_timer(2.0).timeout
 	quit()
+
+
+func _tree_body(world: Node) -> StaticBody3D:
+	return world.get_node("TerrainGenerator/Terrain3D/Biome_0_0/StructureBatch_2_0/StructureCollisions")
+
+
+func _chop(world: Node, hits := 4) -> void:
+	var body := _tree_body(world)
+	var tree := body.shape_owner_get_transform(body.shape_find_owner(0))
+	var tool = preload("res://inventory/items/equips/axe.tres")
+	var axe = tool.HandItemScene.instantiate()
+	axe.position = body.to_global(tree.origin - tree.basis.y * 2.98)
+	world.add_child(axe)
+	axe.ConfigureCombat(world.get_node("Players/1"), tool)
+	for i in hits:
+		axe.BeginSwing()
+		await create_timer(0.18).timeout
+		axe.EndSwing()
+		await create_timer(0.12).timeout
+	axe.queue_free()

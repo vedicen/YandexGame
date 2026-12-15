@@ -1,0 +1,22 @@
+[gd_scene format=3 uid="uid://u1y1bu4go5nf"]
+
+[ext_resource type="PackedScene" uid="uid://dh24krq446n4g" path="res://inventory/equipment/handitem/weapons/melee_weapon/weapon_scene.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://inventory/models/axe_model.tscn" id="2"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_u73xi"]
+size = Vector3(0.5029297, 0.4296875, 0.29296875)
+
+[node name="Axe" unique_id=803297997 instance=ExtResource("1")]
+
+[node name="CollisionShape3D" parent="DamageZone" parent_id_path=PackedInt32Array(30249733) index="0" unique_id=1720090740]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.24853516, 0.21796885, 0)
+shape = SubResource("BoxShape3D_u73xi")
+
+[node name="BladeBase" parent="." index="2" unique_id=405118514]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32535112, 0.84710836, 0)
+
+[node name="BladeTip" parent="." index="3" unique_id=1492164147]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.32535112, 0.5335295, 0)
+
+[node name="AxeModel" parent="." index="4" unique_id=229802190 instance=ExtResource("2")]
+transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)

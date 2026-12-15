@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="Tool" format=3]
+
+[ext_resource type="Script" path="res://inventory/equipment/handitem/weapons/melee_weapon/Tool.cs" id="1"]
+[ext_resource type="PackedScene" path="res://inventory/equipment/handitem/weapons/melee_weapon/axe.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://inventory/models/axe_model.tscn" id="3"]
+
+[resource]
+script = ExtResource("1")
+ToolKind = 1
+HandItemScene = ExtResource("2")
+EquipRotationDegrees = Vector3(0, 50, 270)
+DisplayName = "Топор"
+Description = "Рубит деревья. Ещё один удар по пню удалит его навсегда."
+Model = ExtResource("3")
+MaxStackSize = 1
+Damage = 10.0
+Weight = 1.0

@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="Item" format=3 uid="uid://8sv2s0abe1lg"]
+[gd_resource type="Resource" format=3 uid="uid://8sv2s0abe1lg"]
 
 [ext_resource type="Script" uid="uid://bp462en8snvce" path="res://inventory/Item.cs" id="1_script"]
-[ext_resource type="PackedScene" path="res://inventory/models/crystal.tscn" id="2_model"]
+[ext_resource type="PackedScene" path="res://inventory/models/log.tscn" id="2_model"]
 
 [resource]
 script = ExtResource("1_script")
@@ -10,3 +10,5 @@ Description = "Материал для строительства."
 Model = ExtResource("2_model")
 MaxStackSize = 99
 Weight = 0.2
+SalePrice = null
+Rarity = null

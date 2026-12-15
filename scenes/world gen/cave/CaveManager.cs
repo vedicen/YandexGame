@@ -45,6 +45,7 @@ public partial class CaveManager : Node3D
     [Flags]
     private enum Patch { None = 0, X = 1, Z = 2, Both = X | Z }
     private readonly Dictionary<Vector2I, Patch> _patchCells = new();
+    private readonly List<Vector3> _holeVertices = new();
     private readonly List<Vector3> _rimCollision = new();
     private readonly List<Vector3> _rimVisual = new();
     private float _minGround;
@@ -256,13 +257,27 @@ public partial class CaveManager : Node3D
         if (cell.X < _areaMin.X || cell.X > _areaMax.X || cell.Y < _areaMin.Y || cell.Y > _areaMax.Y ||
             position.Y >= SurfaceHeight(position.X, position.Z) - TunnelRadius) return false;
 
+        return !ContainsTunnel(position);
+    }
+
+    public bool ContainsTunnel(Vector3 position)
+    {
         // A deeper branch can pass directly under the entrance.
         float margin = TunnelRadius + TunnelCellSize;
         foreach (var path in _edges)
             for (int i = 1; i < path.Length; i++)
                 if (new CaveSegment(path[i - 1], path[i]).DistanceSquared(position) <= margin * margin)
-                    return false;
-        return true;
+                    return true;
+        return false;
+    }
+
+    public void RestoreTerrainCut(Vector2I region)
+    {
+        if (_terrainData == null) return;
+        foreach (var vertex in _holeVertices)
+            if (_terrainData.Call("get_region_location", vertex).AsVector2I() == region)
+                _terrainData.Call("set_control_hole", vertex, true);
+        UpdateTerrainCollision();
     }
 
     private void CutTerrain()
@@ -301,6 +316,7 @@ public partial class CaveManager : Node3D
             }
 
             if (!hole) continue;
+            _holeVertices.Add(pos);
             // Terrain3D 1.1 LOD0 splits each quad from (0,0) to (1,1).
             // Only triangles incident to a hole vertex disappear.
             _patchCells[v] = Patch.Both;
@@ -311,6 +327,11 @@ public partial class CaveManager : Node3D
             _patchCells[zCell] = _patchCells.GetValueOrDefault(zCell) | Patch.Z;
         }
 
+        UpdateTerrainCollision();
+    }
+
+    private void UpdateTerrainCollision()
+    {
         // 1 = TYPE_CONTROL
         _terrainData.Call("update_maps", 1);
 

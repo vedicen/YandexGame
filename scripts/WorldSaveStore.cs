@@ -42,6 +42,9 @@ public static class WorldSaveStore
         public int SimulationDistance { get; set; } = DefaultSimulationDistance;
         public GameRules Rules { get; set; } = new();
         public double TimeSeconds { get; set; } = EnviromentManager.DayLength / 2;
+        public double HarvestSeconds { get; set; }
+        public HashSet<string> StarterAxes { get; set; } = new();
+        public List<HarvestSystem.Change> Harvest { get; set; } = new();
         public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
         public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
@@ -689,6 +692,7 @@ public static class WorldSaveStore
             inventory.NotifyChanged();
         }
 
+        manager.Harvest.Restore(ActiveWorld);
         RestorePickups(manager, ActiveWorld.Pickups);
     }
 
@@ -715,6 +719,9 @@ public static class WorldSaveStore
             SimulationDistance = ActiveWorld?.SimulationDistance ?? DefaultSimulationDistance,
             Rules = ActiveWorld?.Rules ?? new GameRules(),
             TimeSeconds = manager.Clock.Seconds,
+            HarvestSeconds = manager.Harvest.Elapsed,
+            StarterAxes = ActiveWorld?.StarterAxes ?? new(),
+            Harvest = manager.Harvest.Capture(),
             FriendlyFireEnabled = FriendlyFireEnabled
         };
 

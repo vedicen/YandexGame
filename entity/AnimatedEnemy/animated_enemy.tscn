@@ -38,6 +38,10 @@ collision_layer = 0
 shape = SubResource("SphereShape3D_detection")
 
 [node name="NavigationAgent3D" type="NavigationAgent3D" parent="." index="8" unique_id=342116853]
+path_desired_distance = 0.45
+target_desired_distance = 0.4
+path_height_offset = -0.8
+path_max_distance = 1.5
 
 [node name="EnemyInventoryManager" type="Node" parent="." index="9" unique_id=693652271]
 script = ExtResource("9_inventory_manager")

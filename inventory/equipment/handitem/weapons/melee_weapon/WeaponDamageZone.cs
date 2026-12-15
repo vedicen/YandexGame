@@ -9,6 +9,7 @@ public partial class WeaponDamageZone : Area3D
     private float _impulse;
     private bool _swingActive;
     private long _attackId;
+    private bool _harvested;
 
     public override void _Ready()
     {
@@ -19,6 +20,7 @@ public partial class WeaponDamageZone : Area3D
         Monitorable = false;
 
         AreaEntered += OnAreaEntered;
+        BodyShapeEntered += OnHarvestContact;
 
         GameLogger.Info("WeaponDamageZone", $"[Combat] Damage zone ready: {GetPath()}, mask={CollisionMask}.");
     }
@@ -27,6 +29,7 @@ public partial class WeaponDamageZone : Area3D
     {
         _attacker = attacker;
         _weapon = weapon;
+        CollisionMask = weapon is Tool ? 3u | HarvestBatch.StumpLayer : 2u;
     }
 
     public void BeginSwing()
@@ -54,6 +57,7 @@ public partial class WeaponDamageZone : Area3D
         }
 
         _swingActive = true;
+        _harvested = false;
         _attackId = ++_nextAttackId;
         SetActive(true);
 
@@ -70,6 +74,15 @@ public partial class WeaponDamageZone : Area3D
         _impulse = 0;
 
         SetActive(false);
+    }
+
+    private void OnHarvestContact(Rid rid, Node3D body, long shape, long localShape)
+    {
+        if (!_swingActive || _harvested || _weapon is not Tool tool || !IsServerAuthority()) return;
+        if (body is HarvestBatch batch)
+            _harvested = batch.TryHit(shape, null, tool, _attacker.GlobalPosition);
+        else if (body is StaticBody3D stump && stump.GetParent() is HarvestBatch parent)
+            _harvested = parent.TryHit(shape, stump, tool, _attacker.GlobalPosition);
     }
 
     private void OnAreaEntered(Area3D area)

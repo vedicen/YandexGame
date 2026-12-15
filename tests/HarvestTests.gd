@@ -1,0 +1,105 @@
+extends SceneTree
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var world := preload("res://scenes/base_scene.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	var generator = world.get_node("TerrainGenerator")
+	generator.generate_terrain(1843288680)
+	var ok: bool = await generator.terrain_generated
+	assert(ok)
+	var body := generator.find_child("StructureCollisions", true, false) as StaticBody3D
+	assert(body != null)
+	var batch := body.get_parent() as MultiMeshInstance3D
+	var tree := body.shape_owner_get_transform(body.shape_find_owner(0))
+	tree.origin.y -= tree.basis.y.length() * 2.98
+	var actor = preload("res://entity/AnimatedEnemy/Enemys/EnemyGolem.tscn").instantiate()
+	actor.ApplyGravity = false
+	actor.position = batch.to_global(tree.origin) + Vector3.RIGHT * 2
+	world.add_child(actor)
+	actor.set_physics_process(false)
+	var tool = preload("res://inventory/items/equips/axe.tres")
+	var axe = tool.HandItemScene.instantiate()
+	axe.position = batch.to_global(tree.origin)
+	world.add_child(axe)
+	var map := batch.get_world_3d().navigation_map
+	for i in 45:
+		await physics_frame
+	var blocked := NavigationServer3D.map_get_closest_point(map, axe.position)
+	print("Nearest walkable point before chopping: ", blocked, " trunk: ", axe.position)
+	assert(blocked.distance_to(axe.position) > 1.0 and blocked.distance_to(axe.position) < 4.0)
+	axe.ConfigureCombat(actor, preload("res://inventory/items/equips/pickaxe.tres"))
+	await _swing(axe)
+	axe.ConfigureCombat(actor, tool)
+	for i in 3:
+		await _swing(axe)
+	assert(not body.get_children().any(func(n): return n is StaticBody3D))
+	await _swing(axe)
+	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)))
+	if DisplayServer.get_name() != "headless":
+		assert(batch.multimesh.get_instance_transform(0).basis.determinant() == 0)
+	var drops := get_nodes_in_group("pickups")
+	assert(drops.size() == 1 and drops[0].Slot.Item == preload("res://inventory/items/wood.tres"))
+	assert(drops[0].Slot.ItemCount in [3, 4])
+	print("Wood drop: ", drops[0].Slot.ItemCount)
+	for i in 45:
+		await physics_frame
+	var cleared := NavigationServer3D.map_get_closest_point(map, axe.position)
+	print("Nearest walkable point after chopping: ", cleared)
+	assert(cleared.distance_to(axe.position) < 0.8)
+	await _swing(axe)
+	await process_frame
+	assert(not body.get_children().any(func(n): return n is StaticBody3D))
+	assert(get_nodes_in_group("pickups").size() == 1)
+	var clock = world.get_node("EnviromentManager")
+	clock.Start(0, true)
+	clock._Process(7201)
+	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)))
+	var second := body.shape_owner_get_transform(body.shape_find_owner(1))
+	second.origin.y -= second.basis.y.length() * 2.98
+	axe.position = batch.to_global(second.origin)
+	actor.position = axe.position + Vector3.RIGHT * 2
+	for i in 4:
+		await _swing(axe)
+	assert(body.is_shape_owner_disabled(body.shape_find_owner(1)))
+	clock._Process(7201)
+	assert(not body.is_shape_owner_disabled(body.shape_find_owner(1)))
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		await RenderingServer.frame_post_draw
+		assert(batch.multimesh.get_instance_transform(1).basis.determinant() > 0.1)
+	# Exercise the equipped hand and attack animation, not just a stationary tool.
+	axe.queue_free()
+	actor.queue_free()
+	var player = preload("res://entity/Player/player.tscn").instantiate()
+	player.name = "1"
+	player.position = batch.to_global(second.origin) + Vector3(0, 1, 1.95)
+	world.get_node("Players").add_child(player)
+	player.set_physics_process(false)
+	await process_frame
+	var equipment = player.get_node("EquipmentComponent")
+	equipment.EquipWeapon(tool)
+	player.FaceMoveDirection(Vector3.FORWARD)
+	await create_timer(0.3).timeout
+	for i in 4:
+		player.PlayAttack1()
+		await create_timer(1.3).timeout
+	assert(body.is_shape_owner_disabled(body.shape_find_owner(1)), "Equipped axe missed the trunk")
+	print("HarvestTests: all checks passed.")
+	quit()
+
+
+func _swing(axe: Node3D) -> void:
+	axe.call("BeginSwing")
+	for i in 5:
+		await physics_frame
+	await process_frame
+	axe.call("EndSwing")
+	for i in 3:
+		await physics_frame
+	await process_frame

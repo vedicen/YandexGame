@@ -77,7 +77,7 @@ public partial class EnemyAIComponent : Node
         if (_combatAI == null)
             GameLogger.Error("EnemyAIComponent", $"Enemy '{_owner.Name}' requires an EnemyCombatAIComponent child.");
         if (_navigationAgent == null)
-            GameLogger.Warning("EnemyAIComponent", $"Enemy '{_owner.Name}' has no NavigationAgent3D; AI will move directly toward tasks.");
+            GameLogger.Warning("EnemyAIComponent", $"Enemy '{_owner.Name}' has no NavigationAgent3D.");
 
         DetectionArea.BodyEntered += OnBodyEntered;
         DetectionArea.BodyExited += OnBodyExited;
@@ -284,12 +284,12 @@ public partial class EnemyAIComponent : Node
             return;
         }
 
-        UpdateNavigationTarget();
-        Vector3 nextPosition = _navigationAgent?.GetNextPathPosition() ?? target.GlobalPosition;
-        Vector3 direction = nextPosition - _owner.GlobalPosition;
-        direction.Y = 0.0f;
+        Vector3 direction = PathDirection(_navigationAgent, _owner.GlobalPosition, target.GlobalPosition);
         if (direction.LengthSquared() < 0.001f)
-            direction = horizontalOffset;
+        {
+            StopMoving();
+            return;
+        }
 
         direction = direction.Normalized();
         _owner.Velocity = new Vector3(
@@ -387,14 +387,17 @@ public partial class EnemyAIComponent : Node
         return true;
     }
 
-    private void UpdateNavigationTarget()
+    internal static Vector3 PathDirection(NavigationAgent3D agent, Vector3 origin, Vector3 goal)
     {
-        if (_navigationAgent != null &&
-            IsTaskTargetValid(_activeTask) &&
-            _navigationAgent.TargetPosition.DistanceSquaredTo(_activeTask.Target.GlobalPosition) > 0.25f)
-        {
-            _navigationAgent.TargetPosition = _activeTask.Target.GlobalPosition;
-        }
+        if (agent == null || NavigationServer3D.MapGetIterationId(agent.GetNavigationMap()) == 0)
+            return Vector3.Zero;
+        if (agent.TargetPosition.DistanceSquaredTo(goal) > 0.25f)
+            agent.TargetPosition = goal;
+        // A pending bake or an unreachable target must never trigger straight-line pursuit.
+        var next = agent.GetNextPathPosition();
+        if (agent.IsNavigationFinished() || agent.GetCurrentNavigationPathIndex() < 0)
+            return Vector3.Zero;
+        return (next - origin) with { Y = 0 };
     }
 
     private bool IsTaskTargetValid(AITask task)

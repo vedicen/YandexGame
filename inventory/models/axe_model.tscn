@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[sub_resource type="StandardMaterial3D" id="Wood"]
+albedo_color = Color(0.47, 0.235, 0.1, 1)
+
+[sub_resource type="StandardMaterial3D" id="Iron"]
+albedo_color = Color(0.32, 0.36, 0.41, 1)
+metallic = 0.55
+roughness = 0.55
+
+[sub_resource type="StandardMaterial3D" id="Edge"]
+albedo_color = Color(0.78, 0.83, 0.87, 1)
+metallic = 0.35
+
+[sub_resource type="CylinderMesh" id="Handle"]
+material = SubResource("Wood")
+top_radius = 0.038
+bottom_radius = 0.032
+height = 1.02
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Head"]
+material = SubResource("Iron")
+size = Vector3(0.32, 0.155, 0.105)
+
+[sub_resource type="BoxMesh" id="Blade"]
+material = SubResource("Iron")
+size = Vector3(0.145, 0.245, 0.075)
+
+[sub_resource type="BoxMesh" id="EdgeMesh"]
+material = SubResource("Edge")
+size = Vector3(0.035, 0.245, 0.045)
+
+[node name="AxeModel" type="Node3D"]
+
+[node name="Handle" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.32, 0)
+mesh = SubResource("Handle")
+
+[node name="Head" type="MeshInstance3D" parent="."]
+position = Vector3(0.065, 0.73, 0)
+mesh = SubResource("Head")
+
+[node name="Blade" type="MeshInstance3D" parent="."]
+position = Vector3(0.22, 0.69, 0)
+rotation = Vector3(0, 0, -0.12)
+mesh = SubResource("Blade")
+
+[node name="Edge" type="MeshInstance3D" parent="Blade"]
+position = Vector3(0.085, 0, 0)
+mesh = SubResource("EdgeMesh")

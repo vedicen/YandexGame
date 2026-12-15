@@ -109,6 +109,8 @@ public partial class NetworkManager : Node3D
 	public override void _Ready()
 	{
 		Clock = GetNode<EnviromentManager>("EnviromentManager");
+		Harvest = new HarvestSystem { Name = "HarvestSystem" };
+		AddChild(Harvest);
 		GraphicsSettings.DrawDistanceChanged += OnDrawDistancePreferenceChanged;
 		AddChild(new InventoryService { Name = "InventoryService" });
 		Multiplayer.PeerConnected += OnPeerConnected;
@@ -479,7 +481,8 @@ public partial class NetworkManager : Node3D
 			return;
 		}
 
-		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed))
+		Vector3 start = SavedSpawnHint(NicknameManager.CurrentNickname);
+		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed, start))
 		{
 			LogWorldFlow("Host terrain generation failed; closing multiplayer peer.");
 			Multiplayer.MultiplayerPeer?.Close();
@@ -493,6 +496,7 @@ public partial class NetworkManager : Node3D
 		SetPlayerDisplayName(1, NicknameManager.CurrentNickname);
 		if (!WorldSaveStore.IsNewWorld)
 			WorldSaveStore.RestoreWorld(this);
+		GiveStarterAxe(PlayersContainer.GetNodeOrNull<Player>("1"), NicknameManager.CurrentNickname);
 
 		Clock.Start(WorldSaveStore.ActiveWorld.TimeSeconds, WorldSaveStore.ActiveWorld.Rules.DayNightCycle);
 		_worldInitialized = true;
@@ -507,7 +511,14 @@ public partial class NetworkManager : Node3D
 			InitializePeer(peerId);
 	}
 
-	private async Task<bool> GenerateTerrain(int seed)
+	private Vector3 SavedSpawnHint(string nickname)
+	{
+		if (!WorldSaveStore.TryGetPlayerPosition(nickname, out var saved) || !saved.IsFinite())
+			return Vector3.Zero;
+		return TerrainGenerator.Call("is_supported_spawn", saved).AsBool() ? saved : Vector3.Zero;
+	}
+
+	private async Task<bool> GenerateTerrain(int seed, Vector3 start)
 	{
 		if (TerrainGenerator == null)
 		{
@@ -520,8 +531,8 @@ public partial class NetworkManager : Node3D
 		int effectiveChunks = Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer()
 			? Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks)
 			: GraphicsSettings.DrawDistanceChunks;
-	TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
-	TerrainGenerator.Call("generate_terrain", seed);
+		TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+		TerrainGenerator.Call("generate_terrain", seed, start);
 		Variant[] result = await ToSignal(TerrainGenerator, "terrain_generated");
 		if (result.Length == 0 || !result[0].AsBool())
 		{
@@ -629,8 +640,7 @@ public partial class NetworkManager : Node3D
 			!_peersAwaitingWorldReady.Add(id))
 			return;
 
-		LogWorldFlow($"Sending terrain seed to peer {id}: seed={WorldSaveStore.ActiveWorld.Seed}.");
-		RpcId(id, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed);
+		RpcId(id, nameof(RequestPlayerNickname));
 	}
 
 	private void OnPeerDisconnected(long id)
@@ -727,10 +737,14 @@ public partial class NetworkManager : Node3D
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private async void ReceiveWorldSeed(int seed)
+	private void RequestPlayerNickname() =>
+		RpcId(1, nameof(SubmitPlayerNickname), NicknameManager.LoadOrCreate());
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private async void ReceiveWorldSeed(int seed, Vector3 start)
 	{
 		LogWorldFlow($"Client received terrain seed: {seed}.");
-		if (!await GenerateTerrain(seed))
+		if (!await GenerateTerrain(seed, start))
 		{
 			LogWorldFlow($"Client terrain generation failed: seed={seed}; closing connection.");
 			Multiplayer.MultiplayerPeer?.Close();
@@ -739,7 +753,7 @@ public partial class NetworkManager : Node3D
 
 		LogWorldFlow($"Client terrain ready; sending player-ready acknowledgement: seed={seed}.");
 		await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-		RpcId(1, nameof(SubmitPlayerNickname), NicknameManager.LoadOrCreate());
+		RpcId(1, nameof(ConfirmTerrainReady));
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -749,8 +763,7 @@ public partial class NetworkManager : Node3D
 			return;
 
 		long senderId = Multiplayer.GetRemoteSenderId();
-		LogWorldFlow($"Received player-ready acknowledgement: peer={senderId}.");
-		if (!_peersAwaitingWorldReady.Contains(senderId))
+		if (!_peersAwaitingWorldReady.Contains(senderId) || _playerNicknames.ContainsKey(senderId))
 		{
 			GameLogger.Warning("NetworkManager", $"Игрок {senderId} прислал данные до готовности мира.");
 			return;
@@ -773,6 +786,18 @@ public partial class NetworkManager : Node3D
 			}
 		}
 
+		// Reserve the nickname before generation so each peer loads its own saved region.
+		_playerNicknames[senderId] = nickname;
+		RpcId(senderId, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed, SavedSpawnHint(nickname));
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ConfirmTerrainReady()
+	{
+		long senderId = Multiplayer.GetRemoteSenderId();
+		if (!Multiplayer.IsServer() || !_peersAwaitingWorldReady.Contains(senderId) ||
+			!_playerNicknames.TryGetValue(senderId, out string nickname)) return;
+
 		foreach (KeyValuePair<long, string> entry in _playerNicknames)
 		{
 			if (entry.Key == senderId ||
@@ -785,7 +810,6 @@ public partial class NetworkManager : Node3D
 				entry.Key, existingPlayer.GlobalPosition);
 		}
 
-		_playerNicknames[senderId] = nickname;
 		_peersAwaitingWorldReady.Remove(senderId);
 		_worldReadyPeers.Add(senderId);
 		LogWorldFlow($"Peer terrain handshake complete: peer={senderId}, ready_peers={_worldReadyPeers.Count}.");
@@ -795,9 +819,11 @@ public partial class NetworkManager : Node3D
 		if (PlayersContainer?.GetNodeOrNull<Player>(senderId.ToString()) is Player player)
 		{
 			WorldSaveStore.RestorePlayerInventory(player, nickname);
+			GiveStarterAxe(player, nickname);
 		}
 
 		SendBuildingsToPeer(senderId);
+		Harvest.SyncPeer(senderId);
 		Clock.SyncPeer(senderId);
 		RpcId(senderId, nameof(ReceiveServerDrawDistance), _serverDrawDistanceChunks);
 		SendPickupsToPeer(senderId);
@@ -845,6 +871,10 @@ public partial class NetworkManager : Node3D
 			GameLogger.Error("NetworkManager", $"Received invalid player peer ID: {peerId}.");
 			return;
 		}
+
+		// Only the joining client is guaranteed to have its spawn region loaded.
+		if (peerId == Multiplayer.GetUniqueId())
+			position = ResolveSurfacePosition(position);
 
 		if (PlayersContainer?.GetNodeOrNull<Player>(peerId.ToString()) is Player player)
 		{
@@ -966,13 +996,26 @@ public partial class NetworkManager : Node3D
 		}
 	}
 
+	private Vector3 ResolveSurfacePosition(Vector3 position)
+	{
+		float height = TerrainGenerator.Call("get_height_at", position).AsSingle();
+		// A missing region or an intentional hole has no usable surface height.
+		if (float.IsFinite(height) && position.Y < height + 0.8f &&
+			GetNodeOrNull<CaveManager>("CaveManager")?.ContainsTunnel(position) != true)
+			position.Y = height + 1.5f;
+		return position;
+	}
+
 	private Vector3 GetPlayerSpawnPosition(long id)
 	{
 		if (_playerNicknames.TryGetValue(id, out string nickname) &&
-			WorldSaveStore.TryGetPlayerPosition(nickname, out Vector3 savedPosition))
+			WorldSaveStore.TryGetPlayerPosition(nickname, out Vector3 savedPosition) &&
+			savedPosition.IsFinite() && TerrainGenerator.Call("is_supported_spawn", savedPosition).AsBool())
 		{
-			if (GetNodeOrNull<CaveManager>("CaveManager")?.IsBelowEntrance(savedPosition) != true)
+			var cave = GetNodeOrNull<CaveManager>("CaveManager");
+			if (cave?.IsBelowEntrance(savedPosition) != true)
 			{
+				savedPosition = ResolveSurfacePosition(savedPosition);
 				LogWorldFlow($"Restoring saved position for player '{nickname}': {savedPosition}.");
 				return savedPosition;
 			}
@@ -990,8 +1033,8 @@ public partial class NetworkManager : Node3D
 
 		if (TerrainGenerator != null)
 		{
-			Variant terrainHeight = TerrainGenerator.Call("get_height_at", spawnPosition);
-			if (terrainHeight.VariantType == Variant.Type.Float)
+			Variant terrainHeight = TerrainGenerator.Call("get_mob_floor", spawnPosition);
+			if (terrainHeight.VariantType == Variant.Type.Float && float.IsFinite(terrainHeight.AsSingle()))
 				spawnPosition.Y = terrainHeight.AsSingle() + 1.5f;
 		}
 
