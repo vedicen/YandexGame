@@ -5,6 +5,7 @@ signal terrain_region_requested(region_location: Vector2i)
 signal remote_terrain_region_generated(peer_id: int, region_location: Vector2i, height_data: PackedByteArray, control_data: PackedByteArray)
 
 const REGION_SIZE := Terrain3D.SIZE_256
+const HEIGHT_SCALE := 150.0
 const INITIAL_REGION_RADIUS := 1
 var stream_region_radius := 10
 var unload_region_radius := 11
@@ -12,9 +13,6 @@ const STREAM_CHECK_INTERVAL := 0.25
 const REGION_RETRY_DELAY_MSEC := 5000
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 const REGION_WORKER_COUNT := 3
-const MIN_CAVE_HOLE_RADIUS := 3.0
-const CAVE_HOLE_STEP := 1.0
-const CAVE_TRANSITION_OVERLAP := 1.5
 @export var biome_resources: Array[BiomeRes] = []
 @export_group("Noise Scale")
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
@@ -38,6 +36,8 @@ var _stream_check_elapsed := 0.0
 var _region_retry_after: Dictionary = {}
 var _host_chunk_streaming_enabled := false
 var _remote_requested_regions: Dictionary = {}
+var _region_workers: Array[Thread] = []
+var _region_offsets: Dictionary = {}
 @onready var loading_screen: CanvasLayer = get_node("../WorldLoading")
 @onready var progress_bar: ProgressBar = get_node("../WorldLoading/Center/Panel/Content/Progress")
 @onready var status_label: Label = get_node("../WorldLoading/Center/Panel/Content/Status")
@@ -67,7 +67,6 @@ func generate_terrain(seed: int) -> void:
 		var same_seed := generated_seed == seed
 		_log("Terrain already exists; same_seed=%s" % str(same_seed))
 		if same_seed:
-			_create_cave_hole()
 			_generate_cave(seed)
 		await get_tree().process_frame
 		terrain_generated.emit(same_seed)
@@ -89,10 +88,14 @@ func generate_terrain(seed: int) -> void:
 	# Keep Terrain3D's region grid aligned with generated height/control maps.
 	terrain.region_size = REGION_SIZE
 	terrain.collision_mode = Terrain3DCollision.DYNAMIC_GAME
-	terrain.collision_radius = 96
-	terrain.tessellation_level = 3
+	terrain.collision_radius = 160
+	# CaveManager clips the rim against the two triangles per control-map cell.
+	# Subdividing them changes which triangles Terrain3D removes at hole vertices.
+	terrain.tessellation_level = 0
 	terrain.mesh_size = 96
 	terrain.cull_margin = 450.0
+	# The player camera is created only after the initial regions are ready.
+	terrain.clipmap_target = get_parent() as Node3D
 	add_child(terrain)
 	_log("Terrain3D node added to the active BaseScene.")
 	_log("Reading Terrain3D material.")
@@ -123,7 +126,6 @@ func generate_terrain(seed: int) -> void:
 	_log("Initial terrain regions generated: count=%d, seed=%d." % [
 		initial_regions.size(), seed
 	])
-	_create_cave_hole()
 	_generate_cave(seed)
 	_finish_generation(true)
 
@@ -137,105 +139,7 @@ func _generate_cave(seed: int) -> void:
 	cave_manager.set("Seed", seed)
 	var entrance: Vector3 = cave_manager.global_position
 	entrance.y = terrain.data.get_height(entrance)
-	var hole_boundary := _get_cave_hole_boundary(entrance)
-	cave_manager.call("SetTerrainHoleBoundary", hole_boundary)
 	cave_manager.call("GenerateCave", entrance)
-
-
-func _get_cave_hole_boundary(center: Vector3) -> Array[Vector3]:
-	# Recreate the exact 1 m lattice written by _create_cave_hole and return
-	# only hole samples adjacent to at least one uncut sample.
-	var hole_samples: Dictionary = {}
-	var hole_radius := _get_cave_hole_radius()
-	var radius_cells := ceili(hole_radius / CAVE_HOLE_STEP)
-	for x in range(-radius_cells, radius_cells + 1):
-		for z in range(-radius_cells, radius_cells + 1):
-			if Vector2(x, z).length_squared() * CAVE_HOLE_STEP * CAVE_HOLE_STEP <= hole_radius * hole_radius:
-				hole_samples[Vector2i(x, z)] = true
-
-	var boundary_corners: Dictionary = {}
-	for sample: Vector2i in hole_samples:
-		var x2 := sample.x * 2
-		var z2 := sample.y * 2
-		# Each masked sample is a 1 m square. Keep its exposed square corners,
-		# not the centers of the boundary samples, to preserve the stepped edge.
-		if not hole_samples.has(sample + Vector2i.UP):
-			boundary_corners[Vector2i(x2 - 1, z2 - 1)] = true
-			boundary_corners[Vector2i(x2 + 1, z2 - 1)] = true
-		if not hole_samples.has(sample + Vector2i.RIGHT):
-			boundary_corners[Vector2i(x2 + 1, z2 - 1)] = true
-			boundary_corners[Vector2i(x2 + 1, z2 + 1)] = true
-		if not hole_samples.has(sample + Vector2i.DOWN):
-			boundary_corners[Vector2i(x2 + 1, z2 + 1)] = true
-			boundary_corners[Vector2i(x2 - 1, z2 + 1)] = true
-		if not hole_samples.has(sample + Vector2i.LEFT):
-			boundary_corners[Vector2i(x2 - 1, z2 + 1)] = true
-			boundary_corners[Vector2i(x2 - 1, z2 - 1)] = true
-
-	var ordered_corners: Array[Vector2i] = []
-	for corner: Vector2i in boundary_corners:
-		ordered_corners.append(corner)
-	ordered_corners.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		return atan2(float(a.y), float(a.x)) < atan2(float(b.y), float(b.x))
-	)
-	var boundary: Array[Vector3] = []
-	for corner: Vector2i in ordered_corners:
-		var point := center + Vector3(
-			float(corner.x) * CAVE_HOLE_STEP * 0.5,
-			0.0,
-			float(corner.y) * CAVE_HOLE_STEP * 0.5
-		)
-		# Terrain3D can drop neighboring clipmap triangles around hole vertices.
-		# Extend the apron onto intact terrain to hide that LOD-dependent edge.
-		var outward := Vector2(point.x - center.x, point.z - center.z).normalized()
-		point.x += outward.x * CAVE_TRANSITION_OVERLAP
-		point.z += outward.y * CAVE_TRANSITION_OVERLAP
-		point.y = terrain.data.get_height(point)
-		boundary.append(point)
-	return boundary
-
-
-func _get_cave_hole_radius() -> float:
-	var cave_manager := get_parent().get_node_or_null("CaveManager")
-	if cave_manager == null:
-		return MIN_CAVE_HOLE_RADIUS
-
-	var tunnel_radius := float(cave_manager.get("TunnelRadius"))
-	var mouth_offset := float(cave_manager.get("HoleRadius"))
-	var descent_angle := deg_to_rad(float(cave_manager.get("DescentAngle")))
-	var sine := maxf(sin(descent_angle), 0.01)
-	# The terrain hole must contain the tunnel's full intersection ellipse.
-	var ellipse_radius := tunnel_radius / sine
-	var farthest_opening_point := absf(ellipse_radius - mouth_offset) + ellipse_radius
-	# Extra half-cell ensures the quantized outer edge fully clears that opening.
-	var clearance_radius := ceilf(farthest_opening_point + CAVE_HOLE_STEP * 0.5)
-	return maxf(MIN_CAVE_HOLE_RADIUS, clearance_radius)
-
-
-func _create_cave_hole() -> void:
-	if terrain == null or terrain.data == null:
-		push_error("Cannot create cave hole: Terrain3D data is unavailable.")
-		return
-
-	var cave_manager := get_parent().get_node_or_null("CaveManager") as Node3D
-	var center := cave_manager.global_position if cave_manager != null else Vector3.ZERO
-	center.y = terrain.data.get_height(center)
-	var points_set := 0
-	var hole_radius := _get_cave_hole_radius()
-	var radius_cells := ceili(hole_radius / CAVE_HOLE_STEP)
-	for x in range(-radius_cells, radius_cells + 1):
-		for z in range(-radius_cells, radius_cells + 1):
-			if Vector2(x, z).length_squared() * CAVE_HOLE_STEP * CAVE_HOLE_STEP > hole_radius * hole_radius:
-				continue
-			var point := center + Vector3(x * CAVE_HOLE_STEP, 0.0, z * CAVE_HOLE_STEP)
-			terrain.data.set_control_hole(point, true)
-			points_set += 1
-
-	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
-	_log("Cave hole applied at %s, radius=%s, points=%d, verified=%s." % [
-		str(center), str(hole_radius), points_set,
-		str(terrain.data.get_control_hole(center))
-	])
 
 
 func set_collision_target(target: Node3D) -> bool:
@@ -284,19 +188,38 @@ func set_host_chunk_streaming_enabled(enabled: bool) -> void:
 		_stream_around(_get_target_region_location())
 
 
+func _start_region_worker(origin: Vector2i, climate: Array) -> Thread:
+	var worker := Thread.new()
+	if worker.start(_create_region_maps.bind(
+		generated_seed, origin, climate,
+		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
+	)) != OK:
+		return null
+	_region_workers.append(worker)
+	return worker
+
+
+func _finish_region_worker(worker: Thread) -> Dictionary:
+	_region_workers.erase(worker)
+	return worker.wait_to_finish()
+
+
+func _exit_tree() -> void:
+	# Workers call methods on this generator. Join them before freeing the node.
+	for worker in _region_workers:
+		worker.wait_to_finish()
+	_region_workers.clear()
+
+
 func generate_remote_region_for_peer(peer_id: int, region_location: Vector2i) -> void:
 	if terrain == null or _terrain_noise == null:
 		return
-	var worker := Thread.new()
-	var error := worker.start(_create_region_maps.bind(
-		generated_seed, region_location * REGION_SIZE, _get_biome_climate_config(),
-		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
-	))
-	if error != OK:
+	var worker := _start_region_worker(_get_region_world_origin(region_location), _get_biome_climate_config())
+	if worker == null:
 		return
 	while worker.is_alive():
 		await get_tree().process_frame
-	var maps: Dictionary = worker.wait_to_finish()
+	var maps := _finish_region_worker(worker)
 	var heightmap: Image = maps.get("heightmap")
 	var control_map: Image = maps.get("controlmap")
 	if heightmap == null or control_map == null:
@@ -345,40 +268,13 @@ func _generate_region(region_location: Vector2i) -> bool:
 		_log("ERROR: Cannot generate region before seeded noise is initialized.")
 		return false
 
-	var worker := Thread.new()
-	var start_error := worker.start(_create_region_maps.bind(
-		generated_seed,
-		_get_region_world_origin(region_location),
-		_get_biome_climate_config(),
-		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
-	))
-	if start_error != OK:
+	var worker := _start_region_worker(_get_region_world_origin(region_location), _get_biome_climate_config())
+	if worker == null:
 		return false
 	while worker.is_alive():
 		await get_tree().process_frame
-	var region_maps: Dictionary = worker.wait_to_finish()
-	var heightmap: Image = region_maps.get("heightmap")
-	var control_map: Image = region_maps.get("controlmap")
-	if heightmap == null or control_map == null:
-		return false
-	var region_origin := Vector3(
-		region_location.x * REGION_SIZE,
-		0,
-		region_location.y * REGION_SIZE
-	)
-	terrain.data.import_images(
-		[heightmap, control_map, null],
-		region_origin,
-		0.0,
-		150.0
-	)
-	await _generate_region_biome(region_location, region_origin)
-
-	var added := _has_active_region(region_location)
-	_log("Region generated: location=%s, imported=%s, loaded=%d." % [
-		str(region_location), str(added), terrain.data.get_region_count()
-	])
-	return added
+	var region_maps := _finish_region_worker(worker)
+	return await _import_region_maps(region_location, region_maps)
 
 
 func _generate_region_batch(locations: Array[Vector2i], respect_view_distance := true) -> Array[Vector2i]:
@@ -393,12 +289,8 @@ func _generate_region_batch(locations: Array[Vector2i], respect_view_distance :=
 			var location := locations[i]
 			if _has_active_region(location) or _hidden_behind_regions.has(location):
 				continue
-			var thread := Thread.new()
-			var error := thread.start(_create_region_maps.bind(
-				generated_seed, _get_region_world_origin(location), climate_config,
-				terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
-			))
-			if error != OK:
+			var thread := _start_region_worker(_get_region_world_origin(location), climate_config)
+			if thread == null:
 				failures.append(location)
 			else:
 				jobs.append({"location": location, "thread": thread})
@@ -415,7 +307,7 @@ func _generate_region_batch(locations: Array[Vector2i], respect_view_distance :=
 
 		for job in jobs:
 			var location: Vector2i = job.location
-			var maps: Dictionary = job.thread.wait_to_finish()
+			var maps := _finish_region_worker(job.thread)
 			var current_center := _get_target_region_location() if is_instance_valid(_collision_target) else Vector2i.ZERO
 			var still_in_range: bool = not respect_view_distance or (
 				abs(location.x - current_center.x) <= stream_region_radius and
@@ -439,8 +331,9 @@ func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
 	var control_map: Image = maps.get("controlmap")
 	if heightmap == null or control_map == null:
 		return false
-	var region_origin := Vector3(region_location.x * REGION_SIZE, 0, region_location.y * REGION_SIZE)
-	terrain.data.import_images([heightmap, control_map, null], region_origin, 0.0, 150.0)
+	var origin := _get_region_world_origin(region_location)
+	var region_origin := Vector3(origin.x, 0, origin.y)
+	terrain.data.import_images([heightmap, control_map, null], region_origin, 0.0, HEIGHT_SCALE)
 	await _generate_region_biome(region_location, region_origin)
 	return _has_active_region(region_location)
 
@@ -456,20 +349,23 @@ func _create_region_maps(
 	var height_noise := create_seeded_noise(seed, height_scale)
 	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_scale)
 	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_scale)
-	var heightmap := Image.create(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
-	var control_map := Image.create(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF)
+	var heights := PackedFloat32Array()
+	heights.resize(REGION_SIZE * REGION_SIZE)
 	var control_bytes := PackedByteArray()
-	control_bytes.resize(4)
+	control_bytes.resize(REGION_SIZE * REGION_SIZE * 4)
 	for z in range(REGION_SIZE):
+		var world_z := world_origin.y + z
 		for x in range(REGION_SIZE):
+			var pixel := z * REGION_SIZE + x
 			var world_x := world_origin.x + x
-			var world_z := world_origin.y + z
-			heightmap.set_pixel(x, z, Color(height_noise.get_noise_2d(world_x, world_z), 0.0, 0.0, 1.0))
+			heights[pixel] = height_noise.get_noise_2d(world_x, world_z)
 			var temperature := (temperature_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
 			var humidity := (humidity_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
 			var texture_id := _get_configured_biome_id(temperature, humidity, climate_config)
-			control_bytes.encode_u32(0, (texture_id & 0x1f) << 27)
-			control_map.set_pixel(x, z, Color(control_bytes.decode_float(0), 0.0, 0.0, 1.0))
+			# Terrain3D stores the base texture in the high five bits of an RF pixel.
+			control_bytes.encode_u32(pixel * 4, (texture_id & 0x1f) << 27)
+	var heightmap := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, heights.to_byte_array())
+	var control_map := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, control_bytes)
 	return {"heightmap": heightmap, "controlmap": control_map}
 
 
@@ -517,9 +413,9 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			if source == null:
 				continue
 			var mesh := _get_structure_mesh(source)
-			var collision_shapes: Array[CollisionShape3D] = []
+			var collision_shapes: Array[StructureShape] = []
 			if definition.spawn_collisions:
-				_collect_collision_shapes(source, source, collision_shapes)
+				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
 			source.free()
 			if mesh == null:
 				continue
@@ -543,6 +439,8 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 					terrain.data.get_control_base_id(candidate_position) != biome_index:
 					continue
 				var ground := terrain.data.get_height(region_origin + Vector3(x, 0, z))
+				if not is_finite(ground):
+					continue
 				var scale := rng.randf_range(0.85, 1.15)
 				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
 				transforms.append(transform)
@@ -560,15 +458,16 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 					if not _is_biome_root_current(region_location, biome_root):
 						return
 				multi_mesh.set_instance_transform(i, transforms[i])
-				if definition.spawn_collisions:
-					_add_structure_collision(biome_root, collision_shapes, transforms[i], i)
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
 			batch.multimesh = multi_mesh
 			batch.custom_aabb = multi_mesh.custom_aabb
 			if _is_biome_root_current(region_location, biome_root):
+				if not collision_shapes.is_empty():
+					_add_structure_collisions(batch, collision_shapes, transforms)
 				biome_root.add_child(batch)
 			else:
+				batch.free()
 				return
 
 
@@ -583,22 +482,6 @@ func _is_biome_root_current(region_location: Vector2i, biome_root) -> bool:
 			abs(region_location.y - center.y) > unload_region_radius:
 			return false
 	return true
-
-
-func _get_biome_at(region_location: Vector2i, local_x: float, local_z: float) -> BiomeRes:
-	var temperature := (_temperature_noise.get_noise_2d(local_x, local_z) + 1.0) * 0.5
-	var humidity := (_humidity_noise.get_noise_2d(local_x, local_z) + 1.0) * 0.5
-	return _get_biome_for_climate(temperature, humidity)
-
-
-func _get_biome_for_climate(temperature: float, humidity: float) -> BiomeRes:
-	var selected_biome: BiomeRes
-	for biome: BiomeRes in biome_resources:
-		if biome != null and temperature >= biome.temperature_range.x and \
-			temperature <= biome.temperature_range.y and \
-			humidity >= biome.humidity_range.x and humidity <= biome.humidity_range.y:
-			selected_biome = biome
-	return selected_biome
 
 
 func _get_structure_count_for_region(
@@ -640,31 +523,35 @@ func _get_structure_mesh(root: Node) -> Mesh:
 	return null
 
 
-func _collect_collision_shapes(root: Node, current: Node, output: Array[CollisionShape3D]) -> void:
-	if current is CollisionShape3D and current.shape != null:
-		output.append(current.duplicate() as CollisionShape3D)
+class StructureShape:
+	var shape: Shape3D
+	var transform: Transform3D
+
+
+func _collect_collision_shapes(current: Node, local: Transform3D, output: Array[StructureShape]) -> void:
+	if current is CollisionShape3D and current.shape != null and not current.disabled:
+		var part := StructureShape.new()
+		part.shape = current.shape
+		part.transform = local
+		output.append(part)
 	for child in current.get_children():
-		_collect_collision_shapes(root, child, output)
+		_collect_collision_shapes(child, local * child.transform if child is Node3D else local, output)
 
 
-func _add_structure_collision(parent, shapes: Array[CollisionShape3D], instance_transform: Transform3D, instance_index: int) -> void:
-	if shapes.is_empty() or not is_instance_valid(parent) or parent.is_queued_for_deletion():
-		return
+func _add_structure_collisions(batch: MultiMeshInstance3D, shapes: Array[StructureShape], transforms: Array[Transform3D]) -> void:
+	# One static body per region batch, not one Jolt body per tree.
 	var body := StaticBody3D.new()
-	body.name = "StructureCollision_%d" % instance_index
-	body.transform = instance_transform
-	parent.add_child(body)
-	for source_shape in shapes:
-		var shape := source_shape.duplicate() as CollisionShape3D
-		body.add_child(shape)
-		shape.transform = source_shape.transform
+	body.name = "StructureCollisions"
+	for instance_transform in transforms:
+		for part in shapes:
+			var owner_id := body.create_shape_owner(body)
+			body.shape_owner_set_transform(owner_id, instance_transform * part.transform)
+			body.shape_owner_add_shape(owner_id, part.shape)
+	batch.add_child(body)
 
 
 func _has_active_region(region_location: Vector2i) -> bool:
-	for region: Terrain3DRegion in terrain.data.get_regions_active():
-		if region.location == region_location:
-			return true
-	return false
+	return terrain.data.has_region(region_location) and not _hidden_behind_regions.has(region_location)
 
 
 func _get_region_world_origin(region_location: Vector2i) -> Vector2i:
@@ -672,11 +559,17 @@ func _get_region_world_origin(region_location: Vector2i) -> Vector2i:
 
 
 func _get_regions_in_radius(center: Vector2i, radius: int) -> Array[Vector2i]:
+	# Translating the grid preserves distance and the x/z tie-break order.
+	if not _region_offsets.has(radius):
+		var offsets: Array[Vector2i] = []
+		for x in range(-radius, radius + 1):
+			for z in range(-radius, radius + 1):
+				offsets.append(Vector2i(x, z))
+		_sort_regions_by_distance(offsets, Vector2i.ZERO)
+		_region_offsets[radius] = offsets
 	var locations: Array[Vector2i] = []
-	for x in range(center.x - radius, center.x + radius + 1):
-		for z in range(center.y - radius, center.y + radius + 1):
-			locations.append(Vector2i(x, z))
-	_sort_regions_by_distance(locations, center)
+	for offset: Vector2i in _region_offsets[radius]:
+		locations.append(center + offset)
 	return locations
 
 
@@ -699,19 +592,14 @@ func _stream_around(center: Vector2i) -> void:
 
 	var nearby_regions := _get_regions_in_radius(center, stream_region_radius)
 	var pending_regions: Array[Vector2i] = []
+	var now := Time.get_ticks_msec()
 	for region_location in nearby_regions:
-		# The slider can change while a large set of regions is being generated.
-		# Stop the old request as soon as its remaining locations exceed the new radius.
-		if abs(region_location.x - center.x) > stream_region_radius or \
-			abs(region_location.y - center.y) > stream_region_radius:
-			continue
 		if _has_active_region(region_location) or _hidden_behind_regions.has(region_location) or \
 			_remote_requested_regions.has(region_location):
 			continue
 		var retry_after: int = _region_retry_after.get(region_location, 0)
-		if Time.get_ticks_msec() >= retry_after:
+		if now >= retry_after:
 			pending_regions.append(region_location)
-	_sort_regions_by_distance(pending_regions, _get_target_region_location())
 	if _host_chunk_streaming_enabled and multiplayer.has_multiplayer_peer() and not multiplayer.is_server():
 		for i in range(mini(pending_regions.size(), REGION_WORKER_COUNT)):
 			var requested_region := pending_regions[i]
@@ -756,10 +644,8 @@ func _unload_distant_regions(center: Vector2i) -> void:
 	for region_location in _hidden_behind_regions.keys():
 		if abs(region_location.x - center.x) > unload_region_radius or \
 			abs(region_location.y - center.y) > unload_region_radius:
-			var hidden_region: Terrain3DRegion = terrain.data.get_region(region_location)
-			if hidden_region != null:
-				terrain.data.remove_region(hidden_region, false)
-			removed_region = true
+			# set_region_deleted already removed this location from the active map.
+			# Forget it so streaming can generate it again instead of unhiding it.
 			_hidden_behind_regions.erase(region_location)
 	for region_location in _region_retry_after.keys():
 		if abs(region_location.x - center.x) > unload_region_radius or \
@@ -884,6 +770,34 @@ func _finish_generation(success: bool) -> void:
 	terrain_generated.emit(success)
 	await get_tree().create_timer(0.6).timeout
 	loading_screen.hide()
+
+
+func get_mob_floor(point: Vector3) -> float:
+	var height := terrain.data.get_height(point)
+	if is_finite(height) or terrain.data.has_regionp(point):
+		return height
+	return _terrain_noise.get_noise_2d(point.x, point.z) * HEIGHT_SCALE
+
+
+func get_spawn_surface(point: Vector3) -> Vector2:
+	var height := terrain.data.get_height(point)
+	var index: int
+	if is_finite(height):
+		index = terrain.data.get_control_base_id(point)
+	elif not terrain.data.has_regionp(point):
+		# Remote players can be beyond the host's streamed Terrain3D regions.
+		# Sample the same grid vertices and climate as _create_region_maps.
+		height = _terrain_noise.get_noise_2d(point.x, point.z) * HEIGHT_SCALE
+		index = _get_configured_biome_id(
+			(_temperature_noise.get_noise_2d(point.x, point.z) + 1.0) * 0.5,
+			(_humidity_noise.get_noise_2d(point.x, point.z) + 1.0) * 0.5,
+			_get_biome_climate_config())
+	else:
+		return Vector2(NAN, BiomeRes.Biome.NONE) # Terrain hole
+	var biome := BiomeRes.Biome.NONE
+	if index >= 0 and index < biome_resources.size() and biome_resources[index] != null:
+		biome = biome_resources[index].biome
+	return Vector2(height, biome)
 
 
 func get_height_at(position: Vector3) -> float:

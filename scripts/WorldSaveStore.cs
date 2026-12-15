@@ -25,12 +25,23 @@ public static class WorldSaveStore
         JoinServer
     }
 
+    public const int DefaultSimulationDistance = 80;
+
+    public sealed class GameRules
+    {
+        public bool AllowMobSpawning { get; init; } = true;
+        public bool DayNightCycle { get; init; } = true;
+    }
+
     public sealed class WorldData
     {
         public int Version { get; set; } = CurrentVersion;
         public int Slot { get; set; }
         public string WorldName { get; set; } = "";
         public int Seed { get; set; }
+        public int SimulationDistance { get; set; } = DefaultSimulationDistance;
+        public GameRules Rules { get; set; } = new();
+        public double TimeSeconds { get; set; } = EnviromentManager.DayLength / 2;
         public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
         public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
@@ -117,6 +128,8 @@ public static class WorldSaveStore
         public bool IsCorrupted { get; init; }
         public string WorldName { get; init; } = "";
         public int Seed { get; init; }
+        public int SimulationDistance { get; init; }
+        public GameRules Rules { get; init; } = new();
         public string SettingsSummary { get; init; } = "";
         public bool FriendlyFireEnabled { get; init; }
         public DateTimeOffset LastSavedUtc { get; init; }
@@ -134,7 +147,9 @@ public static class WorldSaveStore
         int slot,
         bool friendlyFireEnabled = true,
         string worldName = "Мой мир",
-        int seed = 0)
+        int seed = 0,
+        int simulationDistance = DefaultSimulationDistance,
+        GameRules rules = null)
     {
         if (!IsValidSlot(slot))
             throw new ArgumentOutOfRangeException(nameof(slot));
@@ -146,6 +161,8 @@ public static class WorldSaveStore
             Slot = slot,
             WorldName = NormalizeWorldName(worldName, slot),
             Seed = seed,
+            SimulationDistance = Math.Clamp(simulationDistance, 30, 140),
+            Rules = rules ?? new GameRules(),
             FriendlyFireEnabled = friendlyFireEnabled
         };
         FriendlyFireEnabled = friendlyFireEnabled;
@@ -223,6 +240,8 @@ public static class WorldSaveStore
                 IsOccupied = true,
                 WorldName = data.WorldName,
                 Seed = data.Seed,
+                SimulationDistance = data.SimulationDistance,
+                Rules = data.Rules,
                 SettingsSummary = data.SettingsSummary,
                 FriendlyFireEnabled = data.FriendlyFireEnabled,
                 LastSavedUtc = data.LastSavedUtc,
@@ -236,19 +255,32 @@ public static class WorldSaveStore
             .ToArray();
     }
 
-    public static bool SetWorldFriendlyFire(int slot, bool enabled)
+    public static bool SetSimulationDistance(int slot, int distance)
+    {
+        if (!TryReadSlot(slot, out WorldData data))
+            return false;
+        data.SimulationDistance = Math.Clamp(distance, 30, 140);
+        if (!WriteWorldData(slot, data))
+            return false;
+        if (ActiveSlot == slot)
+            ActiveWorld = data;
+        return true;
+    }
+
+    public static bool SetGameRules(int slot, GameRules rules, bool friendlyFireEnabled)
     {
         if (!TryReadSlot(slot, out WorldData data))
             return false;
 
-        data.FriendlyFireEnabled = enabled;
+        data.Rules = rules;
+        data.FriendlyFireEnabled = friendlyFireEnabled;
         if (!WriteWorldData(slot, data))
             return false;
 
         if (ActiveSlot == slot)
         {
             ActiveWorld = data;
-            FriendlyFireEnabled = enabled;
+            FriendlyFireEnabled = friendlyFireEnabled;
         }
 
         return true;
@@ -317,7 +349,8 @@ public static class WorldSaveStore
             return;
 
         Node worldRoot = entity.GetTree().CurrentScene;
-        if (worldRoot == null)
+        if (worldRoot == null || (worldRoot is NetworkManager manager &&
+            entity.GetParent() == manager.EnemiesContainer))
             return;
 
         DeadEntityPaths.Add(worldRoot.GetPathTo(entity).ToString());
@@ -640,6 +673,10 @@ public static class WorldSaveStore
                 player.SetMoney(savedEntity.Money);
         }
 
+        // Built containers must exist before resolving their saved inventory paths.
+        foreach (BuildingData buildingData in ActiveWorld.Buildings)
+            manager.RestoreBuilding(buildingData);
+
         foreach (InventoryData inventoryData in ActiveWorld.Inventories)
         {
             InventoryComponent inventory = worldRoot.GetNodeOrNull<InventoryComponent>(
@@ -651,9 +688,6 @@ public static class WorldSaveStore
             inventory.Slots = RestoreSlots(inventoryData.MaxSlots, inventoryData.Slots);
             inventory.NotifyChanged();
         }
-
-        foreach (BuildingData buildingData in ActiveWorld.Buildings)
-            manager.RestoreBuilding(buildingData);
 
         RestorePickups(manager, ActiveWorld.Pickups);
     }
@@ -678,12 +712,16 @@ public static class WorldSaveStore
             Slot = slot,
             WorldName = string.IsNullOrWhiteSpace(worldName) ? $"Мир {slot}" : worldName,
             Seed = ActiveWorld?.Seed ?? 0,
+            SimulationDistance = ActiveWorld?.SimulationDistance ?? DefaultSimulationDistance,
+            Rules = ActiveWorld?.Rules ?? new GameRules(),
+            TimeSeconds = manager.Clock.Seconds,
             FriendlyFireEnabled = FriendlyFireEnabled
         };
 
         foreach (Node node in manager.GetTree().GetNodesInGroup("entities"))
         {
             if (node is not Entity entity || entity is Player || !entity.IsInsideTree() ||
+                entity.IsQueuedForDeletion() || entity.Health?.CurrentHealth <= 0 ||
                 manager.BuildingsContainer != null &&
                 IsWithinNode(entity, manager.BuildingsContainer))
                 continue;
@@ -823,6 +861,8 @@ public static class WorldSaveStore
             }
 
             data.Entities ??= new();
+            data.SimulationDistance = Math.Clamp(data.SimulationDistance, 30, 140);
+            data.Rules ??= new GameRules();
             data.DeadEntities ??= new();
             data.Inventories ??= new();
             data.Buildings ??= new();

@@ -5,10 +5,14 @@ using System.Globalization;
 
 public partial class GameConsole : CanvasLayer
 {
+    private const string HistoryPath = "user://console_history.txt";
+    private const int HistoryLimit = 100;
+
     private sealed class CommandEntry
     {
         public string Usage;
         public Action<string[]> Handler;
+        public string[] Subcommands;
     }
 
     private readonly Dictionary<string, CommandEntry> _commands =
@@ -18,6 +22,12 @@ public partial class GameConsole : CanvasLayer
     private PanelContainer _panel;
     private RichTextLabel _output;
     private LineEdit _input;
+    private RichTextLabel _hints;
+    private readonly List<string> _history = new();
+    private readonly List<string> _suggestions = new();
+    private int _historyIndex;
+    private int _selected;
+    private string _draft = "";
     private bool _inputWasEnabled;
 
     public bool IsOpen => _panel?.Visible == true;
@@ -28,13 +38,15 @@ public partial class GameConsole : CanvasLayer
         _manager = player.GetTree().CurrentScene as NetworkManager;
         BuildInterface();
         RegisterCommand("tp", "tp [ник] [x] [y] [z]", HandleTeleport);
+        RegisterCommand("time", "time get | time set <0–2400>", HandleTime, "get", "set");
+        LoadHistory();
         _panel.Hide();
     }
 
-    public void RegisterCommand(string name, string usage, Action<string[]> handler)
+    public void RegisterCommand(string name, string usage, Action<string[]> handler, params string[] subcommands)
     {
         if (!string.IsNullOrWhiteSpace(name) && handler != null)
-            _commands[name] = new CommandEntry { Usage = usage, Handler = handler };
+            _commands[name] = new CommandEntry { Usage = usage, Handler = handler, Subcommands = subcommands };
     }
 
     public void Toggle()
@@ -48,7 +60,7 @@ public partial class GameConsole : CanvasLayer
         _inputWasEnabled = _player.playerInputComponent.IsInputEnabled;
         _player.playerInputComponent.SetInputEnabled(false);
         _panel.Show();
-        _input.Clear();
+        SetInput("");
         _input.GrabFocus();
     }
 
@@ -81,25 +93,139 @@ public partial class GameConsole : CanvasLayer
             SizeFlagsVertical = Control.SizeFlags.ExpandFill
         };
         layout.AddChild(_output);
-        _input = new LineEdit { PlaceholderText = "Введите команду…", ClearButtonEnabled = true };
+        _input = new LineEdit
+        {
+            PlaceholderText = "Введите команду…",
+            ClearButtonEnabled = true,
+            KeepEditingOnTextSubmit = true
+        };
         _input.TextSubmitted += Submit;
-        _input.GuiInput += OnInputGuiInput;
+        _input.TextChanged += UpdateSuggestions;
         layout.AddChild(_input);
+        _hints = new RichTextLabel
+        {
+            FitContent = true, ScrollActive = false, Visible = false,
+            MouseFilter = Control.MouseFilterEnum.Ignore
+        };
+        layout.AddChild(_hints);
     }
 
-    private void OnInputGuiInput(InputEvent inputEvent)
+    public override void _Input(InputEvent inputEvent)
     {
+        if (!IsOpen || !_input.HasFocus()) return;
         if (inputEvent is InputEventKey { Pressed: true, Keycode: Key.Escape })
-        {
             Close();
-            _player.GetViewport().SetInputAsHandled();
+        else if (inputEvent is InputEventKey { Pressed: true, Keycode: Key.Tab } tab)
+        {
+            if (!tab.Echo && _suggestions.Count > 0)
+            {
+                int start = _input.Text.LastIndexOf(' ') + 1;
+                SetInput(_input.Text[..start] + _suggestions[_selected] + " ");
+            }
         }
+        else if (inputEvent.IsActionPressed("ui_up", true))
+            Navigate(-1);
+        else if (inputEvent.IsActionPressed("ui_down", true))
+            Navigate(1);
+        else return;
+        GetViewport().SetInputAsHandled();
+    }
+
+    private void SetInput(string text)
+    {
+        _input.Text = text;
+        _input.CaretColumn = text.Length;
+        UpdateSuggestions(text);
+    }
+
+    private void UpdateSuggestions(string text)
+    {
+        _historyIndex = _history.Count;
+        _selected = 0;
+        _suggestions.Clear();
+        text = text.TrimStart();
+        int separator = text.IndexOf(' ');
+        CommandEntry entry = null;
+        if (separator < 0 && text.Length > 0)
+        {
+            foreach (string command in _commands.Keys)
+                if (command.StartsWith(text, StringComparison.OrdinalIgnoreCase))
+                    _suggestions.Add(command);
+        }
+        else if (separator >= 0 && _commands.TryGetValue(text[..separator], out entry))
+        {
+            string prefix = text[(separator + 1)..].TrimStart();
+            foreach (string option in entry.Subcommands)
+                if (option.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    _suggestions.Add(option);
+        }
+        ShowHints(entry?.Usage);
+    }
+
+    private void ShowHints(string usage = null)
+    {
+        _hints.Clear();
+        _hints.Visible = _suggestions.Count > 0 || usage != null;
+        if (_suggestions.Count == 0)
+        {
+            if (usage != null) _hints.AddText(usage);
+            return;
+        }
+        for (int i = 0; i < _suggestions.Count; i++)
+        {
+            _hints.PushColor(i == _selected ? Colors.Gold : Colors.LightGray);
+            _hints.AddText(i == _selected ? $"› {_suggestions[i]}\n" : $"  {_suggestions[i]}\n");
+            _hints.Pop();
+        }
+        _hints.AddText("↑/↓ — выбрать · Tab — дополнить");
+    }
+
+    private void Navigate(int direction)
+    {
+        if (_suggestions.Count > 0)
+        {
+            _selected = (_selected + direction + _suggestions.Count) % _suggestions.Count;
+            ShowHints();
+            return;
+        }
+        if (_historyIndex == _history.Count) _draft = _input.Text;
+        int next = Math.Clamp(_historyIndex + direction, 0, _history.Count);
+        if (next == _historyIndex) return;
+        _historyIndex = next;
+        // Browsing must not activate completion and steal the next arrow press.
+        _input.Text = next == _history.Count ? _draft : _history[next];
+        _input.CaretColumn = _input.Text.Length;
+        _hints.Hide();
+    }
+
+    private void LoadHistory()
+    {
+        if (!FileAccess.FileExists(HistoryPath)) return;
+        using var file = FileAccess.Open(HistoryPath, FileAccess.ModeFlags.Read);
+        if (file == null) return;
+        while (!file.EofReached())
+        {
+            string line = file.GetLine();
+            if (!string.IsNullOrWhiteSpace(line)) _history.Add(line);
+        }
+        if (_history.Count > HistoryLimit) _history.RemoveRange(0, _history.Count - HistoryLimit);
+    }
+
+    private void Remember(string text)
+    {
+        if (_history.Count > 0 && _history[^1] == text) return;
+        _history.Add(text);
+        if (_history.Count > HistoryLimit) _history.RemoveAt(0);
+        using var file = FileAccess.Open(HistoryPath, FileAccess.ModeFlags.Write);
+        if (file == null) { Write("Не удалось сохранить историю команд."); return; }
+        foreach (string command in _history) file.StoreLine(command);
     }
 
     private void Submit(string text)
     {
         string[] tokens = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        _input.Clear();
+        if (tokens.Length > 0) Remember(text.Trim());
+        SetInput("");
         if (tokens.Length == 0) { _input.GrabFocus(); return; }
         Write($"> {text}");
         if (!_commands.TryGetValue(tokens[0], out CommandEntry entry))
@@ -113,6 +239,26 @@ public partial class GameConsole : CanvasLayer
         try { entry.Handler(args); }
         catch (Exception exception) { Write($"Ошибка: {exception.Message}"); }
         _input.GrabFocus();
+    }
+
+    private void HandleTime(string[] args)
+    {
+        if (_manager == null) { Write("Мир недоступен."); return; }
+        if (args is ["set", var value] && int.TryParse(value, out int seconds)
+            && seconds is >= 0 and <= EnviromentManager.DayLength)
+        {
+            if (!_manager.Clock.SetTime(seconds))
+            {
+                Write("Только хост может менять время.");
+                return;
+            }
+        }
+        else if (args is not ["get"])
+        {
+            Write("Использование: time get | time set <0–2400>");
+            return;
+        }
+        Write($"Время: {(int)_manager.Clock.Seconds} с");
     }
 
     private void HandleTeleport(string[] args)

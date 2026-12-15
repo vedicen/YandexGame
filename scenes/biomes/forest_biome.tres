@@ -12,6 +12,7 @@ structure = ExtResource("2_ceydi")
 
 [resource]
 script = ExtResource("3_7vll7")
+biome = 1
 temperature_range = Vector2(0.2, 0.8)
 humidity_range = Vector2(0.6, 1)
 surface_texture = ExtResource("4_fdk5m")

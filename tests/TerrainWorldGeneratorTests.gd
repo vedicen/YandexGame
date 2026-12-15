@@ -48,13 +48,16 @@ func _initialize() -> void:
 		"Fractional density must distribute structures across regions at the requested rate.")
 	assert(generator_script.source_code.contains("terrain.data.import_images("),
 		"Regions must use Terrain3D's native image import and region-map generation.")
-	assert(generator_script.source_code.contains("region_location.x * REGION_SIZE"),
-		"Imported heightmaps must be placed at their corresponding Terrain3D region origins.")
-	assert(generator_script.source_code.contains("\t\t150.0\n\t)"),
-		"Every streamed region must use the same height scale.")
-	var first_noise: FastNoiseLite = generator.create_seeded_noise(12345)
-	var repeated_noise: FastNoiseLite = generator.create_seeded_noise(12345)
-	var different_noise: FastNoiseLite = generator.create_seeded_noise(54321)
+	assert(generator._get_region_world_origin(Vector2i(-2, 1)) == Vector2i(-512, 256))
+	for center in [Vector2i.ZERO, Vector2i(-4, 9)]:
+		var locations: Array[Vector2i] = generator._get_regions_in_radius(center, 2)
+		assert(locations.size() == 25 and locations[0] == center)
+		assert(locations[1] == center + Vector2i.LEFT)
+		for i in range(1, locations.size()):
+			assert(locations[i].distance_squared_to(center) >= locations[i - 1].distance_squared_to(center))
+	var first_noise: FastNoiseLite = generator.create_seeded_noise(12345, generator.terrain_noise_scale)
+	var repeated_noise: FastNoiseLite = generator.create_seeded_noise(12345, generator.terrain_noise_scale)
+	var different_noise: FastNoiseLite = generator.create_seeded_noise(54321, generator.terrain_noise_scale)
 	var sample := Vector2(123.0, -456.0)
 	assert(is_equal_approx(
 		first_noise.get_noise_2dv(sample),

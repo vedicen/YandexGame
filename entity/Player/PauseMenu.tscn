@@ -1,6 +1,6 @@
 [gd_scene format=3 uid="uid://3invtsqnfbbn"]
 
-[ext_resource type="Script" uid="uid://cp0d6scts62f1" path="res://entity/Player/PauseMenu.cs" id="1"]
+[ext_resource type="Script" uid="uid://ct2er8ums7cag" path="res://entity/Player/PauseMenu.cs" id="1"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat"]
 bg_color = Color(0.055, 0.075, 0.105, 0.98)

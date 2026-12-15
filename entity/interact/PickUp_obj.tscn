@@ -3,13 +3,17 @@
 [ext_resource type="PackedScene" uid="uid://dlbkq3q66tapy" path="res://entity/interact/Interact_Obj.tscn" id="1_aoqqk"]
 [ext_resource type="Script" uid="uid://cdvje7vmo1mhj" path="res://entity/interact/PickUpObj.cs" id="2_416cs"]
 
+[sub_resource type="CapsuleShape3D" id="Capsule_pickup"]
+height = 1.4297613
+
 [node name="PickUpObj" unique_id=1924824913 instance=ExtResource("1_aoqqk")]
 script = ExtResource("2_416cs")
 Slot = null
 AIGatherable = false
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
-transform = Transform3D(1, 0, 0, 0, 0.71488065, 0, 0, 0, 1, 0, 0.77027893, 0)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.77027893, 0)
+shape = SubResource("Capsule_pickup")
 
 [node name="CollisionShape3D" parent="zone_using" parent_id_path=PackedInt32Array(1613733364) index="0" unique_id=1123178704]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4187622, 0)

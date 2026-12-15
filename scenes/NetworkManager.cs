@@ -4,6 +4,8 @@ using System.Threading.Tasks;
 
 public partial class NetworkManager : Node3D
 {
+	public EnviromentManager Clock { get; private set; }
+	public bool CanSimulate => _worldInitialized && IsActiveServer;
 	[Export] public PackedScene PlayerScene;
 	[Export] public PackedScene EnemyScene;
 	[Export] public Node3D PlayersContainer;
@@ -106,6 +108,7 @@ public partial class NetworkManager : Node3D
 
 	public override void _Ready()
 	{
+		Clock = GetNode<EnviromentManager>("EnviromentManager");
 		GraphicsSettings.DrawDistanceChanged += OnDrawDistancePreferenceChanged;
 		AddChild(new InventoryService { Name = "InventoryService" });
 		Multiplayer.PeerConnected += OnPeerConnected;
@@ -164,21 +167,22 @@ public partial class NetworkManager : Node3D
 		if (node is not Entity entity)
 			return;
 
-		if (long.TryParse(entity.Name, out long peerId) &&
-			_pendingPlayerNicknames.Remove(peerId, out string nickname))
-			SetPlayerDisplayName(peerId, nickname);
-
-		if (entity is Player player &&
-			_pendingPlayerSpawnPositions.Remove(peerId, out Vector3 spawnPosition))
-			player.GlobalPosition = spawnPosition;
-
-		if (entity is Player localPlayer &&
-			(!Multiplayer.HasMultiplayerPeer() ||
-			 localPlayer.GetMultiplayerAuthority() == Multiplayer.GetUniqueId()))
-			Callable.From(() => BindTerrainCollisionToPlayer(localPlayer)).CallDeferred();
+		if (entity is Player player)
+		{
+			if (long.TryParse(player.Name, out long peerId))
+			{
+				if (_pendingPlayerNicknames.Remove(peerId, out string nickname))
+					SetPlayerDisplayName(peerId, nickname);
+				if (_pendingPlayerSpawnPositions.Remove(peerId, out Vector3 spawnPosition))
+					player.GlobalPosition = spawnPosition;
+			}
+			// Locally created players are bound synchronously in CreatePlayer.
+			if (!Multiplayer.IsServer() && player.IsMultiplayerAuthority())
+				CallDeferred(MethodName.BindTerrainCollisionToPlayer, player);
+		}
 
 		if (IsActiveServer)
-			Callable.From(() => RegisterEntity(entity)).CallDeferred();
+			CallDeferred(MethodName.RegisterEntity, entity);
 	}
 
 	public override void _ExitTree()
@@ -218,35 +222,34 @@ public partial class NetworkManager : Node3D
 		if (!Multiplayer.IsServer())
 			return;
 
-		foreach (Node node in GetTree().GetNodesInGroup("animated_entities"))
+		// Entity._Ready registers every subclass, including stationary buildings.
+		foreach (Node node in GetTree().GetNodesInGroup("entities"))
 		{
 			if (node is Entity entity)
 				RegisterEntity(entity);
 		}
-
-		RegisterEntityInSubtree(GetTree().Root);
-	}
-
-	private void RegisterEntityInSubtree(Node node)
-	{
-		if (node is Entity entity)
-			RegisterEntity(entity);
-
-		foreach (Node child in node.GetChildren())
-			RegisterEntityInSubtree(child);
 	}
 
 	private void RegisterEntity(Entity entity)
 	{
-		if (!Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity) ||
-			_registeredEntities.Contains(entity.GetInstanceId()))
+		if (!IsInsideTree() || !Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity) ||
+			!entity.IsInsideTree() || entity.IsQueuedForDeletion())
 			return;
 
-		_registeredEntities.Add(entity.GetInstanceId());
-		HealthComponent health = entity.Health ??
-			entity.GetNodeOrNull<HealthComponent>("HealthComponent");
-		if (health != null)
-			health.Died += () => OnEntityDied(entity);
+		var health = entity.Health;
+		if (health == null) return;
+		ulong instanceId = entity.GetInstanceId();
+		if (!_registeredEntities.Add(instanceId)) return;
+
+		void Died() => OnEntityDied(entity);
+		void Unregister()
+		{
+			_registeredEntities.Remove(instanceId);
+			entity.TreeExited -= Unregister;
+			if (GodotObject.IsInstanceValid(health)) health.Died -= Died;
+		}
+		health.Died += Died;
+		entity.TreeExited += Unregister;
 	}
 
 	private void OnEntityDied(Entity entity)
@@ -255,7 +258,7 @@ public partial class NetworkManager : Node3D
 			return;
 
 		string entityPath = entity.GetPath().ToString();
-		if (!_destroyedEntityPaths.Add(entityPath))
+		if (entity.GetParent() != EnemiesContainer && !_destroyedEntityPaths.Add(entityPath))
 			return;
 
 		Rpc(nameof(ReceiveEntityDestroyed), entityPath);
@@ -491,11 +494,13 @@ public partial class NetworkManager : Node3D
 		if (!WorldSaveStore.IsNewWorld)
 			WorldSaveStore.RestoreWorld(this);
 
+		Clock.Start(WorldSaveStore.ActiveWorld.TimeSeconds, WorldSaveStore.ActiveWorld.Rules.DayNightCycle);
 		_worldInitialized = true;
 		LogWorldFlow($"Host initialized; peers_waiting_for_terrain={Multiplayer.GetPeers().Length}.");
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-		if (!await SaveActiveWorld())
+		// Loading an existing slot must not immediately overwrite its last save.
+		if (WorldSaveStore.IsNewWorld && !await SaveActiveWorld())
 			GameLogger.Error("NetworkManager", $"Failed to initialize save slot {WorldSaveStore.ActiveSlot}.");
 
 		foreach (long peerId in Multiplayer.GetPeers())
@@ -535,7 +540,7 @@ public partial class NetworkManager : Node3D
 			return false;
 
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-		Image screenshot = GetViewport().GetTexture().GetImage();
+		Image screenshot = DisplayServer.GetName() == "headless" ? null : GetViewport().GetTexture().GetImage();
 		bool saved = WorldSaveStore.SaveWorld(this, screenshot);
 		if (saved)
 			UpdateLanServerAdvertisement(screenshot);
@@ -793,6 +798,7 @@ public partial class NetworkManager : Node3D
 		}
 
 		SendBuildingsToPeer(senderId);
+		Clock.SyncPeer(senderId);
 		RpcId(senderId, nameof(ReceiveServerDrawDistance), _serverDrawDistanceChunks);
 		SendPickupsToPeer(senderId);
 		SendDestroyedEntitiesToPeer(senderId);
@@ -965,8 +971,12 @@ public partial class NetworkManager : Node3D
 		if (_playerNicknames.TryGetValue(id, out string nickname) &&
 			WorldSaveStore.TryGetPlayerPosition(nickname, out Vector3 savedPosition))
 		{
-			LogWorldFlow($"Restoring saved position for player '{nickname}': {savedPosition}.");
-			return savedPosition;
+			if (GetNodeOrNull<CaveManager>("CaveManager")?.IsBelowEntrance(savedPosition) != true)
+			{
+				LogWorldFlow($"Restoring saved position for player '{nickname}': {savedPosition}.");
+				return savedPosition;
+			}
+			LogWorldFlow($"Saved position {savedPosition} is below the cave entrance; using spawn point.");
 		}
 
 		Vector3 spawnPosition = Vector3.Zero;
@@ -1061,6 +1071,7 @@ public partial class NetworkManager : Node3D
 
 	public void SpawnEnemy(Vector3 position)
 	{
+		if (WorldSaveStore.ActiveWorld?.Rules.AllowMobSpawning == false) return;
 		if (!Multiplayer.IsServer())
 		{
 			GameLogger.Error("NetworkManager", "Enemies can only be spawned by the server.");

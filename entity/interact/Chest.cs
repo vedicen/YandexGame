@@ -100,7 +100,7 @@ public partial class Chest : interact_obj
         }
     }
 
-    private bool IsInventoryEmpty()
+    internal bool IsInventoryEmpty()
     {
         if (Inventory?.Slots == null)
             return true;

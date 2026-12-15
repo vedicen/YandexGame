@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://cni4iujhpbe8u" path="res://entity/Player/Player.cs" id="2_s5jwf"]
 [ext_resource type="PackedScene" uid="uid://cfc0li2q20cr0" path="res://entity/components/player_input_component.tscn" id="4_1y8k7"]
 [ext_resource type="PackedScene" uid="uid://bvgtfnc0qvgqs" path="res://models/enemy models/InventorGirl.fbx" id="5_vuud8"]
+[ext_resource type="PackedScene" uid="uid://dmdiebb8s8cwa" path="res://models/enemy models/skeletonidle.fbx" id="8_a2od4"]
 [ext_resource type="Resource" uid="uid://qid0evaa6tng" path="res://inventory/items/equips/iron_sword.tres" id="8_w6whp"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="9_swhyu"]
 [ext_resource type="Resource" uid="uid://bw2t6ow6xy27t" path="res://inventory/items/potion.tres" id="10_xqki4"]
@@ -89,13 +90,12 @@ MinPitch = -80.0
 MaxPitch = 60.0
 Race = 1
 Skills = Array[int]([])
-ModelScene = ExtResource("5_vuud8")
+ModelScene = ExtResource("8_a2od4")
 IdleAnimationScene = ExtResource("5_vuud8")
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.125, 0)
 shape = SubResource("CapsuleShape3D_8udm0")
-DeathDissolveDuration = 1.5
 
 [node name="PlayerInputComponent" parent="." index="1" unique_id=1285831222 instance=ExtResource("4_1y8k7")]
 
@@ -164,18 +164,10 @@ VisualHandItemPosition = Vector3(-0.1, 0.12, -0.1)
 VisualHandItemRotationDegrees = Vector3(0, 0, -135)
 VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
 VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
-VisualUseItemRotationDegrees = null
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
 Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui"), SubResource("Resource_y3ibi"), SubResource("Resource_5ppfj")])
-DropOnDeath = null
 MinSlotsForDeathChest = 5
-
-[node name="CombatStatsComponent" parent="." index="6" unique_id=850477259]
-Strength = 10.0
-Constitution = 2.0
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 MaxHealth = 1000.0
-RequiredToolType = null
-HideHealthBar = null
 ToDisplayName = true

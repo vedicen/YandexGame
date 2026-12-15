@@ -1,6 +1,9 @@
 extends Resource
 class_name BiomeRes
 
+enum Biome { NONE = 0, FOREST = 1, FIELD = 2, DESERT = 4 }
+@export var biome: Biome = Biome.NONE
+
 @export var temperature_range := Vector2(0.0, 1.0)
 @export var humidity_range := Vector2(0.0, 1.0)
 @export var surface_texture: Texture2D

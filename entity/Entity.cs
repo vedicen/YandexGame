@@ -5,6 +5,7 @@ public partial class Entity : CharacterBody3D
 {
 	public HealthComponent Health { get; private set; }
 	[Export] public bool ApplyGravity = true;
+	[Export] public bool can_dispawn = false;
 	private string _displayName = "";
 	[Export]
 	public string DisplayName

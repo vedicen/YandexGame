@@ -11,6 +11,7 @@ Item = ExtResource("4_abdct")
 metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="EnemyGolem" unique_id=757652966 instance=ExtResource("1_iqr1x")]
+can_dispawn = true
 Race = 3
 Skills = Array[int]([4, 3])
 ModelScene = ExtResource("2_6yg03")

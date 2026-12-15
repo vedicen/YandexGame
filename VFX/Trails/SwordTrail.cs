@@ -36,6 +36,9 @@ public partial class SwordTrail : MeshInstance3D
 
     public override void _Ready()
     {
+        // Keep the emitted ribbon fixed even if the parent moves after _Process.
+        TopLevel = true;
+        GlobalTransform = Transform3D.Identity;
         _mesh = new ArrayMesh();
         Mesh = _mesh;
 
@@ -175,9 +178,8 @@ public partial class SwordTrail : MeshInstance3D
 
             int index = i * 2;
 
-            // Переводим глобальные координаты в локальные.
-            vertices[index] = ToLocal(point.Base);
-            vertices[index + 1] = ToLocal(point.Tip);
+            vertices[index] = point.Base;
+            vertices[index + 1] = point.Tip;
 
             colors[index] = new Color(1, 1, 1, alpha);
             colors[index + 1] = new Color(1, 1, 1, alpha);

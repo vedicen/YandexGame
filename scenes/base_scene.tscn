@@ -10,6 +10,9 @@
 [ext_resource type="Script" uid="uid://brylfr0djfx22" path="res://scenes/world gen/cave/CaveManager.cs" id="10_yfdfb"]
 [ext_resource type="PackedScene" uid="uid://cq43dirugvrfm" path="res://scenes/WorldLoading.tscn" id="12_world_loading"]
 [ext_resource type="Script" uid="uid://cycuijil7qfij" path="res://scenes/world gen/TerrainWorldGenerator.gd" id="13_terrain_generator"]
+[ext_resource type="Script" uid="uid://d3u2esu4b878g" path="res://scenes/EnviromentManager.cs" id="14_clock"]
+[ext_resource type="Script" uid="uid://bmxqqaeimv2m5" path="res://scenes/EntitySpawnerManager.cs" id="15_spawn"]
+[ext_resource type="Resource" uid="uid://fsw3tbtke2iw" path="res://scenes/EntitySpawns.tres" id="16_table"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qcxwf"]
 sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
@@ -69,6 +72,13 @@ _spawnable_scenes = PackedStringArray("uid://b3qj4v0jgak45")
 spawn_path = NodePath("../Enemies")
 
 [node name="Enemies" type="Node3D" parent="." unique_id=1048062421]
+
+[node name="EnviromentManager" type="Node" parent="." unique_id=1787346577]
+script = ExtResource("14_clock")
+
+[node name="EntitySpawnerManager" type="Node" parent="." unique_id=350234007]
+script = ExtResource("15_spawn")
+SpawnTable = ExtResource("16_table")
 
 [node name="LootChestSpawner" type="MultiplayerSpawner" parent="." unique_id=153940311]
 _spawnable_scenes = PackedStringArray("uid://cbelhyrwa5v86", "uid://dx4xdnijeow2k")

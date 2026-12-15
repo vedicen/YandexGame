@@ -18,12 +18,23 @@ public partial class EnemyAIComponent : Node
     [Export] public int LootPriority { get; set; } = 20;
     [Export] public int RepairPriority { get; set; } = 5;
 
-    private struct Candidate
+    private readonly record struct Candidate(Entity Target, TaskData.TaskTypes Type,
+        int Priority, float DistanceSquared, TaskData Work)
     {
-        public Entity Target;
-        public TaskData.TaskTypes Type;
-        public int Priority;
-        public float DistanceSquared;
+        // Preserve the original Kill → Collect → Loot order on exact ties.
+        private int TieOrder => Type switch
+        {
+            TaskData.TaskTypes.Kill => 0,
+            TaskData.TaskTypes.Collect => 1,
+            _ => 2
+        };
+
+        public bool IsBetterThan(Candidate other)
+        {
+            if (Priority != other.Priority) return Priority > other.Priority;
+            if (DistanceSquared != other.DistanceSquared) return DistanceSquared < other.DistanceSquared;
+            return TieOrder < other.TieOrder;
+        }
     }
 
     private AnimatedEntity _owner;
@@ -114,8 +125,8 @@ public partial class EnemyAIComponent : Node
 
     private void OnBodyEntered(Node3D body)
     {
-        if (body is Entity && IsServerAuthority() && IsAlive(_owner))
-            RescanTargets();
+        // Several bodies can enter during a single physics step.
+        if (body is Entity) _rescanTimer = 0;
     }
 
     private void OnBodyExited(Node3D body)
@@ -132,218 +143,65 @@ public partial class EnemyAIComponent : Node
 
     private void RescanTargets()
     {
-        // Собираем кандидатов всех видов задач
+        int activePriority = _activeTask == null ? int.MinValue : GetPriority(_activeTask.Data.Type);
+        if (_activeTask != null && activePriority >= KillPriority &&
+            activePriority >= CollectPriority && activePriority >= LootPriority)
+            return;
+
         Candidate? best = null;
-
-        AnimatedEntity hostile = FindVisibleHostile();
-        if (hostile != null)
+        Vector3 origin = _owner.GlobalPosition;
+        foreach (var body in DetectionArea.GetOverlappingBodies())
         {
-            best = Better(best, new Candidate
+            if (body is not Entity target || ReferenceEquals(target, _owner) || target.IsQueuedForDeletion())
+                continue;
+
+            TaskData work = null;
+            TaskData.TaskTypes type;
+            if (target is AnimatedEntity actor)
             {
-                Target = hostile,
-                Type = TaskData.TaskTypes.Kill,
-                Priority = KillPriority,
-                DistanceSquared = _owner.GlobalPosition.DistanceSquaredTo(hostile.GlobalPosition)
-            });
+                if (_owner.Race == TaskData.Races.None || actor.Race == TaskData.Races.None ||
+                    actor.Race == _owner.Race || !IsAlive(actor)) continue;
+                type = TaskData.TaskTypes.Kill;
+            }
+            else
+            {
+                work = AvailableWork(target);
+                if (work == null) continue;
+                type = work.Type;
+            }
+
+            int priority = GetPriority(type);
+            if (_activeTask != null && priority <= activePriority) continue;
+            var next = new Candidate(target, type, priority, origin.DistanceSquaredTo(target.GlobalPosition), work);
+            if (best == null || next.IsBetterThan(best.Value)) best = next;
         }
 
-        Entity collectTarget = FindAvailableCollectionTask();
-        if (collectTarget != null)
+        if (best is not Candidate candidate) return;
+        if (_activeTask != null) ReleaseActiveTask(completed: false);
+        if (candidate.Type == TaskData.TaskTypes.Kill)
         {
-            best = Better(best, new Candidate
-            {
-                Target = collectTarget,
-                Type = TaskData.TaskTypes.Collect,
-                Priority = CollectPriority,
-                DistanceSquared = _owner.GlobalPosition.DistanceSquaredTo(collectTarget.GlobalPosition)
-            });
-        }
-
-        Chest lootTarget = FindAvailableLootTask();
-        if (lootTarget != null)
-        {
-            best = Better(best, new Candidate
-            {
-                Target = lootTarget,
-                Type = TaskData.TaskTypes.Loot,
-                Priority = LootPriority,
-                DistanceSquared = _owner.GlobalPosition.DistanceSquaredTo(lootTarget.GlobalPosition)
-            });
-        }
-
-        if (best == null)
+            AssignKillTask((AnimatedEntity)candidate.Target);
             return;
-
-        Candidate candidate = best.Value;
-
-        if (_activeTask != null)
-        {
-            int activePriority = GetPriority(_activeTask.Data.Type);
-
-            // Прерываем текущую задачу только более важной
-            if (candidate.Priority <= activePriority)
-                return;
-
-            ReleaseActiveTask(completed: false);
         }
-
-        switch (candidate.Type)
-        {
-            case TaskData.TaskTypes.Kill:
-                AssignKillTask((AnimatedEntity)candidate.Target);
-                break;
-            case TaskData.TaskTypes.Collect:
-                TryAcceptCollectionTask(candidate.Target);
-                break;
-            case TaskData.TaskTypes.Loot:
-                TryAcceptLootTask(candidate.Target as Chest);
-                break;
-        }
+        candidate.Target.CurrentTaskOwner = _owner;
+        candidate.Work.State = TaskData.TaskStates.InProgress;
+        SetActiveTask(new AITask(candidate.Target, candidate.Work));
+        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} accepted {candidate.Type} task from {candidate.Target.Name}");
     }
 
-    private static Candidate? Better(Candidate? current, Candidate other)
+    private TaskData AvailableWork(Entity target)
     {
-        if (current == null)
-            return other;
-
-        Candidate c = current.Value;
-
-        if (other.Priority > c.Priority)
-            return other;
-
-        if (other.Priority == c.Priority && other.DistanceSquared < c.DistanceSquared)
-            return other;
-
-        return current;
-    }
-
-    private AnimatedEntity FindVisibleHostile()
-    {
-        AnimatedEntity closest = null;
-        float closestDistanceSquared = float.MaxValue;
-
-        foreach (Node3D body in DetectionArea.GetOverlappingBodies())
-        {
-            if (body is not AnimatedEntity target ||
-                ReferenceEquals(target, _owner) ||
-                !IsAlive(target) ||
-                _owner.Race == TaskData.Races.None ||
-                target.Race == TaskData.Races.None ||
-                target.Race == _owner.Race)
-                continue;
-
-            float distanceSquared = _owner.GlobalPosition.DistanceSquaredTo(target.GlobalPosition);
-            if (distanceSquared < closestDistanceSquared)
-            {
-                closest = target;
-                closestDistanceSquared = distanceSquared;
-            }
-        }
-
-        return closest;
-    }
-
-    private Entity FindAvailableCollectionTask()
-    {
-        Entity closest = null;
-        float closestDistanceSquared = float.MaxValue;
-
-        foreach (Node3D body in DetectionArea.GetOverlappingBodies())
-        {
-            if (body is not PickUpObj { AIGatherable: true } target ||
-                ReferenceEquals(target, _owner) ||
-                target.CurrentTaskOwner != null ||
-                IsIgnored(target))
-                continue;
-
-            TaskData data = target.GetTask();
-            if (data == null ||
-                data.State != TaskData.TaskStates.Required ||
-                data.Type != TaskData.TaskTypes.Collect ||
-                !HasRequiredRace(data) ||
-                !HasRequiredSkills(data))
-                continue;
-
-            float distanceSquared = _owner.GlobalPosition.DistanceSquaredTo(target.GlobalPosition);
-            if (distanceSquared < closestDistanceSquared)
-            {
-                closest = target;
-                closestDistanceSquared = distanceSquared;
-            }
-        }
-
-        return closest;
-    }
-
-    private Chest FindAvailableLootTask()
-    {
-        Chest closest = null;
-        float closestDistanceSquared = float.MaxValue;
-
-        foreach (Node3D body in DetectionArea.GetOverlappingBodies())
-        {
-            if (body is not Chest target ||
-                target.CurrentTaskOwner != null ||
-                IsIgnored(target))
-                continue;
-
-            TaskData data = target.GetTask();
-            if (data == null ||
-                data.State != TaskData.TaskStates.Required ||
-                data.Type != TaskData.TaskTypes.Loot ||
-                !IsForeignChest(data) ||
-                !HasRequiredSkills(data) ||
-                !ChestHasLoot(target))
-                continue;
-
-            float distanceSquared = _owner.GlobalPosition.DistanceSquaredTo(target.GlobalPosition);
-            if (distanceSquared < closestDistanceSquared)
-            {
-                closest = target;
-                closestDistanceSquared = distanceSquared;
-            }
-        }
-
-        return closest;
-    }
-
-    private void TryAcceptCollectionTask(Entity target)
-    {
-        if (!IsInstanceValid(target) || target.CurrentTaskOwner != null)
-            return;
-
+        if (target is not (PickUpObj { AIGatherable: true } or Chest) ||
+            target.CurrentTaskOwner != null || IsIgnored(target)) return null;
         TaskData data = target.GetTask();
-        if (data == null ||
-            data.State != TaskData.TaskStates.Required ||
-            data.Type != TaskData.TaskTypes.Collect ||
-            !HasRequiredRace(data) ||
-            !HasRequiredSkills(data))
-            return;
-
-        target.CurrentTaskOwner = _owner;
-        data.State = TaskData.TaskStates.InProgress;
-        SetActiveTask(new AITask(target, data));
-        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} accepted collection task from {target.Name}");
-    }
-
-    private void TryAcceptLootTask(Chest target)
-    {
-        if (!IsInstanceValid(target) || target.CurrentTaskOwner != null)
-            return;
-
-        TaskData data = target.GetTask();
-        if (data == null ||
-            data.State != TaskData.TaskStates.Required ||
-            data.Type != TaskData.TaskTypes.Loot ||
-            !IsForeignChest(data) ||
-            !HasRequiredSkills(data) ||
-            !ChestHasLoot(target))
-            return;
-
-        target.CurrentTaskOwner = _owner;
-        data.State = TaskData.TaskStates.InProgress;
-        SetActiveTask(new AITask(target, data));
-        GameLogger.Info("EnemyAIComponent", $"{_owner.Name} accepted loot task from {target.Name}");
+        if (data == null || !HasRequiredSkills(data)) return null;
+        return target switch
+        {
+            PickUpObj when data.Type == TaskData.TaskTypes.Collect && HasRequiredRace(data) => data,
+            Chest chest when data.Type == TaskData.TaskTypes.Loot && IsForeignChest(data)
+                && !chest.IsInventoryEmpty() => data,
+            _ => null
+        };
     }
 
     private void AssignKillTask(AnimatedEntity target)
@@ -370,9 +228,9 @@ public partial class EnemyAIComponent : Node
 
     private void ReleaseActiveTask(bool completed)
     {
-        _combatAI?.StopCombat();
         if (_activeTask == null)
             return;
+        _combatAI?.StopCombat();
 
         Entity target = _activeTask.Target;
         TaskData data = _activeTask.Data;
@@ -477,7 +335,7 @@ public partial class EnemyAIComponent : Node
 
     private void LootChest(Entity target)
     {
-        if (target is not Chest chest || !ChestHasLoot(chest))
+        if (target is not Chest chest || chest.IsInventoryEmpty())
         {
             ReleaseActiveTask(completed: true);
             return;
@@ -498,7 +356,7 @@ public partial class EnemyAIComponent : Node
             return;
         }
 
-        if (!ChestHasLoot(chest))
+        if (chest.IsInventoryEmpty())
         {
             ReleaseActiveTask(completed: true);
             GameLogger.Info("EnemyAIComponent", $"{_owner.Name} looted {chestName}");
@@ -509,20 +367,6 @@ public partial class EnemyAIComponent : Node
     {
         _ignoredUntilMsec[chest] = Time.GetTicksMsec() + (ulong)PickupRetryDelayMs;
         ReleaseActiveTask(completed: false);
-    }
-
-    private static bool ChestHasLoot(Chest chest)
-    {
-        if (chest?.Inventory?.Slots == null)
-            return false;
-
-        foreach (Stack stack in chest.Inventory.Slots)
-        {
-            if (stack?.Item != null && stack.ItemCount > 0)
-                return true;
-        }
-
-        return false;
     }
 
     private bool IsForeignChest(TaskData data) =>

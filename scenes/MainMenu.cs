@@ -20,9 +20,11 @@ public partial class MainMenu : Control
     private MenuScreen _currentScreen = MenuScreen.Main;
     private int _selectedSlot;
     private CheckButton _friendlyFireToggle;
-    private bool _createFriendlyFire = true;
+    private CheckButton _mobSpawning;
+    private CheckButton _dayNightCycle;
     private LineEdit _worldNameField;
     private LineEdit _worldSeedField;
+    private SpinBox _simulationDistance;
     private bool _creatingWorld;
     private NetworkGameMenu _networkMenu;
     private SettingsMenu _settingsMenu;
@@ -137,9 +139,13 @@ public partial class MainMenu : Control
         emptyButton.Hide();
         panel.Show();
         StyleBox normalStyle = panel.GetThemeStylebox("panel");
-        StyleBox hoverStyle = GD.Load<StyleBox>("res://UI/SaveSlot.tscn::StyleBoxFlat_hover");
-        panel.MouseEntered += () => panel.AddThemeStyleboxOverride("panel", hoverStyle);
-        panel.MouseExited += () => panel.AddThemeStyleboxOverride("panel", normalStyle);
+        if (normalStyle.Duplicate() is StyleBoxFlat hoverStyle)
+        {
+            hoverStyle.BgColor = hoverStyle.BgColor.Lightened(0.08f);
+            hoverStyle.BorderColor = hoverStyle.BorderColor.Lightened(0.3f);
+            panel.MouseEntered += () => panel.AddThemeStyleboxOverride("panel", hoverStyle);
+            panel.MouseExited += () => panel.AddThemeStyleboxOverride("panel", normalStyle);
+        }
         panel.GuiInput += @event =>
         {
             if (@event is InputEventMouseButton
@@ -196,7 +202,7 @@ public partial class MainMenu : Control
             slotInfo?.WorldName ?? "",
             slotInfo?.FriendlyFireEnabled ?? true,
             slotInfo?.Seed ?? 0,
-            false);
+            false, slotInfo?.SimulationDistance ?? WorldSaveStore.DefaultSimulationDistance, slotInfo?.Rules);
 
         Button deleteButton = _saveMenu.GetNode<Button>("Center/Content/DeleteButton");
         deleteButton.Pressed += () =>
@@ -219,7 +225,6 @@ public partial class MainMenu : Control
     {
         _currentScreen = MenuScreen.CreateWorld;
         _creatingWorld = true;
-        _createFriendlyFire = true;
         int seed = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1, int.MaxValue);
         ClearSaveMenu();
 
@@ -228,7 +233,7 @@ public partial class MainMenu : Control
             return;
 
         AddChild(_saveMenu);
-        ConfigureWorldSetupScreen("Мой мир", _createFriendlyFire, seed, true);
+        ConfigureWorldSetupScreen("Мой мир", true, seed, true);
         _saveMenu.GetNode<Button>("Center/Content/CreateButton").Pressed += CreateWorld;
         _saveMenu.GetNode<Button>("Center/Content/BackButton").Pressed += ShowSaveSelection;
     }
@@ -237,34 +242,57 @@ public partial class MainMenu : Control
         string worldName,
         bool friendlyFireEnabled,
         int seed,
-        bool isCreatingWorld)
+        bool isCreatingWorld,
+        int simulationDistance = WorldSaveStore.DefaultSimulationDistance,
+        WorldSaveStore.GameRules rules = null)
     {
-        _worldNameField = _saveMenu.GetNode<LineEdit>("Center/Content/WorldName");
+        var tabs = _saveMenu.GetNode<TabContainer>("Center/Content/Tabs");
+        tabs.SetTabTitle(0, "Мир");
+        tabs.SetTabTitle(1, "Игровые правила");
+        _worldNameField = tabs.GetNode<LineEdit>("World/WorldName");
         _worldNameField.Text = worldName;
         _worldNameField.MaxLength = WorldSaveStore.MaxWorldNameLength;
         _worldNameField.TextChanged += SaveWorldNameIfValid;
-        _worldSeedField = _saveMenu.GetNode<LineEdit>("Center/Content/WorldSeed");
+        _worldSeedField = tabs.GetNode<LineEdit>("World/WorldSeed");
         _worldSeedField.Text = seed.ToString();
         _worldSeedField.Editable = isCreatingWorld;
-        _friendlyFireToggle = _saveMenu.GetNode<CheckButton>("Center/Content/FriendlyFire");
+        _simulationDistance = tabs.GetNode<SpinBox>("World/SimulationDistance");
+        _simulationDistance.Value = simulationDistance;
+        if (!isCreatingWorld)
+            _simulationDistance.ValueChanged += value =>
+            {
+                if (!WorldSaveStore.SetSimulationDistance(_selectedSlot, (int)value))
+                    _saveStatus.Text = "Не удалось сохранить дистанцию симуляции.";
+            };
+        rules ??= new WorldSaveStore.GameRules();
+        _mobSpawning = tabs.GetNode<CheckButton>("Rules/MobSpawning");
+        _dayNightCycle = tabs.GetNode<CheckButton>("Rules/DayNightCycle");
+        _friendlyFireToggle = tabs.GetNode<CheckButton>("Rules/FriendlyFire");
+        _mobSpawning.ButtonPressed = rules.AllowMobSpawning;
+        _dayNightCycle.ButtonPressed = rules.DayNightCycle;
         _friendlyFireToggle.ButtonPressed = friendlyFireEnabled;
-        _friendlyFireToggle.Toggled += OnFriendlyFireToggled;
+        if (!isCreatingWorld)
+        {
+            _mobSpawning.Toggled += SaveGameRules;
+            _dayNightCycle.Toggled += SaveGameRules;
+            _friendlyFireToggle.Toggled += SaveGameRules;
+        }
         _saveStatus = _saveMenu.GetNode<Label>("Center/Content/SaveStatus");
         _saveMenu.GetNode<Label>("Center/Content/Title").Text = "Настройки мира";
         _saveMenu.GetNode<Button>("Center/Content/CreateButton").Visible = isCreatingWorld;
         _saveMenu.GetNode<Button>("Center/Content/DeleteButton").Visible = !isCreatingWorld;
     }
 
-    private void OnFriendlyFireToggled(bool enabled)
+    private WorldSaveStore.GameRules ReadGameRules() => new()
     {
-        if (_creatingWorld)
-        {
-            _createFriendlyFire = enabled;
-            return;
-        }
+        AllowMobSpawning = _mobSpawning.ButtonPressed,
+        DayNightCycle = _dayNightCycle.ButtonPressed
+    };
 
-        if (!WorldSaveStore.SetWorldFriendlyFire(_selectedSlot, enabled) && _saveStatus != null)
-            _saveStatus.Text = "Не удалось сохранить настройку мира.";
+    private void SaveGameRules(bool _)
+    {
+        _saveStatus.Text = WorldSaveStore.SetGameRules(_selectedSlot, ReadGameRules(), _friendlyFireToggle.ButtonPressed)
+            ? "" : "Не удалось сохранить игровые правила.";
     }
 
     private void SaveWorldNameIfValid(string value)
@@ -300,7 +328,8 @@ public partial class MainMenu : Control
             return;
         }
 
-        WorldSaveStore.PrepareNewWorld(_selectedSlot, _createFriendlyFire, worldName, seed);
+        WorldSaveStore.PrepareNewWorld(_selectedSlot, _friendlyFireToggle.ButtonPressed, worldName, seed,
+            (int)_simulationDistance.Value, ReadGameRules());
         StartGameScene();
     }
 

@@ -1,11 +1,10 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 
 public partial class CaveManager : Node3D
 {
-    private const string CaveEntranceScenePath = "res://models/enviroment/caves/enters/CaveEnterance.tscn";
-
     [Export] public Texture2D CaveTexture { get; set; } = GD.Load<Texture2D>("res://textures/dirt.jpeg");
     [Export(PropertyHint.Range, "0.01,10,0.01")]
     public float TextureScale { get; set; } = 0.05f;
@@ -28,8 +27,6 @@ public partial class CaveManager : Node3D
     [Export] public float TunnelCellSize { get; set; } = 1.5f;
     // Воксель входа: меньше = глаже стык с землёй
     [Export] public float EntranceCellSize { get; set; } = 0.2f;
-    // Воксель КОЛЛИЗИИ входа: на внешний вид не влияет
-    [Export] public float EntranceCollisionCellSize { get; set; } = 1.5f;
 
     // Угол между ветками на первой развилке (радианы), дальше сужается
     [Export] public float BranchSpread { get; set; } = 1.6f;
@@ -45,9 +42,14 @@ public partial class CaveManager : Node3D
     private readonly Dictionary<Vector2I, float> _heights = new();
     private Vector2I _areaMin;
     private Vector2I _areaMax;
-    private readonly HashSet<Vector2I> _patchCells = new();
+    [Flags]
+    private enum Patch { None = 0, X = 1, Z = 2, Both = X | Z }
+    private readonly Dictionary<Vector2I, Patch> _patchCells = new();
+    private readonly List<Vector3> _rimCollision = new();
+    private readonly List<Vector3> _rimVisual = new();
     private float _minGround;
-    private float _maxGround;
+    private Vector3 _meshOrigin;
+    private CaveSegment[] _entranceSegments;
     // Зона мелких вокселей, в индексах крупных кубов [min, max)
     private Vector3I _boxMin;
     private Vector3I _boxMax;
@@ -65,12 +67,16 @@ public partial class CaveManager : Node3D
         new[] { 0, 6, 4, 7 }, new[] { 0, 4, 5, 7 }, new[] { 0, 5, 1, 7 }
     };
 
-    // Оставлено, чтобы внешний скрипт компилировался: дыра теперь режется здесь
-    public void SetTerrainHoleBoundary(Godot.Collections.Array<Vector3> boundary) { }
-
     public void GenerateCave(Vector3 entrance)
     {
         if (_generated) return;
+        // A null scene override becomes zero in C#. Never divide voxel bounds by zero.
+        if (TunnelCellSize <= 0 || EntranceCellSize <= 0 ||
+            TunnelRadius <= 0 || EntranceRoundness <= 0)
+        {
+            GD.PushError("Invalid cave dimensions. Reset CaveManager properties in base_scene.tscn.");
+            return;
+        }
         _generated = true;
         _entranceY = entrance.Y;
 
@@ -107,35 +113,15 @@ public partial class CaveManager : Node3D
         int samples = Math.Max(18, Mathf.CeilToInt(knee.DistanceTo(first) / 2.0f));
         descent.AddRange(SampleCurve(knee, control, first, samples));
         _edges.Add(descent.ToArray());
+        _entranceSegments = new CaveSegment[descent.Count - 1];
+        for (int i = 0; i < _entranceSegments.Length; i++)
+            _entranceSegments[i] = new CaveSegment(descent[i], descent[i + 1]);
 
         GrowGraph(first, forward, BranchDepth, rng);
-        SpawnCaveEntrance(entrance);
         CutTerrain();
         BuildCaveMesh();
         if (DebugGraph) DrawGraph();
         GD.Print($"CaveManager {GetPath()}: generated {_edges.Count} cave graph edges at {entrance}.");
-    }
-
-    private void SpawnCaveEntrance(Vector3 entrance)
-    {
-        PackedScene entranceScene = GD.Load<PackedScene>(CaveEntranceScenePath);
-        if (entranceScene == null)
-        {
-            GD.PushWarning($"Cave entrance scene '{CaveEntranceScenePath}' could not be loaded.");
-            return;
-        }
-
-        Node3D entranceNode = entranceScene.Instantiate<Node3D>();
-        if (entranceNode == null)
-        {
-            GD.PushWarning($"Cave entrance scene '{CaveEntranceScenePath}' must have a Node3D root.");
-            return;
-        }
-
-        entranceNode.Name = "CaveEntrance";
-        AddChild(entranceNode);
-        entranceNode.GlobalPosition = entrance;
-        entranceNode.GlobalRotation = new Vector3(0, Mathf.DegToRad(EntranceYaw), 0);
     }
 
     private void GrowGraph(Vector3 origin, Vector3 incoming, int depth, RandomNumberGenerator rng)
@@ -260,13 +246,23 @@ public partial class CaveManager : Node3D
     }
 
     // Расстояние до стенки входного туннеля: < 0 внутри
-    private float EntranceDistance(Vector3 p)
+    private float EntranceDistance(Vector3 p) =>
+        CaveSegment.DistanceToPath(p, _entranceSegments) - TunnelRadius;
+
+    public bool IsBelowEntrance(Vector3 position)
     {
-        float best = float.MaxValue;
-        Vector3[] path = _edges[0];
-        for (int i = 0; i < path.Length - 1; i++)
-            best = Mathf.Min(best, p.DistanceTo(Geometry3D.GetClosestPointToSegment(p, path[i], path[i + 1])));
-        return best - TunnelRadius;
+        if (_entranceSegments == null || _terrainData == null) return false;
+        var cell = new Vector2I(Mathf.FloorToInt(position.X / _spacing), Mathf.FloorToInt(position.Z / _spacing));
+        if (cell.X < _areaMin.X || cell.X > _areaMax.X || cell.Y < _areaMin.Y || cell.Y > _areaMax.Y ||
+            position.Y >= SurfaceHeight(position.X, position.Z) - TunnelRadius) return false;
+
+        // A deeper branch can pass directly under the entrance.
+        float margin = TunnelRadius + TunnelCellSize;
+        foreach (var path in _edges)
+            for (int i = 1; i < path.Length; i++)
+                if (new CaveSegment(path[i - 1], path[i]).DistanceSquared(position) <= margin * margin)
+                    return false;
+        return true;
     }
 
     private void CutTerrain()
@@ -283,7 +279,6 @@ public partial class CaveManager : Node3D
         _areaMin = new Vector2I(Mathf.FloorToInt((min.X - margin) / _spacing), Mathf.FloorToInt((min.Z - margin) / _spacing));
         _areaMax = new Vector2I(Mathf.CeilToInt((max.X + margin) / _spacing), Mathf.CeilToInt((max.Z + margin) / _spacing));
         _minGround = _entranceY;
-        _maxGround = _entranceY;
 
         if (_terrainData == null) return;
 
@@ -294,7 +289,6 @@ public partial class CaveManager : Node3D
             Vector3 pos = VertexPosition(v);
             float height = VertexHeight(v);
             _minGround = Mathf.Min(_minGround, height);
-            _maxGround = Mathf.Max(_maxGround, height);
 
             var ground = new Vector3(x * _spacing, height, z * _spacing);
             bool hole = _terrainData.Call("get_control_hole", pos).AsBool();
@@ -307,10 +301,14 @@ public partial class CaveManager : Node3D
             }
 
             if (!hole) continue;
-            _patchCells.Add(v);
-            _patchCells.Add(v - new Vector2I(1, 0));
-            _patchCells.Add(v - new Vector2I(0, 1));
-            _patchCells.Add(v - Vector2I.One);
+            // Terrain3D 1.1 LOD0 splits each quad from (0,0) to (1,1).
+            // Only triangles incident to a hole vertex disappear.
+            _patchCells[v] = Patch.Both;
+            _patchCells[v - Vector2I.One] = Patch.Both;
+            var xCell = v - Vector2I.Right;
+            var zCell = v - Vector2I.Down;
+            _patchCells[xCell] = _patchCells.GetValueOrDefault(xCell) | Patch.X;
+            _patchCells[zCell] = _patchCells.GetValueOrDefault(zCell) | Patch.Z;
         }
 
         // 1 = TYPE_CONTROL
@@ -331,7 +329,7 @@ public partial class CaveManager : Node3D
         {
             minX = minZ = float.MaxValue;
             maxX = maxZ = float.MinValue;
-            foreach (Vector2I cell in _patchCells)
+            foreach (Vector2I cell in _patchCells.Keys)
             {
                 minX = Mathf.Min(minX, cell.X * _spacing);
                 maxX = Mathf.Max(maxX, (cell.X + 1) * _spacing);
@@ -368,13 +366,13 @@ public partial class CaveManager : Node3D
             Mathf.FloorToInt((float)fine.Z / ratio));
         Vector3 local = (Vector3)(fine - cube * ratio) / ratio;
 
-        var axes = new (float Weight, Vector3I Step)[]
+        Span<(float Weight, Vector3I Step)> axes = stackalloc (float, Vector3I)[]
         {
             (local.X, new Vector3I(1, 0, 0)),
             (local.Y, new Vector3I(0, 1, 0)),
             (local.Z, new Vector3I(0, 0, 1))
         };
-        Array.Sort(axes, (a, b) => b.Weight.CompareTo(a.Weight));
+        axes.Sort(static (a, b) => b.Weight.CompareTo(a.Weight));
 
         Vector3I corner = cube;
         float result = CoarseValue(corner) * (1.0f - axes[0].Weight);
@@ -387,35 +385,40 @@ public partial class CaveManager : Node3D
         return result;
     }
 
-    // Мелкие воксели у входа: туннель плавно объединён с воздухом над землёй
-    private void BuildEntranceMesh(List<Vector3> triangles, float targetCell)
+    private CaveSegment[] GetEntranceSegments()
     {
-        int ratio = Math.Max(1, Mathf.RoundToInt(TunnelCellSize / targetCell));
-        float cell = TunnelCellSize / ratio;
-        float k = EntranceRoundness;
-        Vector3I origin = _boxMin * ratio;
-        Vector3I size = (_boxMax - _boxMin) * ratio;
-
         // Только отрезки туннелей, которые достают до зоны входа
-        Vector3 pad = Vector3.One * (TunnelRadius + k + 1.0f);
+        Vector3 pad = Vector3.One * (TunnelRadius + EntranceRoundness + 1.0f);
         Vector3 boxStart = (Vector3)_boxMin * TunnelCellSize;
         var zone = new Aabb(boxStart - pad, (Vector3)(_boxMax - _boxMin) * TunnelCellSize + pad * 2.0f);
-        var segments = new List<(Vector3 A, Vector3 B)>();
+        var segments = new List<CaveSegment>();
         foreach (Vector3[] path in _edges)
         {
             for (int i = 0; i < path.Length - 1; i++)
             {
                 var bounds = new Aabb(path[i], Vector3.Zero).Expand(path[i + 1]).Grow(0.01f);
-                if (zone.Intersects(bounds)) segments.Add((path[i], path[i + 1]));
+                if (zone.Intersects(bounds)) segments.Add(new CaveSegment(path[i], path[i + 1]));
             }
         }
 
+        return segments.ToArray();
+    }
+
+    private float[,,] SampleEntranceField(Vector3I origin, Vector3I size, float cell, int ratio, CaveSegment[] segments)
+    {
+        // SurfaceHeight reads Terrain3D and populates a cache on the main thread.
+        var heights = new float[size.X + 1, size.Z + 1];
+        for (int x = 1; x < size.X; x++)
+        for (int z = 1; z < size.Z; z++)
+            heights[x, z] = SurfaceHeight((origin.X + x) * cell, (origin.Z + z) * cell);
+
+        float radius = TunnelRadius, k = EntranceRoundness;
         var field = new float[size.X + 1, size.Y + 1, size.Z + 1];
-        for (int x = 0; x <= size.X; x++)
-        for (int z = 0; z <= size.Z; z++)
+        // Each slice writes disjoint cells. InterpolateCoarse only reads the completed coarse grid.
+        void SampleSlice(int x)
         {
-            float ground = SurfaceHeight((origin.X + x) * cell, (origin.Z + z) * cell);
             for (int y = 0; y <= size.Y; y++)
+            for (int z = 0; z <= size.Z; z++)
             {
                 Vector3I index = origin + new Vector3I(x, y, z);
                 float d;
@@ -426,11 +429,9 @@ public partial class CaveManager : Node3D
                 else
                 {
                     Vector3 p = (Vector3)index * cell;
-                    float tunnel = 10.0f;
-                    foreach (var (a, b) in segments)
-                        tunnel = Mathf.Min(tunnel, p.DistanceTo(Geometry3D.GetClosestPointToSegment(p, a, b)) - TunnelRadius);
+                    float tunnel = Mathf.Min(10f, CaveSegment.DistanceToPath(p, segments) - radius);
 
-                    float air = ground - p.Y;
+                    float air = heights[x, z] - p.Y;
                     float blend = Mathf.Max(k - Mathf.Abs(tunnel - air), 0.0f) / k;
                     d = Mathf.Min(tunnel, air) - blend * blend * k * 0.25f;
                 }
@@ -438,6 +439,21 @@ public partial class CaveManager : Node3D
                 field[x, y, z] = d;
             }
         }
+        if (ratio == 1)
+            for (int x = 0; x <= size.X; x++) SampleSlice(x);
+        else
+            Parallel.For(0, size.X + 1, SampleSlice);
+        return field;
+    }
+
+    // Мелкие воксели у входа: туннель плавно объединён с воздухом над землёй
+    private void BuildEntranceMesh(List<Vector3> triangles, float targetCell, CaveSegment[] segments)
+    {
+        int ratio = Math.Max(1, Mathf.RoundToInt(TunnelCellSize / targetCell));
+        float cell = TunnelCellSize / ratio;
+        Vector3I origin = _boxMin * ratio;
+        Vector3I size = (_boxMax - _boxMin) * ratio;
+        var field = SampleEntranceField(origin, size, cell, ratio, segments);
 
         var points = new Vector3I[8];
         var values = new float[8];
@@ -487,6 +503,7 @@ public partial class CaveManager : Node3D
             {
                 Vector3 a = path[s];
                 Vector3 b = path[s + 1];
+                var segment = new CaveSegment(a, b);
                 Vector3 min = (new Vector3(Mathf.Min(a.X, b.X), Mathf.Min(a.Y, b.Y), Mathf.Min(a.Z, b.Z)) - pad) / TunnelCellSize;
                 Vector3 max = (new Vector3(Mathf.Max(a.X, b.X), Mathf.Max(a.Y, b.Y), Mathf.Max(a.Z, b.Z)) + pad) / TunnelCellSize;
 
@@ -496,7 +513,7 @@ public partial class CaveManager : Node3D
                 {
                     var key = new Vector3I(x, y, z);
                     Vector3 p = new Vector3(x, y, z) * TunnelCellSize;
-                    float d = p.DistanceTo(Geometry3D.GetClosestPointToSegment(p, a, b)) - TunnelRadius;
+                    float d = MathF.Sqrt(segment.DistanceSquared(p)) - TunnelRadius;
                     if (Mathf.Abs(d) < 0.0001f) d = 0.0001f;
                     if (!_field.TryGetValue(key, out float old) || d < old)
                         _field[key] = d;
@@ -507,6 +524,7 @@ public partial class CaveManager : Node3D
 
     private void BuildCaveMesh()
     {
+        _meshOrigin = GlobalPosition;
         BuildField();
         ComputeEntranceBox(_edges[0][1]);
 
@@ -536,37 +554,40 @@ public partial class CaveManager : Node3D
             for (int corner = 0; corner < 8; corner++)
             {
                 points[corner] = cube + CornerOffset(corner);
-                values[corner] = _field.TryGetValue(points[corner], out float v) ? v : TunnelCellSize * 2.0f;
+                values[corner] = CoarseValue(points[corner]);
             }
 
             foreach (int[] tet in Tetrahedra)
                 Polygonize(tunnel, tet, points, values, inside, outside, TunnelCellSize, false);
         }
 
-        // Туннель общий, вход строится дважды: для картинки и для физики
-        var visualFaces = new List<Vector3>(tunnel);
-        BuildEntranceMesh(visualFaces, EntranceCellSize);
-        var collisionFaces = new List<Vector3>(tunnel);
-        BuildEntranceMesh(collisionFaces, EntranceCollisionCellSize);
+        BuildEntranceMesh(tunnel, EntranceCellSize, GetEntranceSegments());
+        // Jolt needs full coverage at hole vertices; only rendering clips the outer rim.
+        int sharedCount = tunnel.Count;
+        tunnel.AddRange(_rimCollision);
+        var shape = new ConcavePolygonShape3D { BackfaceCollision = true, Data = tunnel.ToArray() };
+        tunnel.RemoveRange(sharedCount, _rimCollision.Count);
+        tunnel.AddRange(_rimVisual);
+        _rimCollision.Clear();
+        _rimVisual.Clear();
 
         var surface = new SurfaceTool();
         surface.Begin(Mesh.PrimitiveType.Triangles);
         surface.SetSmoothGroup(0);
-        foreach (Vector3 vertex in visualFaces)
+        foreach (Vector3 vertex in tunnel)
             surface.AddVertex(vertex);
         surface.Index();
         surface.GenerateNormals();
         surface.SetMaterial(RockMaterial(CaveTexture));
         AddChild(new MeshInstance3D { Name = "Cave", Mesh = surface.Commit() });
 
-        var shape = new ConcavePolygonShape3D { BackfaceCollision = true };
-        shape.Data = collisionFaces.ToArray();
         var body = new StaticBody3D { Name = "CaveCollision", CollisionLayer = 1, CollisionMask = 1 };
         body.AddChild(new CollisionShape3D { Shape = shape });
         AddChild(body);
 
         _field.Clear();
-        GD.Print($"CaveManager: visual triangles={visualFaces.Count / 3}, collision triangles={collisionFaces.Count / 3}.");
+        _field.TrimExcess();
+        GD.Print($"CaveManager: visual triangles={tunnel.Count / 3}, shared triangles={sharedCount / 3}.");
     }
 
     private static Vector3I CornerOffset(int corner) =>
@@ -661,45 +682,68 @@ public partial class CaveManager : Node3D
             return;
         }
 
+        // Four cell edges and the optional terrain diagonal.
+        Span<Vector3> polygon = stackalloc Vector3[8];
+        Span<Vector3> scratch = stackalloc Vector3[8];
         for (int x = Mathf.FloorToInt(minX); x <= Mathf.FloorToInt(maxX); x++)
         for (int z = Mathf.FloorToInt(minZ); z <= Mathf.FloorToInt(maxZ); z++)
         {
             float left = x * _spacing, right = (x + 1) * _spacing;
             float near = z * _spacing, far = (z + 1) * _spacing;
 
-            var polygon = new List<Vector3> { a, b, c };
-            polygon = Clip(polygon, p => p.X - left);
-            polygon = Clip(polygon, p => right - p.X);
-            polygon = Clip(polygon, p => p.Z - near);
-            polygon = Clip(polygon, p => far - p.Z);
-            if (polygon.Count < 3) continue;
+            polygon[0] = a;
+            polygon[1] = b;
+            polygon[2] = c;
+            int count = Clip(polygon[..3], scratch, 0, left, 1);
+            count = Clip(scratch[..count], polygon, 0, right, -1);
+            count = Clip(polygon[..count], scratch, 2, near, 1);
+            count = Clip(scratch[..count], polygon, 2, far, -1);
+            if (count < 3) continue;
 
             Vector3 center = Vector3.Zero;
-            foreach (Vector3 point in polygon) center += point / polygon.Count;
+            foreach (Vector3 point in polygon[..count]) center += point / count;
             float ground = SurfaceHeight(center.X, center.Z);
 
             if (center.Y > ground + 0.15f) continue;
-            if (center.Y > ground - 0.3f && !_patchCells.Contains(new Vector2I(x, z))) continue;
+            var cell = new Vector2I(x, z);
+            Patch patch = _patchCells.GetValueOrDefault(cell);
+            bool surface = center.Y > ground - 0.3f;
+            if (surface && patch == Patch.None) continue;
 
-            for (int i = 1; i < polygon.Count - 1; i++)
-                AddTriangle(triangles, inward, Snap(polygon[0]), Snap(polygon[i]), Snap(polygon[i + 1]));
+            for (int i = 0; i < count; i++) polygon[i] = Snap(polygon[i]);
+            if (surface && patch is Patch.X or Patch.Z)
+            {
+                for (int i = 1; i < count - 1; i++)
+                    AddTriangle(_rimCollision, inward, polygon[0], polygon[i], polygon[i + 1]);
+                count = Clip(polygon[..count], scratch, -1, left - near, patch == Patch.X ? 1 : -1);
+                for (int i = 0; i < count; i++)
+                {
+                    if (Mathf.Abs((scratch[i].X - left) - (scratch[i].Z - near)) < 0.00001f)
+                        scratch[i].Y = Mathf.Lerp(VertexHeight(cell), VertexHeight(cell + Vector2I.One),
+                            (scratch[i].X - left) / _spacing);
+                }
+                for (int i = 1; i < count - 1; i++)
+                    AddTriangle(_rimVisual, inward, scratch[0], scratch[i], scratch[i + 1]);
+                continue;
+            }
+            for (int i = 1; i < count - 1; i++)
+                AddTriangle(triangles, inward, polygon[0], polygon[i], polygon[i + 1]);
         }
     }
 
-    // Оставляет часть многоугольника, где side(p) >= 0
-    private static List<Vector3> Clip(List<Vector3> input, Func<Vector3, float> side)
+    private static int Clip(ReadOnlySpan<Vector3> input, Span<Vector3> output, int axis, float plane, int sign)
     {
-        var output = new List<Vector3>(input.Count + 1);
-        for (int i = 0; i < input.Count; i++)
+        int count = 0;
+        for (int i = 0; i < input.Length; i++)
         {
             Vector3 current = input[i];
-            Vector3 next = input[(i + 1) % input.Count];
-            float vc = side(current);
-            float vn = side(next);
-            if (vc >= 0) output.Add(current);
-            if ((vc >= 0) != (vn >= 0)) output.Add(current.Lerp(next, vc / (vc - vn)));
+            Vector3 next = input[(i + 1) % input.Length];
+            float vc = ((axis < 0 ? current.X - current.Z : current[axis]) - plane) * sign;
+            float vn = ((axis < 0 ? next.X - next.Z : next[axis]) - plane) * sign;
+            if (vc >= 0) output[count++] = current;
+            if (vc * vn < 0) output[count++] = current.Lerp(next, vc / (vc - vn));
         }
-        return output;
+        return count;
     }
 
     // Ровную землю вне скругления прижимаем точно к террейну, чтобы не было щелей
@@ -718,8 +762,8 @@ public partial class CaveManager : Node3D
         if (normal.LengthSquared() < 1e-14f) return;
         if (normal.Dot(inward) < 0) (b, c) = (c, b);
 
-        triangles.Add(a - GlobalPosition);
-        triangles.Add(b - GlobalPosition);
-        triangles.Add(c - GlobalPosition);
+        triangles.Add(a - _meshOrigin);
+        triangles.Add(b - _meshOrigin);
+        triangles.Add(c - _meshOrigin);
     }
 }

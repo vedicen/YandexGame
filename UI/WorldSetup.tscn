@@ -45,24 +45,64 @@ layout_mode = 2
 text = "Настройки мира"
 horizontal_alignment = 1
 
-[node name="WorldName" type="LineEdit" parent="Center/Content"]
+[node name="Tabs" type="TabContainer" parent="Center/Content"]
+custom_minimum_size = Vector2(420, 290)
+layout_mode = 2
+tab_alignment = 1
+
+[node name="World" type="VBoxContainer" parent="Center/Content/Tabs"]
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="WorldName" type="LineEdit" parent="Center/Content/Tabs/World"]
 custom_minimum_size = Vector2(260, 42)
 layout_mode = 2
 placeholder_text = "Название мира"
 max_length = 64
 
-[node name="WorldSeedLabel" type="Label" parent="Center/Content"]
+[node name="WorldSeedLabel" type="Label" parent="Center/Content/Tabs/World"]
 layout_mode = 2
 text = "Сид мира"
 horizontal_alignment = 1
 
-[node name="WorldSeed" type="LineEdit" parent="Center/Content"]
+[node name="WorldSeed" type="LineEdit" parent="Center/Content/Tabs/World"]
 custom_minimum_size = Vector2(260, 42)
 layout_mode = 2
 placeholder_text = "Сид мира"
 max_length = 11
 
-[node name="FriendlyFire" type="CheckButton" parent="Center/Content"]
+[node name="SimulationLabel" type="Label" parent="Center/Content/Tabs/World"]
+layout_mode = 2
+text = "Дистанция симуляции"
+horizontal_alignment = 1
+
+[node name="SimulationDistance" type="SpinBox" parent="Center/Content/Tabs/World"]
+layout_mode = 2
+min_value = 30.0
+max_value = 140.0
+value = 80.0
+suffix = "м"
+
+[node name="Rules" type="VBoxContainer" parent="Center/Content/Tabs"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+alignment = 1
+
+[node name="MobSpawning" type="CheckButton" parent="Center/Content/Tabs/Rules"]
+custom_minimum_size = Vector2(260, 48)
+layout_mode = 2
+button_pressed = true
+text = "Разрешить появление существ"
+
+[node name="DayNightCycle" type="CheckButton" parent="Center/Content/Tabs/Rules"]
+custom_minimum_size = Vector2(260, 48)
+layout_mode = 2
+button_pressed = true
+text = "Смена дня и ночи"
+
+[node name="FriendlyFire" type="CheckButton" parent="Center/Content/Tabs/Rules"]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
 text = "Огонь по игрокам"

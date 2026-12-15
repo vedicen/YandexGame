@@ -17,11 +17,11 @@ ArmDetachChance = 0.3
 JawDetachChance = 0.0
 SkullDetachChance = 1.0
 SkeletonPartScene = ExtResource("6_part")
+Race = 2
+Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("3_model")
-
-[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
-MaxHealth = 1000.0
+can_dispawn = true
 
 [node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
 MeleeAttackRange = 1.15
