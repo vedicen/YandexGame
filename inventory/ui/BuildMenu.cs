@@ -16,12 +16,12 @@ public partial class BuildMenu : PanelContainer
     {
         _player = player;
         GameLogger.Info("BuildMenu", $"[BuildDebug][Menu] open; hammer={hammer?.DisplayName ?? "<null>"}, " +
-            $"recipes={hammer?.BuildingRecipes?.Count ?? 0}, player={player?.Name}.");
+            $"blueprints={hammer?.Blueprints?.Count ?? 0}, player={player?.Name}.");
         foreach (Node child in _grid.GetChildren()) child.QueueFree();
-        var recipes = hammer?.BuildingRecipes?.Where(r => r?.BuildingScene != null)
+        var recipes = hammer?.Blueprints?.Where(r => r?.BuildingScene != null)
             .OrderByDescending(r => r.Costs.All(cost => Count(player.Inventory, cost.Item) >= cost.ItemCount))
-            .ThenBy(r => r.DisplayName).ToArray() ?? System.Array.Empty<BuildingRecipe>();
-        foreach (BuildingRecipe recipe in recipes)
+            .ThenBy(r => r.DisplayName).ToArray() ?? System.Array.Empty<Blueprint>();
+        foreach (Blueprint recipe in recipes)
         {
             bool available = recipe.Costs.All(cost => Count(player.Inventory, cost.Item) >= cost.ItemCount);
             if (CellScene == null)

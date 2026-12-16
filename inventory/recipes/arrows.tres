@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="Recipe" format=3]
+
+[ext_resource type="Script" path="res://inventory/Recipe.cs" id="1"]
+[ext_resource type="Script" path="res://inventory/Stack.cs" id="2"]
+[ext_resource type="Resource" path="res://inventory/items/arrow.tres" id="3"]
+[ext_resource type="Resource" path="res://inventory/items/wood.tres" id="4"]
+[ext_resource type="Resource" path="res://inventory/items/stone.tres" id="5"]
+
+[sub_resource type="Resource" id="Wood"]
+script = ExtResource("2")
+Item = ExtResource("4")
+ItemCount = 2
+
+[sub_resource type="Resource" id="Granite"]
+script = ExtResource("2")
+Item = ExtResource("5")
+
+[resource]
+script = ExtResource("1")
+Result = ExtResource("3")
+ResultCount = 8
+Ingredients = Array[ExtResource("2")]([SubResource("Wood"), SubResource("Granite")])

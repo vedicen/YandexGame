@@ -52,14 +52,12 @@ public partial class CaveManager : Node3D
 	private readonly Dictionary<Vector2I, Vector3> _sites = new();
 	private readonly Dictionary<Vector2I, CaveInstance> _loaded = new();
 	private int _seed;
-	internal FastNoiseLite HeightNoise;
-	internal float HeightScale;
+	internal ContinentalMap Surface;
 
-	public void PlanCaves(int seed, int regionSize, FastNoiseLite noise, float heightScale)
+	public void PlanCaves(int seed, int regionSize, ContinentalMap surface)
 	{
 		_seed = seed;
-		HeightNoise = noise;
-		HeightScale = heightScale;
+		Surface = surface;
 		_sites.Clear();
 		if (Km2PerCave <= 0) return;
 		// Plan the entire finite map, independently of streaming order. Keep
@@ -75,6 +73,7 @@ public partial class CaveManager : Node3D
 			var point = new Vector3(key.X * regionSize + rng.RandiRange(40, regionSize - 40),
 				0, key.Y * regionSize + rng.RandiRange(40, regionSize - 40));
 			if (Math.Max(Math.Abs(point.X), Math.Abs(point.Z)) > half - 128) continue;
+			if (!DryEntrance(point)) continue;
 			bool crowded = false;
 			foreach (var other in _sites.Values)
 				if (point.DistanceSquaredTo(other) < spacing * spacing * 0.20f)
@@ -84,6 +83,16 @@ public partial class CaveManager : Node3D
 				}
 			if (!crowded) _sites.Add(key, point);
 		}
+	}
+
+	private bool DryEntrance(Vector3 site)
+	{
+		// Leave room for the mouth and its surrounding 16 m water tiles.
+		for (int z = -32; z <= 32; z += 8)
+			for (int x = -32; x <= 32; x += 8)
+				if (Surface.HeightAt(site.X + x, site.Z + z) < Surface.SeaLevel + 0.5f)
+					return false;
+		return true;
 	}
 
 	public Vector3[] GetEntrances() => new List<Vector3>(_sites.Values).ToArray();
@@ -101,7 +110,7 @@ public partial class CaveManager : Node3D
 			best = distance;
 			nearest = site;
 		}
-		nearest.Y = HeightNoise.GetNoise2D(nearest.X, nearest.Z) * HeightScale;
+		nearest.Y = Surface.HeightAt(nearest.X, nearest.Z);
 		return nearest;
 	}
 
@@ -154,7 +163,7 @@ public partial class CaveManager : Node3D
 			// Prefer a descent into the hillside. A downhill entrance can
 			// leave too little rock over even the first junction.
 			Vector3 forward = Vector3.Forward.Rotated(Vector3.Up, Mathf.DegToRad(yaw));
-			float Ahead(Vector3 p) => HeightNoise.GetNoise2D(p.X, p.Z);
+			float Ahead(Vector3 p) => Surface.HeightAt(p.X, p.Z);
 			if (Ahead(point + forward * 22) < Ahead(point - forward * 22)) yaw += 180;
 			CreateCave(key, point, seed, yaw);
 		}

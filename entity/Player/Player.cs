@@ -408,7 +408,7 @@ public partial class Player : AnimatedEntity
         if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } &&
             playerInputComponent.IsInputEnabled &&
             States.Current == PlayerStateMachine.State.Locomotion &&
-            (EquippedHandItem is Hammer hammer && hammer.BuildingRecipes?.Count > 0))
+            (EquippedHandItem is Hammer hammer && hammer.Blueprints?.Count > 0))
         {
             GameLogger.Info("Player", $"[BuildDebug][Input] RMB opens menu; player={Name}, item={EquippedHandItem?.DisplayName}, " +
                 $"state={States.Current}, inputEnabled={playerInputComponent.IsInputEnabled}.");
@@ -421,7 +421,7 @@ public partial class Player : AnimatedEntity
             States.Current == PlayerStateMachine.State.Locomotion && _buildingController.SelectedBuilding != null)
         {
             Node3D buildingGhost = _buildingController.Ghost;
-            BuildingRecipe selectedBuilding = _buildingController.SelectedBuilding;
+            Blueprint selectedBuilding = _buildingController.SelectedBuilding;
             if (buildingGhost == null || !GodotObject.IsInstanceValid(buildingGhost) || !buildingGhost.IsInsideTree())
                 GameLogger.Warning("Player", "[BuildDebug][Place] Cannot place: building ghost is missing or outside the scene tree.");
             else if (!_buildingController.CanAfford(selectedBuilding))
@@ -520,7 +520,7 @@ public partial class Player : AnimatedEntity
             GetViewport().SetInputAsHandled();
         }
     }
-    public void SelectBuilding(BuildingRecipe recipe) => _buildingController?.Select(recipe);
+    public void SelectBuilding(Blueprint blueprint) => _buildingController?.Select(blueprint);
 
     private void OnBuildEquipmentChanged() => _buildingController?.OnEquipmentChanged();
 

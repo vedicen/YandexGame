@@ -18,6 +18,7 @@ func _run() -> void:
 	generator.generate_terrain(1538972647)
 	var success: bool = await generator.terrain_generated
 	assert(success)
+	var base_y: float = generator.get_height_at(Vector3.ZERO)
 	generator.loading_screen.hide()
 	var cave: Node3D = manager.CreateCave(Vector2i.ZERO, Vector3.ZERO, 1538972647, 0)
 	while manager.HasPendingCaves():
@@ -26,7 +27,7 @@ func _run() -> void:
 	world.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = 16
-	camera.position = Vector3(0, 10, -2)
+	camera.position = Vector3(0, base_y + 10, -2)
 	camera.rotation.x = -PI / 2
 	camera.far = 11.5
 	camera.environment = Environment.new()
@@ -71,8 +72,8 @@ func _run() -> void:
 	generator.terrain.show()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.far = 150
-	camera.position = Vector3(4, 1.8, 4)
-	camera.look_at(Vector3(0, -0.5, -2))
+	camera.position = Vector3(4, base_y + 1.8, 4)
+	camera.look_at(Vector3(0, base_y - 0.5, -2))
 	for i in 4:
 		await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png("user://cave-entrance.png")

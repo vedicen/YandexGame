@@ -15,6 +15,26 @@ public partial class ItemUI : PanelContainer
     private Item _renderedItem;
     private bool _canAfford;
     private bool _hotbarPreview;
+    private Recipe _recipe;
+    internal Recipe Recipe => _recipe;
+    internal int MaxCrafts { get; private set; }
+    internal InventoryService.Requirement[] Costs { get; private set; }
+    internal event System.Action<ItemUI> RecipeSelected;
+    private bool _selected;
+
+    internal void SetSelected(bool selected)
+    {
+        _selected = selected;
+        var style = (StyleBoxFlat)GetThemeStylebox("panel");
+        style.BorderColor = selected ? new Color("70dcff") : _recipe.Result.LightColor;
+        style.BgColor = selected ? new Color("23415b") : new Color("182331");
+    }
+
+    internal void BindRecipe(Player player, Recipe recipe)
+    {
+        Player = player;
+        _recipe = recipe;
+    }
 
     public void Bind(Player player, InventoryComponent inventory, int index, bool tradeMode = false)
     {
@@ -50,6 +70,8 @@ public partial class ItemUI : PanelContainer
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop;
+        if (_recipe != null)
+            GetNode<SubViewport>("Content/ModelContainer/ItemViewport").RenderTargetUpdateMode = SubViewport.UpdateMode.WhenVisible;
         Refresh();
     }
 
@@ -58,7 +80,7 @@ public partial class ItemUI : PanelContainer
     private void Refresh()
     {
         Stack slot = Inventory != null && Inventory.Valid(Index) ? Inventory.Slots[Index] : null;
-        Item item = _isTradeOffer ? _displayItem : slot?.Item;
+        Item item = _recipe?.Result ?? (_isTradeOffer ? _displayItem : slot?.Item);
         bool canSell = !_tradeMode || item?.SalePrice > 0;
         var style = new StyleBoxFlat
         {
@@ -79,8 +101,16 @@ public partial class ItemUI : PanelContainer
         }
 
         content.Show();
-        int count = _isTradeOffer ? 1 : slot.ItemCount;
-        TooltipText = $"{item.DisplayName}\n{item.Description}\nВес: {item.Weight:0.#}" +
+        int count = _recipe?.ResultCount ?? (_isTradeOffer ? 1 : slot.ItemCount);
+        if (_recipe != null)
+        {
+            MaxCrafts = InventoryService.MaxCrafts(Player.Inventory, _recipe, out var costs);
+            Costs = costs;
+            SetSelected(_selected);
+            TooltipText = "";
+            MouseDefaultCursorShape = CursorShape.PointingHand;
+        }
+        else TooltipText = $"{item.DisplayName}\n{item.Description}\nВес: {item.Weight:0.#}" +
             (item is Weapon weapon ? $"\nУрон: {weapon.Damage:0.#}" : "") +
             $"\n{RarityName(item.Rarity)} • {count}/{item.MaxStackSize}" +
             (_isTradeOffer ? $"\nЦена: {_tradePrice} золотых" :
@@ -102,7 +132,7 @@ public partial class ItemUI : PanelContainer
         nameLabel.Text = item.DisplayName;
         nameLabel.Visible = !_hotbarPreview;
         GetNode<Label>("Content/CountLabel").Text = _isTradeOffer ? $"{_tradePrice} золотых" : $"×{count}";
-        Modulate = ((_isTradeOffer && !_canAfford) || !canSell)
+        Modulate = ((_recipe != null && MaxCrafts == 0) || (_isTradeOffer && !_canAfford) || !canSell)
             ? new Color(0.52f, 0.56f, 0.62f, 0.78f)
             : Colors.White;
     }
@@ -122,12 +152,21 @@ public partial class ItemUI : PanelContainer
         Rarity.Rare => "Редкий", Rarity.Epic => "Эпический", Rarity.Mythic => "Мифический",
         Rarity.Legendary => "Легендарный", _ => "Обычный" };
 
-    public override void _Process(double delta) { if (_pivot != null) _pivot.RotateY((float)delta * 0.8f); }
+    public override void _Process(double delta) { if (_pivot != null && IsVisibleInTree()) _pivot.RotateY((float)delta * 0.8f); }
 
     public override void _GuiInput(InputEvent ev)
     {
         if (_hotbarPreview)
             return;
+        if (_recipe != null)
+        {
+            if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right })
+            {
+                RecipeSelected?.Invoke(this);
+                AcceptEvent();
+            }
+            return;
+        }
         if (_isTradeOffer && ev is InputEventMouseButton
             { Pressed: true, ButtonIndex: MouseButton.Left, ShiftPressed: true })
         {

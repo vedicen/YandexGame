@@ -10,7 +10,7 @@ public sealed class PlayerBuildingController
 
     private Player _player;
     private Camera3D _camera;
-    private BuildingRecipe _selectedBuilding;
+    private Blueprint _selectedBuilding;
     private Node3D _ghost;
     private float _rotation;
     private float _snapLockRemaining;
@@ -19,7 +19,7 @@ public sealed class PlayerBuildingController
     private readonly HashSet<(ulong GhostAreaId, ulong BuildingAreaId)> _snapOverlaps = new();
 
     public bool IsActive => _selectedBuilding != null;
-    public BuildingRecipe SelectedBuilding => _selectedBuilding;
+    public Blueprint SelectedBuilding => _selectedBuilding;
     public Node3D Ghost => _ghost;
 
     public void Configure(Player player, Camera3D camera)
@@ -28,7 +28,7 @@ public sealed class PlayerBuildingController
         _camera = camera;
     }
 
-    public void Select(BuildingRecipe recipe)
+    public void Select(Blueprint recipe)
     {
         GameLogger.Info("PlayerBuildingController", $"[BuildDebug][Select] requested='{recipe?.DisplayName ?? "<null>"}', " +
             $"scene={recipe?.BuildingScene?.ResourcePath ?? "<null>"}, state={_player.States.Current}, " +
@@ -151,7 +151,7 @@ public sealed class PlayerBuildingController
         Clear();
     }
 
-    public bool CanAfford(BuildingRecipe recipe) => recipe?.Costs?.All(cost =>
+    public bool CanAfford(Blueprint recipe) => recipe?.Costs?.All(cost =>
         cost?.Item != null && cost.ItemCount > 0 &&
         _player.Inventory?.Slots?.Where(stack => stack?.Item != null && Player.SameItem(stack.Item, cost.Item))
             .Sum(stack => stack.ItemCount) >= cost.ItemCount) == true;

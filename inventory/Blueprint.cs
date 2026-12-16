@@ -1,7 +1,7 @@
 using Godot;
 
 [GlobalClass]
-public partial class BuildingRecipe : Resource
+public partial class Blueprint : Resource
 {
     [Export] public string DisplayName { get; set; } = "Строение";
     [Export] public PackedScene BuildingScene { get; set; }

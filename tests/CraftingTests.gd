@@ -1,0 +1,108 @@
+extends SceneTree
+
+const WOOD := preload("res://inventory/items/wood.tres")
+const GRANITE := preload("res://inventory/items/stone.tres")
+const PICK := preload("res://inventory/items/equips/pickaxe.tres")
+const HAMMER := preload("res://inventory/items/equips/hammer.tres")
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
+	var mouse := InputEventMouseMotion.new()
+	mouse.position = control.get_global_rect().get_center()
+	root.push_input(mouse, true)
+	assert(root.gui_get_hovered_control() == control)
+	for pressed in [true, false]:
+		var event := InputEventMouseButton.new()
+		event.button_index = button
+		event.position = mouse.position
+		event.pressed = pressed
+		root.push_input(event, true)
+
+
+func _run() -> void:
+	assert(HAMMER.Blueprints.size() == 4)
+	for blueprint in HAMMER.Blueprints:
+		assert(blueprint.BuildingScene and not blueprint.Costs.is_empty())
+	var world := preload("res://scenes/base_scene.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	var player = preload("res://entity/Player/player.tscn").instantiate()
+	player.name = "1"
+	world.get_node("Players").add_child(player)
+	player.set_physics_process(false)
+	await process_frame
+	world.get_node("WorldLoading").hide()
+	var bag = player.get_node("EquipmentComponent")
+	var end: int = bag.GetArmorSlotIndex(0)
+	for i in range(1, end):
+		bag.Slots[i] = null
+	bag.Add(WOOD, 15)
+	var ui = player.find_child("InventoryUI", true, false)
+	ui.Open(null)
+	var layout := ui.get_node("Root/Panel/Margin/VBox") as VBoxContainer
+	var tabs := layout.get_node("Tabs") as TabBar
+	var grid := layout.get_node("CraftScroll/Body/Recipes") as GridContainer
+	var panel := layout.get_node("CraftScroll/Body/Details/Info") as VBoxContainer
+	var create := panel.get_node("Create") as Button
+	var amount := panel.get_node("Amount") as HSlider
+	assert(tabs.current_tab == 0 and layout.get_node("MainArea").visible)
+	tabs.current_tab = 1
+	await process_frame
+	await process_frame
+	assert(grid.is_visible_in_tree() and grid.get_child_count() >= 4)
+	var first := grid.get_child(0) as Control
+	assert(first.tooltip_text.is_empty() and first.get_node("Content/NameLabel").text == "Кирка")
+	var locked := grid.get_child(1) as Control
+	assert(locked.modulate.r < first.modulate.r and locked.tooltip_text.is_empty())
+	_click(locked)
+	assert(create.disabled and panel.visible and player.CountInInventory(WOOD) == 15)
+	_click(first, MOUSE_BUTTON_RIGHT)
+	assert(not create.disabled and amount.max_value == 3 and amount.value == 1)
+	assert(panel.get_node("Preview/View/Pivot").get_child_count() == 1)
+	assert(player.CountInInventory(WOOD) == 15)
+	amount.value = 3
+	assert(panel.get_node("Costs").get_parsed_text().contains("15 / 15"))
+	await process_frame
+	await process_frame
+	_click(create)
+	await process_frame
+	await process_frame
+	assert(player.CountInInventory(WOOD) == 0 and player.CountInInventory(PICK) == 3)
+	assert(create.disabled and not amount.editable)
+	assert(panel.get_node("Costs").get_parsed_text().contains("5 / 0") and first.modulate.r < 1)
+	# A full backpack must allow exactly the craft that empties a stack.
+	for i in range(1, end):
+		bag.Slots[i] = preload("res://inventory/Stack.cs").new()
+		bag.Slots[i].Item = GRANITE
+	bag.Slots[1].Item = WOOD
+	bag.Slots[1].ItemCount = 6
+	bag.NotifyChanged()
+	await process_frame
+	await process_frame
+	assert(panel.get_node("Reason").text.contains("Нет места"))
+	var service = world.get_node("InventoryService")
+	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 1, "", -1, -1)
+	assert(player.CountInInventory(WOOD) == 6 and player.CountInInventory(PICK) == 0)
+	bag.Slots[1].ItemCount = 5
+	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 1, "", -1, -1)
+	assert(bag.Slots[1].Item == PICK and player.CountInInventory(WOOD) == 0)
+	bag.Slots[1].Item = WOOD
+	bag.Slots[1].ItemCount = 21
+	# Only two more picks fit in the existing stack.
+	bag.Slots[2].Item = PICK
+	bag.Slots[2].ItemCount = PICK.MaxStackSize - 2
+	bag.NotifyChanged()
+	await process_frame
+	await process_frame
+	assert(amount.max_value == 2 and amount.editable)
+	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 3, "", -1, -1)
+	assert(player.CountInInventory(WOOD) == 21 and player.CountInInventory(PICK) == PICK.MaxStackSize - 2)
+	ui.Close()
+	ui.Open(null)
+	assert(tabs.current_tab == 0 and not grid.is_visible_in_tree())
+	print("CraftingTests: all checks passed.")
+	quit()

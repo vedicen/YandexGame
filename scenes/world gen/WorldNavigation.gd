@@ -244,6 +244,8 @@ func _add_ground(source: NavigationMeshSourceGeometryData3D, data: Terrain3DData
 		for x in stride:
 			var p := Vector3(corner.x + x, 0, corner.y + z)
 			p.y = NAN if data.get_control_hole(p) else data.get_height(p)
+			if p.y <= _generator.sea_level:
+				p.y = NAN
 			points[z * stride + x] = p
 	for z in WIDTH:
 		for x in WIDTH:

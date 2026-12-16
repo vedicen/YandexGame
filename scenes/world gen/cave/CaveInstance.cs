@@ -66,7 +66,7 @@ public partial class CaveInstance
         {
             var key = new Vector2I(x, z);
             if (!_roofHeights.TryGetValue(key, out float height))
-                _roofHeights[key] = height = _settings.HeightNoise.GetNoise2D(x, z) * _settings.HeightScale;
+                _roofHeights[key] = height = _settings.Surface.HeightAt(x, z);
             if (height < max.Y + 2) return false;
         }
         return true;

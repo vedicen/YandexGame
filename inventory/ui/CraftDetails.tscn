@@ -1,0 +1,100 @@
+[gd_scene format=3 uid="uid://g3mysx6qlmc1"]
+
+[ext_resource type="Script" uid="uid://64vgcdg6awwb" path="res://inventory/ui/CraftDetails.cs" id="1"]
+
+[sub_resource type="StyleBoxFlat" id="Card"]
+content_margin_left = 18.0
+content_margin_top = 14.0
+content_margin_right = 18.0
+content_margin_bottom = 16.0
+bg_color = Color(0.075, 0.11, 0.16, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="Details" type="PanelContainer" unique_id=56270489]
+custom_minimum_size = Vector2(350, 0)
+size_flags_vertical = 0
+theme_override_styles/panel = SubResource("Card")
+script = ExtResource("1")
+
+[node name="Empty" type="Label" parent="." unique_id=28747995]
+modulate = Color(0.68, 0.78, 0.88, 1)
+layout_mode = 2
+text = "Выберите рецепт"
+horizontal_alignment = 1
+
+[node name="Info" type="VBoxContainer" parent="." unique_id=1578997231]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 7
+
+[node name="Title" type="Label" parent="Info" unique_id=432340982]
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+horizontal_alignment = 1
+
+[node name="Preview" type="SubViewportContainer" parent="Info" unique_id=558710153]
+custom_minimum_size = Vector2(0, 170)
+layout_mode = 2
+mouse_filter = 2
+stretch = true
+
+[node name="View" type="SubViewport" parent="Info/Preview" unique_id=35779379]
+own_world_3d = true
+transparent_bg = true
+handle_input_locally = false
+gui_disable_input = true
+size = Vector2i(314, 170)
+render_target_update_mode = 0
+
+[node name="Pivot" type="Node3D" parent="Info/Preview/View" unique_id=643398056]
+
+[node name="Camera" type="Camera3D" parent="Info/Preview/View" unique_id=27829494]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 2.4)
+current = true
+fov = 34.0
+
+[node name="Key" type="DirectionalLight3D" parent="Info/Preview/View" unique_id=317174748]
+transform = Transform3D(0.81915206, 0.32898995, -0.46984634, 0, 0.81915206, 0.57357645, 0.57357645, -0.46984634, 0.6710101, 0, 0, 0)
+light_energy = 1.5
+
+[node name="Fill" type="DirectionalLight3D" parent="Info/Preview/View" unique_id=45870502]
+transform = Transform3D(-0.57357645, 0.28016648, 0.7697511, 0, 0.9396926, -0.34202012, -0.819152, -0.1961747, -0.53898555, 0, 0, 0)
+light_energy = 0.8
+
+[node name="Stats" type="Label" parent="Info" unique_id=1134486708]
+modulate = Color(0.81, 0.88, 0.96, 1)
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+
+[node name="Separator" type="HSeparator" parent="Info" unique_id=1487193706]
+layout_mode = 2
+
+[node name="Costs" type="RichTextLabel" parent="Info" unique_id=138106417]
+layout_mode = 2
+mouse_filter = 2
+fit_content = true
+scroll_active = false
+
+[node name="Quantity" type="Label" parent="Info" unique_id=1090331279]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+
+[node name="Amount" type="HSlider" parent="Info" unique_id=558070453]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+min_value = 1.0
+value = 1.0
+
+[node name="Reason" type="Label" parent="Info" unique_id=120538318]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.62, 0.52, 1)
+horizontal_alignment = 1
+
+[node name="Create" type="Button" parent="Info" unique_id=1459228063]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Создать"

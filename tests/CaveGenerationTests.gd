@@ -15,16 +15,17 @@ func _run() -> void:
 	var generator = world.get_node("TerrainGenerator")
 	generator.set_view_distance_chunks(1)
 	var noise: FastNoiseLite = generator.create_seeded_noise(SEED, generator.terrain_noise_scale)
-	manager.PlanCaves(SEED, 256, noise, 150)
+	var surface = generator.create_surface(noise)
+	manager.PlanCaves(SEED, 256, surface)
 	var sites: PackedVector3Array = manager.GetEntrances()
 	print("Sites: ", sites)
 	assert(sites.size() == 17 and not sites.has(Vector3.ZERO))
 	manager.Km2PerCave = 2
-	manager.PlanCaves(SEED, 256, noise, 150)
+	manager.PlanCaves(SEED, 256, surface)
 	assert(manager.GetEntrances().size() == 34)
 	manager.Km2PerCave = 4
 	manager.DebugGraph = false
-	manager.PlanCaves(SEED + 1, 256, noise, 150)
+	manager.PlanCaves(SEED + 1, 256, surface)
 	assert(manager.GetEntrances() != sites)
 	manager.RoomChance = 1
 	generator.generate_terrain(SEED, sites[0])
@@ -48,15 +49,16 @@ func _run() -> void:
 	var widths: Array[float] = []
 	for i in range(1, paths.size()):
 		var path: PackedVector3Array = paths[i]
-		var mid := path.size() / 2
-		var point := path[mid]
-		var side := (path[mid + 1] - path[mid - 1]).cross(Vector3.UP).normalized()
-		var left := space.intersect_ray(PhysicsRayQueryParameters3D.create(point, point - side * 4.5))
-		var right := space.intersect_ray(PhysicsRayQueryParameters3D.create(point, point + side * 4.5))
-		# Skip junctions where a side ray continues into another passage.
-		if not left.is_empty() and not right.is_empty():
-			widths.append(left.position.distance_to(right.position))
-	print("Tunnel widths at midpoints: ", widths)
+		for fraction in [0.3, 0.5, 0.7]:
+			var mid := roundi((path.size() - 1) * fraction)
+			var point := path[mid]
+			var side := (path[mid + 1] - path[mid - 1]).cross(Vector3.UP).normalized()
+			var left := space.intersect_ray(PhysicsRayQueryParameters3D.create(point, point - side * 4.5))
+			var right := space.intersect_ray(PhysicsRayQueryParameters3D.create(point, point + side * 4.5))
+			# Skip junctions where a side ray continues into another passage.
+			if not left.is_empty() and not right.is_empty():
+				widths.append(left.position.distance_to(right.position))
+	print("Tunnel widths: ", widths)
 	assert(not widths.is_empty() and widths.min() < 4.5 and widths.max() > 5.5)
 	for room in rooms:
 		assert(manager.ContainsTunnel(room))
@@ -103,7 +105,7 @@ func _run() -> void:
 			variation = maxf(variation, absf(path[j].y - linear))
 			for offset in [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK]:
 				var p: Vector3 = path[j] + offset * manager.TunnelRadius
-				assert(noise.get_noise_2d(p.x, p.z) * 150 > p.y + manager.TunnelRadius)
+				assert(surface.HeightAt(p.x, p.z) > p.y + manager.TunnelRadius)
 	print("Maximum vertical bend: ", variation)
 	assert(variation > 0.5 and variation <= 1.251)
 	if "all" in OS.get_cmdline_user_args():

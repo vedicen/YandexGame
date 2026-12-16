@@ -43,7 +43,11 @@ public partial class InventoryService : Node
         Multiplayer.PeerDisconnected -= Disconnected;
         if (Instance == this) Instance = null;
     }
-    public override void _Ready() { Multiplayer.PeerDisconnected += Disconnected; }
+    public override void _Ready()
+    {
+        LoadRecipes();
+        Multiplayer.PeerDisconnected += Disconnected;
+    }
     private void Disconnected(long id)
     {
         if (!IsServer) return;
@@ -71,7 +75,7 @@ public partial class InventoryService : Node
         RpcId(peerId, nameof(Receive), JsonSerializer.Serialize(snapshot));
     }
 
-    public void RequestBuild(Player player, BuildingRecipe recipe, Vector3 position, float rotationY)
+    public void RequestBuild(Player player, Blueprint recipe, Vector3 position, float rotationY)
     {
         GameLogger.Info("InventoryService", $"[BuildDebug][Service] request received locally; server={IsServer}, " +
             $"player={player?.Name ?? "<null>"}, recipe={recipe?.DisplayName ?? "<null>"}, " +
@@ -109,7 +113,7 @@ public partial class InventoryService : Node
             return;
         }
 
-        BuildingRecipe recipe = hammer.BuildingRecipes?.FirstOrDefault(item =>
+        Blueprint recipe = hammer.Blueprints?.FirstOrDefault(item =>
             item != null && item.ResourcePath == recipePath);
         if (recipe?.BuildingScene == null || recipe.Costs == null || player.Inventory?.Slots == null)
         {
@@ -752,6 +756,11 @@ public partial class InventoryService : Node
         }
         // Reject stale drags and simultaneous requests rather than moving a different stack.
         if (revision != Revision) { Publish(false); return; }
+        if (action == "craft")
+        {
+            if (!_tradeSessions.ContainsKey(peer)) Craft(player.Inventory, source, from);
+            return;
+        }
         if (action == "pickup")
         {
             var pickup = GetNodeOrNull<PickUpObj>(source);

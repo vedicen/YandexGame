@@ -72,12 +72,12 @@ func _initialize() -> void:
 	# The same local region and seed must produce the same maps on every generation.
 	var first_region_maps: Dictionary = generator._create_region_maps(
 		12345, generator._get_region_world_origin(Vector2i(1, 2)), [],
-		generator.terrain_noise_scale, generator.temperature_noise_scale,
+		generator.create_surface(first_noise), generator.temperature_noise_scale,
 		generator.humidity_noise_scale
 	)
 	var same_world_region_maps: Dictionary = generator._create_region_maps(
 		12345, generator._get_region_world_origin(Vector2i(1, 2)), [],
-		generator.terrain_noise_scale, generator.temperature_noise_scale,
+		generator.create_surface(repeated_noise), generator.temperature_noise_scale,
 		generator.humidity_noise_scale
 	)
 	assert(first_region_maps.heightmap.get_data() == same_world_region_maps.heightmap.get_data(),

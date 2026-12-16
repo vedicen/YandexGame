@@ -6,9 +6,9 @@ public partial class BuildCell : Button
     private SubViewport _preview;
     private Label _title;
     private Label _cost;
-    private BuildingRecipe _recipe;
+    private Blueprint _recipe;
     private Node3D _model;
-    public BuildingRecipe Recipe => _recipe;
+    public Blueprint Blueprint => _recipe;
 
     public override void _Ready()
     {
@@ -17,7 +17,7 @@ public partial class BuildCell : Button
         _cost = GetNode<Label>("VBox/Cost");
     }
 
-    public void Bind(BuildingRecipe recipe, bool available)
+    public void Bind(Blueprint recipe, bool available)
     {
         _recipe = recipe;
         _title.Text = recipe?.DisplayName ?? "Строение";

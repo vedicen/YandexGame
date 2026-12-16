@@ -1,0 +1,99 @@
+extends SceneTree
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var world := preload("res://scenes/base_scene.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	var generator = world.get_node("TerrainGenerator")
+	var coast := Vector3.ZERO
+	for seed_value in [1538972647, 1825654350, 1843288680]:
+		var surface = generator.create_surface(generator.create_seeded_noise(seed_value, generator.terrain_noise_scale))
+		assert(is_equal_approx(surface.HeightAt(0, 0), 10.0))
+		var wet := 0
+		for x in range(-4096, 4096, 64):
+			for z in range(-4096, 4096, 64):
+				if surface.HeightAt(x, z) < 0:
+					wet += 1
+					if abs(x) < 3500 and abs(z) < 3500 and surface.HeightAt(x + 32, z) > 0:
+						coast = Vector3(x, 0, z)
+		var ratio := float(wet) / (128 * 128)
+		print("Ocean fraction: ", seed_value, " = ", ratio)
+		assert(absf(ratio - 0.34) < 0.01)
+	assert(coast != Vector3.ZERO)
+	generator.set_view_distance_chunks(1)
+	generator.generate_terrain(1843288680, coast)
+	assert(await generator.terrain_generated)
+	for entrance in world.get_node("CaveManager").GetEntrances():
+		assert(generator._surface.HeightAt(entrance.x, entrance.z) > 0)
+	assert(is_nan(generator.get_spawn_surface(coast).x))
+	_check_biomes(generator, coast)
+	var count := 0
+	# The dummy renderer keeps the instance count but not MultiMesh transforms.
+	var rendered := RenderingServer.get_current_rendering_method() != "dummy" and DisplayServer.get_name() != "headless"
+	for region in generator._biome_nodes.values():
+		var water := region.get_node_or_null("Ocean") as MultiMeshInstance3D
+		var tiles := {}
+		var expected := 0
+		var instances: int = water.multimesh.instance_count if water else 0
+		count += instances
+		if water:
+			assert(water.multimesh.mesh.size == Vector2(16, 16))
+			for i in instances if rendered else 0:
+				var pos := water.multimesh.get_instance_transform(i).origin
+				assert(pos.y == 0)
+				var tile := Vector2i(int(pos.x - 8), int(pos.z - 8))
+				assert(not tiles.has(tile))
+				tiles[tile] = true
+		for x in range(0, 256, 16):
+			for z in range(0, 256, 16):
+				var below := false
+				for dx in 17:
+					for dz in 17:
+						if generator._surface.HeightAt(region.position.x + x + dx, region.position.z + z + dz) < 0:
+							below = true
+							break
+					if below:
+						break
+				if below:
+					expected += 1
+				if rendered:
+					assert(tiles.has(Vector2i(x, z)) == below)
+		assert(expected == instances)
+	assert(count > 0 and count < 9 * 256)
+	print("Ocean tiles: ", count)
+	generator._unload_distant_regions(Vector2i(32, 32))
+	await process_frame
+	assert(generator.terrain.find_children("Ocean", "MultiMeshInstance3D", true, false).is_empty())
+	print("OceanTests: all checks passed.")
+	quit()
+
+
+func _check_biomes(generator, coast: Vector3) -> void:
+	var data: Terrain3DData = generator.terrain.data
+	var crossing := coast
+	while data.get_height(crossing) < 0:
+		crossing.x += 1
+		assert(crossing.x <= coast.x + 32)
+	for dx in range(-15, 15):
+		var id := data.get_control_base_id(crossing + Vector3.RIGHT * dx)
+		assert(generator.biome_resources[id].biome == BiomeRes.Biome.BEACH)
+	var totals := [0, 0, 0]
+	for region in generator._biome_nodes.values():
+		for x in range(0, 256, 8):
+			for z in range(0, 256, 8):
+				var p: Vector3 = region.position + Vector3(x, 0, z)
+				var biome: BiomeRes = generator.biome_resources[data.get_control_base_id(p)]
+				totals[biome.zone] += 1
+				if biome.zone != BiomeRes.Zone.LAND:
+					assert(biome.surface_texture == preload("res://textures/dirt.jpeg"))
+				if biome.zone != BiomeRes.Zone.BEACH:
+					assert((data.get_height(p) < 0) == (biome.zone == BiomeRes.Zone.OCEAN))
+				if x == 0 and z % 64 == 0:
+					assert(generator._surface.ZoneAt(p.x, p.z) == biome.zone)
+	assert(not totals.has(0))
+	print("Land / ocean / beach samples: ", totals)

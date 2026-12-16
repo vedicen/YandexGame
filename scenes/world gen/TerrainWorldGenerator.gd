@@ -6,6 +6,8 @@ signal remote_terrain_region_generated(peer_id: int, region_location: Vector2i, 
 
 const REGION_SIZE := Terrain3D.SIZE_256
 const HEIGHT_SCALE := 150.0
+const ContinentalMap := preload("res://scenes/world gen/ContinentalMap.cs")
+const OceanManager := preload("res://scenes/world gen/OceanManager.cs")
 const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
 const INITIAL_REGION_RADIUS := 1
 var stream_region_radius := 10
@@ -17,10 +19,20 @@ const REGION_WORKER_COUNT := 3
 @export var biome_resources: Array[BiomeRes] = []
 @export_group("Noise Scale")
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
+@export_range(0.0001, 0.02, 0.0001) var hill_noise_scale := 0.0028
+@export_range(0.0, 60.0, 0.5) var hill_height := 18.0
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var temperature_noise_scale := 0.0005
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var humidity_noise_scale := 0.0005
+@export_group("Continental Generation")
+@export_range(0.00001, 0.005, 0.00001) var continental_noise_scale := 0.00036
+@export_range(0.01, 0.99, 0.01) var land_ratio := 0.66
+@export_range(0.1, 150.0, 0.1) var land_height_offset := 10.0
+@export_range(-150.0, -0.1, 0.1) var ocean_height_offset := -20.0
+@export_range(0.001, 0.5, 0.001) var coast_transition := 0.085
+@export var sea_level := 0.0
 
-
+var _surface: ContinentalMap
+var _ocean := OceanManager.new()
 
 var terrain: Terrain3D
 var generated_seed: int
@@ -133,11 +145,12 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	_log("Runtime texture assets configured.")
 
 	_terrain_noise = create_seeded_noise(seed, terrain_noise_scale)
+	_surface = create_surface(_terrain_noise)
 	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_noise_scale)
 	_humidity_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_noise_scale)
 	generated_seed = seed
 	if _caves:
-		_caves.PlanCaves(seed, REGION_SIZE, _terrain_noise, HEIGHT_SCALE)
+		_caves.PlanCaves(seed, REGION_SIZE, _surface)
 	var spawn_region := terrain.data.get_region_location(spawn_position)
 	var initial_regions := _get_regions_in_radius(spawn_region, INITIAL_REGION_RADIUS)
 	_log("Preparing spawn region %s." % spawn_region)
@@ -219,11 +232,19 @@ func set_host_chunk_streaming_enabled(enabled: bool) -> void:
 		_stream_around(_get_target_region_location())
 
 
+func create_surface(noise: FastNoiseLite) -> ContinentalMap:
+	var surface := ContinentalMap.new()
+	surface.Configure(noise, HEIGHT_SCALE, REGION_SIZE * 16, continental_noise_scale,
+		land_ratio, land_height_offset, ocean_height_offset, coast_transition, sea_level,
+		hill_noise_scale, hill_height)
+	return surface
+
+
 func _start_region_worker(origin: Vector2i, climate: Array) -> Thread:
 	var worker := Thread.new()
 	if worker.start(_create_region_maps.bind(
 		generated_seed, origin, climate,
-		terrain_noise_scale, temperature_noise_scale, humidity_noise_scale
+		_surface, temperature_noise_scale, humidity_noise_scale
 	)) != OK:
 		return null
 	_region_workers.append(worker)
@@ -366,7 +387,7 @@ func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
 	var region_origin := Vector3(origin.x, 0, origin.y)
 	terrain.data.import_images([heightmap, control_map, null], region_origin, 0.0, HEIGHT_SCALE)
 	var entrance: Vector3 = _caves.LoadRegion(region_location) if _caves else Vector3.INF
-	await _generate_region_biome(region_location, region_origin, entrance)
+	await _generate_region_biome(region_location, region_origin, heightmap, entrance)
 	return _has_active_region(region_location) or _hidden_behind_regions.has(region_location)
 
 
@@ -374,15 +395,14 @@ func _create_region_maps(
 	seed: int,
 	world_origin: Vector2i,
 	climate_config: Array,
-	height_scale: float,
+	surface: ContinentalMap,
 	temperature_scale: float,
 	humidity_scale: float
 ) -> Dictionary:
-	var height_noise := create_seeded_noise(seed, height_scale)
 	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_scale)
 	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_scale)
-	var heights := PackedFloat32Array()
-	heights.resize(REGION_SIZE * REGION_SIZE)
+	var heights: PackedFloat32Array = surface.RegionHeights(world_origin, REGION_SIZE)
+	var zones: PackedByteArray = surface.RegionZones(world_origin, REGION_SIZE, heights)
 	var control_bytes := PackedByteArray()
 	control_bytes.resize(REGION_SIZE * REGION_SIZE * 4)
 	for z in range(REGION_SIZE):
@@ -390,10 +410,9 @@ func _create_region_maps(
 		for x in range(REGION_SIZE):
 			var pixel := z * REGION_SIZE + x
 			var world_x := world_origin.x + x
-			heights[pixel] = height_noise.get_noise_2d(world_x, world_z)
 			var temperature := (temperature_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
 			var humidity := (humidity_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
-			var texture_id := _get_configured_biome_id(temperature, humidity, climate_config)
+			var texture_id := _get_configured_biome_id(temperature, humidity, climate_config, zones[pixel])
 			# Terrain3D stores the base texture in the high five bits of an RF pixel.
 			control_bytes.encode_u32(pixel * 4, (texture_id & 0x1f) << 27)
 	var heightmap := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, heights.to_byte_array())
@@ -407,23 +426,26 @@ func _get_biome_climate_config() -> Array:
 		if biome == null:
 			config.append(null)
 		else:
-			config.append({"temperature": biome.temperature_range, "humidity": biome.humidity_range})
+			config.append({"temperature": biome.temperature_range, "humidity": biome.humidity_range,
+				"zone": biome.zone})
 	return config
 
 
-func _get_configured_biome_id(temperature: float, humidity: float, config: Array) -> int:
-	var selected := 0
+func _get_configured_biome_id(temperature: float, humidity: float, config: Array, zone: int) -> int:
+	var selected := -1
 	for index in range(config.size()):
 		var biome: Variant = config[index]
-		if biome == null:
+		if biome == null or biome.zone != zone:
 			continue
+		if selected < 0:
+			selected = index
 		if temperature >= biome.temperature.x and temperature <= biome.temperature.y and \
 			humidity >= biome.humidity.x and humidity <= biome.humidity.y:
 			selected = index
-	return selected
+	return maxi(0, selected)
 
 
-func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, entrance := Vector3.INF) -> void:
+func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, heightmap: Image, entrance := Vector3.INF) -> void:
 	if _temperature_noise == null or _biome_nodes.has(region_location):
 		return
 
@@ -432,6 +454,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, e
 	biome_root.position = region_origin
 	terrain.add_child(biome_root)
 	_biome_nodes[region_location] = biome_root
+	_ocean.AddRegion(biome_root, heightmap, _surface, HEIGHT_SCALE)
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
 	for biome_index in range(biome_resources.size()):
 		var biome := biome_resources[biome_index]
@@ -466,6 +489,9 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, e
 					continue
 				var scale := rng.randf_range(0.85, 1.15)
 				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
+				if (biome.zone == BiomeRes.Zone.LAND and ground <= sea_level) or \
+						(biome.zone == BiomeRes.Zone.OCEAN and ground > sea_level):
+					continue
 				if entrance.is_finite() and candidate_position.distance_squared_to(entrance) < 121.0:
 					continue
 				transforms.append(transform)
@@ -861,7 +887,7 @@ func get_mob_floor(point: Vector3) -> float:
 	var height := terrain.data.get_height(point)
 	if is_finite(height) or terrain.data.has_regionp(point):
 		return height
-	return _terrain_noise.get_noise_2d(point.x, point.z) * HEIGHT_SCALE
+	return _surface.HeightAt(point.x, point.z)
 
 
 func get_spawn_surface(point: Vector3) -> Vector2:
@@ -872,13 +898,15 @@ func get_spawn_surface(point: Vector3) -> Vector2:
 	elif not terrain.data.has_regionp(point):
 		# Remote players can be beyond the host's streamed Terrain3D regions.
 		# Sample the same grid vertices and climate as _create_region_maps.
-		height = _terrain_noise.get_noise_2d(point.x, point.z) * HEIGHT_SCALE
+		height = _surface.HeightAt(point.x, point.z)
 		index = _get_configured_biome_id(
 			(_temperature_noise.get_noise_2d(point.x, point.z) + 1.0) * 0.5,
 			(_humidity_noise.get_noise_2d(point.x, point.z) + 1.0) * 0.5,
-			_get_biome_climate_config())
+			_get_biome_climate_config(), _surface.ZoneAt(roundi(point.x), roundi(point.z)))
 	else:
 		return Vector2(NAN, BiomeRes.Biome.NONE) # Terrain hole
+	if height <= sea_level:
+		return Vector2(NAN, BiomeRes.Biome.NONE)
 	var biome := BiomeRes.Biome.NONE
 	if index >= 0 and index < biome_resources.size() and biome_resources[index] != null:
 		biome = biome_resources[index].biome

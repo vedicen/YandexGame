@@ -79,11 +79,19 @@ func _run() -> void:
 	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)))
 	assert(body.get_children().any(func(n): return n is StaticBody3D))
 	assert(get_nodes_in_group("pickups").any(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/wood.tres") and n.Slot.ItemCount in [3, 4]))
+	var guest = players.get_node(str(world.multiplayer.get_peers()[0])) if host else local_player
+	var arrows := preload("res://inventory/items/arrow.tres")
+	var wood := preload("res://inventory/items/wood.tres")
+	var granite := preload("res://inventory/items/stone.tres")
+	if not host:
+		world.get_node("InventoryService").Send("craft", guest, "res://inventory/recipes/arrows.tres", 3, "", -1, -1)
 	if host:
 		await create_timer(1.0).timeout
 		await _chop(world, 1)
 	else:
 		await create_timer(2.0).timeout
+	assert(guest.CountInInventory(arrows) == 69 and guest.CountInInventory(wood) == 67 and guest.CountInInventory(granite) == 61)
+	print("PEER CRAFT OK: ", args[0])
 	assert(not body.get_children().any(func(n): return n is StaticBody3D))
 	print("PEER OK: ", args[0])
 	if host:

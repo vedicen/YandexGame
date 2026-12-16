@@ -5,9 +5,30 @@
 [ext_resource type="Script" uid="uid://dqof51s1y14bt" path="res://inventory/ui/DropZone.cs" id="3_drop_zone"]
 [ext_resource type="PackedScene" uid="uid://ekugp8j2hjkx" path="res://inventory/ui/InventoryUISlot.tscn" id="5_item"]
 [ext_resource type="PackedScene" path="res://inventory/ui/HotbarSlot.tscn" id="6_hotbar_slot"]
+[ext_resource type="PackedScene" path="res://inventory/ui/CraftDetails.tscn" id="7_details"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
 bg_color = Color(0.035, 0.05, 0.08, 0.96)
+
+[sub_resource type="StyleBoxFlat" id="TabIdle"]
+content_margin_left = 26.0
+content_margin_top = 8.0
+content_margin_right = 26.0
+content_margin_bottom = 8.0
+bg_color = Color(0.075, 0.105, 0.15, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+
+[sub_resource type="StyleBoxFlat" id="TabActive"]
+content_margin_left = 26.0
+content_margin_top = 8.0
+content_margin_right = 26.0
+content_margin_bottom = 8.0
+bg_color = Color(0.12, 0.2, 0.29, 1)
+border_width_bottom = 3
+border_color = Color(0.39, 0.8, 0.94, 1)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
 
 [node name="InventoryUI" type="CanvasLayer" unique_id=1616606305]
 layer = 10
@@ -45,6 +66,15 @@ theme_override_constants/margin_bottom = 18
 [node name="VBox" type="VBoxContainer" parent="Root/Panel/Margin" unique_id=430216621]
 layout_mode = 2
 
+[node name="Tabs" type="TabBar" parent="Root/Panel/Margin/VBox" unique_id=754645436]
+layout_mode = 2
+theme_override_colors/font_selected_color = Color(0.77, 0.94, 1, 1)
+theme_override_colors/font_unselected_color = Color(0.65, 0.72, 0.81, 1)
+theme_override_styles/tab_unselected = SubResource("TabIdle")
+theme_override_styles/tab_hovered = SubResource("TabIdle")
+theme_override_styles/tab_selected = SubResource("TabActive")
+tab_alignment = 1
+
 [node name="TitleLabel" type="Label" parent="Root/Panel/Margin/VBox" unique_id=1237117483]
 layout_mode = 2
 text = "ИНВЕНТАРЬ • ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть"
@@ -52,6 +82,27 @@ text = "ИНВЕНТАРЬ • ЛКМ: перенос • ПКМ: использ
 [node name="MoneyLabel" type="Label" parent="Root/Panel/Margin/VBox" unique_id=517788685]
 layout_mode = 2
 text = "Деньги: 0"
+
+[node name="CraftScroll" type="ScrollContainer" parent="Root/Panel/Margin/VBox" unique_id=605391261]
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Body" type="HBoxContainer" parent="Root/Panel/Margin/VBox/CraftScroll" unique_id=854637627]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 28
+alignment = 1
+
+[node name="Recipes" type="GridContainer" parent="Root/Panel/Margin/VBox/CraftScroll/Body" unique_id=1295688666]
+layout_mode = 2
+size_flags_vertical = 0
+theme_override_constants/h_separation = 8
+theme_override_constants/v_separation = 8
+columns = 4
+
+[node name="Details" parent="Root/Panel/Margin/VBox/CraftScroll/Body" unique_id=602729489 instance=ExtResource("7_details")]
+layout_mode = 2
 
 [node name="MainArea" type="HBoxContainer" parent="Root/Panel/Margin/VBox" unique_id=1579680800]
 layout_mode = 2
@@ -80,29 +131,29 @@ text = "Оружие"
 [node name="EquipmentItem" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=296386440 instance=ExtResource("5_item")]
 layout_mode = 2
 
-[node name="ArmorTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn"]
+[node name="ArmorTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=1305203749]
 layout_mode = 2
 text = "Броня"
 
-[node name="HelmetTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn"]
+[node name="HelmetTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=692957540]
 layout_mode = 2
 text = "Шлем"
 
-[node name="HelmetSlot" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" instance=ExtResource("5_item")]
+[node name="HelmetSlot" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=298590915 instance=ExtResource("5_item")]
 layout_mode = 2
 
-[node name="ChestTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn"]
+[node name="ChestTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=8510304]
 layout_mode = 2
 text = "Нагрудник"
 
-[node name="ChestSlot" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" instance=ExtResource("5_item")]
+[node name="ChestSlot" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=288724503 instance=ExtResource("5_item")]
 layout_mode = 2
 
-[node name="BootsTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn"]
+[node name="BootsTitle" type="Label" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=710140344]
 layout_mode = 2
 text = "Ботинки"
 
-[node name="BootsSlot" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" instance=ExtResource("5_item")]
+[node name="BootsSlot" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn" unique_id=770222028 instance=ExtResource("5_item")]
 layout_mode = 2
 
 [node name="Grids" type="HBoxContainer" parent="Root/Panel/Margin/VBox/MainArea/Scroll/Content" unique_id=1861324895]
