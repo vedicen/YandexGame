@@ -61,6 +61,7 @@ func _check_spawn(world, manager) -> void:
 	var terrain: Terrain3D = world.get_node("TerrainGenerator").terrain
 	var center := Vector3(128, 0, 128)
 	center.y = terrain.data.get_height(center) + 1.0
+	assert(center.y > world.get_node("TerrainGenerator").sea_level + 1.0, "Spawn fixture must be on land")
 	var target := Camera3D.new()
 	world.add_child(target)
 	target.position = center
@@ -118,7 +119,7 @@ func _check_surface(generator) -> void:
 	terrain.region_size = Terrain3D.SIZE_256
 	generator.terrain = terrain
 	generator.add_child(terrain)
-	var seed_value := 13579
+	var seed_value := 1843288680
 	var offset: int = generator.TEMPERATURE_NOISE_SEED_OFFSET
 	generator._terrain_noise = generator.create_seeded_noise(seed_value, generator.terrain_noise_scale)
 	generator._surface = generator.create_surface(generator._terrain_noise)

@@ -15,6 +15,7 @@ public partial class AnimatedEntity : Entity
 
 	[ExportGroup("Animation Sources")]
 	[Export] public PackedScene IdleAnimationScene { get; set; }
+	[Export] public PackedScene DeathAnimationScene { get; set; }
 	[Export] public PackedScene WalkAnimationScene { get; set; }
 	[Export] public PackedScene RunAnimationScene { get; set; }
 	[Export] public PackedScene JumpingAnimationScene { get; set; }
@@ -104,6 +105,7 @@ public partial class AnimatedEntity : Entity
 		_animationPlayer.AddAnimationLibrary(RuntimeLibraryName, runtimeLibrary);
 		_runtimeAnimationLibrary = runtimeLibrary;
 		AddAnimation(runtimeLibrary, IdleAnimationScene, "Idle");
+		AddAnimation(runtimeLibrary, DeathAnimationScene, "Death");
 		AddAnimation(runtimeLibrary, WalkAnimationScene, "Walk");
 		AddAnimation(runtimeLibrary, RunAnimationScene, "Run");
 		AddAnimation(runtimeLibrary, JumpingAnimationScene, "Jumping");

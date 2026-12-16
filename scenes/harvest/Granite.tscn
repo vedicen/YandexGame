@@ -10,11 +10,17 @@
 radius = 0.63
 
 [node name="Granite" unique_id=1360827164 instance=ExtResource("1_base")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3182379, 0)
 material_override = ExtResource("6_material")
 mesh = ExtResource("5_mesh")
 RequiredTool = 2
+Health = null
 Drop = ExtResource("3_item")
+MinDrop = null
+MaxDrop = null
+RegrowthDays = null
 BreakParticleTexture = ExtResource("4_chip")
+BatchScript = null
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=496449254]
 shape = SubResource("Rock")

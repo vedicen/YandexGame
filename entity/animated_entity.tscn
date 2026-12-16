@@ -52,6 +52,7 @@ Race = 0
 Skills = null
 ModelScene = null
 IdleAnimationScene = ExtResource("3_osnle")
+DeathAnimationScene = ExtResource("7_m785b")
 WalkAnimationScene = ExtResource("4_yrrmq")
 RunAnimationScene = ExtResource("5_ian1y")
 JumpingAnimationScene = ExtResource("10_jumping")

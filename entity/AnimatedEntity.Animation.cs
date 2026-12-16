@@ -182,7 +182,7 @@ public partial class AnimatedEntity : Entity
 		_animationTree.AnimPlayer = _animationTree.GetPathTo(_animationPlayer);
 		if (!replacingAnimationTree)
 			_animationPlayer.Stop();
-		_animationTree.Active = true;
+		_animationTree.Active = this is not Player { AwaitingRespawn: true };
 		_animationTreeHasRangedWeapon = EquippedWeapon is RangedWeapon;
 	}
 
@@ -378,6 +378,11 @@ public partial class AnimatedEntity : Entity
 				continue;
 
 			Animation animation = sourcePlayer.GetAnimation(sourceName);
+			if (animation != null && targetName == "Death")
+			{
+				animation = (Animation)animation.Duplicate();
+				animation.LoopMode = Animation.LoopModeEnum.None;
+			}
 			if (animation != null)
 				library.AddAnimation(targetName, animation);
 			sourceRoot.Free();
@@ -428,6 +433,11 @@ public partial class AnimatedEntity : Entity
 		_animationTree.Set("parameters/OneShot/request", (int)AnimationNodeOneShot.OneShotRequest.Fire);
 		if (animationName is "Attack1" or "Attack2")
 		{
+			if (this is Player player && EquippedHandItem == null && EquippedWeapon == null)
+			{
+				player.StartUnarmedHit();
+				return;
+			}
 			WeaponDamageZone damageZone = GetWeaponDamageZone();
 			GameLogger.Info("AnimatedEntity.Animation", $"[Combat] Applying attack: entity={Name}, attack={animationName}, " +
 				$"authority={GetMultiplayerAuthority()}, localPeer={(Multiplayer.HasMultiplayerPeer() ? Multiplayer.GetUniqueId() : 1)}, " +

@@ -9,6 +9,8 @@ const HEIGHT_SCALE := 150.0
 const ContinentalMap := preload("res://scenes/world gen/ContinentalMap.cs")
 const OceanManager := preload("res://scenes/world gen/OceanManager.cs")
 const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
+const PickupTemplate := preload("res://scenes/harvest/PickupHarvest.cs")
+const PickupBatch := preload("res://scenes/harvest/PickupHarvestBatch.cs")
 const INITIAL_REGION_RADIUS := 1
 var stream_region_radius := 10
 var unload_region_radius := 11
@@ -17,6 +19,8 @@ const REGION_RETRY_DELAY_MSEC := 5000
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 const REGION_WORKER_COUNT := 3
 @export var biome_resources: Array[BiomeRes] = []
+## Texture transition distance on each side of a biome border (metres).
+@export_range(0, 16, 1) var biome_blend_radius := 6
 @export_group("Noise Scale")
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
 @export_range(0.0001, 0.02, 0.0001) var hill_noise_scale := 0.0028
@@ -25,10 +29,12 @@ const REGION_WORKER_COUNT := 3
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var humidity_noise_scale := 0.0005
 @export_group("Continental Generation")
 @export_range(0.00001, 0.005, 0.00001) var continental_noise_scale := 0.00036
-@export_range(0.01, 0.99, 0.01) var land_ratio := 0.66
+@export_range(0.01, 0.99, 0.01) var land_ratio := 0.6
 @export_range(0.1, 150.0, 0.1) var land_height_offset := 10.0
 @export_range(-150.0, -0.1, 0.1) var ocean_height_offset := -20.0
 @export_range(0.001, 0.5, 0.001) var coast_transition := 0.085
+## Horizontal metres per metre of elevation above the beach or below the shallows.
+@export_range(1.0, 10.0, 0.25) var coast_run_per_meter := 5.0
 @export var sea_level := 0.0
 
 var _surface: ContinentalMap
@@ -236,7 +242,7 @@ func create_surface(noise: FastNoiseLite) -> ContinentalMap:
 	var surface := ContinentalMap.new()
 	surface.Configure(noise, HEIGHT_SCALE, REGION_SIZE * 16, continental_noise_scale,
 		land_ratio, land_height_offset, ocean_height_offset, coast_transition, sea_level,
-		hill_noise_scale, hill_height)
+		hill_noise_scale, hill_height, coast_run_per_meter)
 	return surface
 
 
@@ -244,7 +250,7 @@ func _start_region_worker(origin: Vector2i, climate: Array) -> Thread:
 	var worker := Thread.new()
 	if worker.start(_create_region_maps.bind(
 		generated_seed, origin, climate,
-		_surface, temperature_noise_scale, humidity_noise_scale
+		_surface, temperature_noise_scale, humidity_noise_scale, biome_blend_radius
 	)) != OK:
 		return null
 	_region_workers.append(worker)
@@ -397,24 +403,26 @@ func _create_region_maps(
 	climate_config: Array,
 	surface: ContinentalMap,
 	temperature_scale: float,
-	humidity_scale: float
+	humidity_scale: float,
+	blend_radius: int = 6
 ) -> Dictionary:
 	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_scale)
 	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_scale)
 	var heights: PackedFloat32Array = surface.RegionHeights(world_origin, REGION_SIZE)
-	var zones: PackedByteArray = surface.RegionZones(world_origin, REGION_SIZE, heights)
-	var control_bytes := PackedByteArray()
-	control_bytes.resize(REGION_SIZE * REGION_SIZE * 4)
-	for z in range(REGION_SIZE):
-		var world_z := world_origin.y + z
-		for x in range(REGION_SIZE):
-			var pixel := z * REGION_SIZE + x
-			var world_x := world_origin.x + x
+	# Sample the neighbouring strips too: a region can be generated before its neighbours.
+	var stride := REGION_SIZE + 2 * blend_radius
+	var zones: PackedByteArray = surface.RegionZones(world_origin, REGION_SIZE, heights, blend_radius)
+	var ids := PackedByteArray()
+	ids.resize(stride * stride)
+	for z in stride:
+		var world_z := world_origin.y + z - blend_radius
+		for x in stride:
+			var pixel := z * stride + x
+			var world_x := world_origin.x + x - blend_radius
 			var temperature := (temperature_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
 			var humidity := (humidity_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
-			var texture_id := _get_configured_biome_id(temperature, humidity, climate_config, zones[pixel])
-			# Terrain3D stores the base texture in the high five bits of an RF pixel.
-			control_bytes.encode_u32(pixel * 4, (texture_id & 0x1f) << 27)
+			ids[pixel] = _get_configured_biome_id(temperature, humidity, climate_config, zones[pixel])
+	var control_bytes: PackedByteArray = surface.BlendBiomes(ids, REGION_SIZE, blend_radius)
 	var heightmap := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, heights.to_byte_array())
 	var control_map := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, control_bytes)
 	return {"heightmap": heightmap, "controlmap": control_map}
@@ -489,7 +497,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 					continue
 				var scale := rng.randf_range(0.85, 1.15)
 				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
-				if (biome.zone == BiomeRes.Zone.LAND and ground <= sea_level) or \
+				if ((biome.zone == BiomeRes.Zone.LAND or definition.dry_land_only) and ground <= sea_level) or \
 						(biome.zone == BiomeRes.Zone.OCEAN and ground > sea_level):
 					continue
 				if entrance.is_finite() and candidate_position.distance_squared_to(entrance) < 121.0:
@@ -518,15 +526,24 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 				source.free()
 				continue
 			var collision_shapes: Array[StructureShape] = []
-			if definition.spawn_collisions:
+			if definition.spawn_collisions and not source is PickupTemplate:
 				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
 			batch.multimesh = multi_mesh
 			batch.custom_aabb = multi_mesh.custom_aabb
 			if _is_biome_root_current(region_location, biome_root):
-				if not collision_shapes.is_empty():
-					var key := "%d:%d:%d:%d" % [region_location.x, region_location.y, biome_index, structure_index]
+				var key := "%d:%d:%d:%d" % [region_location.x, region_location.y, biome_index, structure_index]
+				if source is PickupTemplate:
+					batch.material_override = source.material_override
+					for i in transforms.size():
+						transforms[i] = transforms[i] * source.transform
+						multi_mesh.set_instance_transform(i, transforms[i])
+					var pickups := PickupBatch.new()
+					pickups.name = "PickupHarvestBatch"
+					pickups.Configure(get_node("../HarvestSystem"), key, source, attempts, transforms)
+					batch.add_child(pickups)
+				elif not collision_shapes.is_empty():
 					_add_structure_collisions(batch, collision_shapes, transforms, source as HarvestTemplate, key, attempts)
 				source.free()
 				biome_root.add_child(batch)
@@ -832,7 +849,7 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 	material.world_background = Terrain3DMaterial.NONE
 	material.auto_shader_enabled = true
 	material.set_shader_param("auto_slope", 10.0)
-	material.set_shader_param("blend_sharpness", 0.975)
+	material.set_shader_param("blend_sharpness", 0.12)
 	_log("Terrain material configured.")
 	for texture_id in range(mini(biome_resources.size(), 32)):
 		var biome := biome_resources[texture_id]

@@ -23,8 +23,9 @@ func _run() -> void:
 						coast = Vector3(x, 0, z)
 		var ratio := float(wet) / (128 * 128)
 		print("Ocean fraction: ", seed_value, " = ", ratio)
-		assert(absf(ratio - 0.34) < 0.01)
+		assert(absf(ratio - (1.0 - generator.land_ratio)) < 0.01)
 	assert(coast != Vector3.ZERO)
+	_check_high_shore(generator)
 	generator.set_view_distance_chunks(1)
 	generator.generate_terrain(1843288680, coast)
 	assert(await generator.terrain_generated)
@@ -73,6 +74,38 @@ func _run() -> void:
 	quit()
 
 
+func _check_high_shore(generator) -> void:
+	# Isolate the coast profile from hills and compare the same shoreline at
+	# two elevations. Both must reach full height away from the water.
+	var noise: FastNoiseLite = generator.create_seeded_noise(1843288680, 0.0005)
+	noise.frequency = 0.0
+	var hills: float = generator.hill_height
+	var offset: float = generator.land_height_offset
+	generator.hill_height = 0
+	generator.land_height_offset = 10
+	var low = generator.create_surface(noise)
+	generator.land_height_offset = 100
+	var high = generator.create_surface(noise)
+	generator.hill_height = hills
+	generator.land_height_offset = offset
+	var compared := 0
+	var steepest := 0.0
+	for z in range(-4000, 4000, 128):
+		var previous: float = high.HeightAt(-4000, z)
+		for x in range(-3999, 4000):
+			var h: float = high.HeightAt(x, z)
+			steepest = maxf(steepest, absf(h - previous))
+			previous = h
+			if x % 32 != 0:
+				continue
+			var l: float = low.HeightAt(x, z)
+			assert((l < 0) == (h < 0))
+			if l > 9.99 and h > 10 and h < 50:
+				compared += 1
+	assert(compared > 0 and steepest < 1.0)
+	print("High coast: ", compared, " extended samples, steepest 1 m step: ", steepest)
+
+
 func _check_biomes(generator, coast: Vector3) -> void:
 	var data: Terrain3DData = generator.terrain.data
 	var crossing := coast
@@ -83,11 +116,16 @@ func _check_biomes(generator, coast: Vector3) -> void:
 		var id := data.get_control_base_id(crossing + Vector3.RIGHT * dx)
 		assert(generator.biome_resources[id].biome == BiomeRes.Biome.BEACH)
 	var totals := [0, 0, 0]
+	var blended := 0
 	for region in generator._biome_nodes.values():
 		for x in range(0, 256, 8):
 			for z in range(0, 256, 8):
 				var p: Vector3 = region.position + Vector3(x, 0, z)
 				var biome: BiomeRes = generator.biome_resources[data.get_control_base_id(p)]
+				var blend := data.get_control_blend(p)
+				if blend > 0.0:
+					assert(blend <= 0.5 and data.get_control_overlay_id(p) != data.get_control_base_id(p))
+					blended += 1
 				totals[biome.zone] += 1
 				if biome.zone != BiomeRes.Zone.LAND:
 					assert(biome.surface_texture == preload("res://textures/dirt.jpeg"))
@@ -96,4 +134,6 @@ func _check_biomes(generator, coast: Vector3) -> void:
 				if x == 0 and z % 64 == 0:
 					assert(generator._surface.ZoneAt(p.x, p.z) == biome.zone)
 	assert(not totals.has(0))
+	assert(blended > 0 and blended < 9 * 32 * 32)
+	print("Blended samples: ", blended)
 	print("Land / ocean / beach samples: ", totals)

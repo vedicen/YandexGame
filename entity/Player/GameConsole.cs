@@ -40,6 +40,7 @@ public partial class GameConsole : CanvasLayer
         _manager = player.GetTree().CurrentScene as NetworkManager;
         BuildInterface();
         RegisterCommand("tp", "tp [ник] [x] [y] [z]", HandleTeleport);
+        RegisterCommand("give", "give <предмет>", HandleGive, new List<string>(NetworkManager.GiveItems.Keys).ToArray());
         _locators["cave"] = origin => _manager?.GetNodeOrNull<CaveManager>("CaveManager")?.NearestEntrance(origin);
         RegisterCommand("locate", "locate <имя структуры>", HandleLocate, new List<string>(_locators.Keys).ToArray());
         RegisterCommand("cavegraph", "cavegraph on|off", HandleCaveGraph, "on", "off");
@@ -244,6 +245,17 @@ public partial class GameConsole : CanvasLayer
         try { entry.Handler(args); }
         catch (Exception exception) { Write($"Ошибка: {exception.Message}"); }
         _input.GrabFocus();
+    }
+
+    private void HandleGive(string[] args)
+    {
+        if (args.Length != 1 || !NetworkManager.GiveItems.ContainsKey(args[0]))
+        {
+            Write($"Использование: give <предмет>. Доступно: {string.Join(", ", NetworkManager.GiveItems.Keys)}.");
+            return;
+        }
+        if (_manager == null) { Write("Мир недоступен."); return; }
+        _manager.RequestConsoleGive(args[0]);
     }
 
     private void HandleTime(string[] args)

@@ -36,12 +36,23 @@ func _run() -> void:
 			break
 	print("Distance: ", player.position.distance_to(skeleton.position), " player HP: ", player_health.CurrentHealth)
 	assert(player_health.CurrentHealth < before, "Skeleton must pursue and hit the player")
+	assert(player.EquippedHandItem == null)
+	skeleton.global_position = player.global_position + Vector3.FORWARD * 1.1
+	skeleton.velocity = Vector3.ZERO
+	skeleton.set_physics_process(false)
+	skeleton.get_node("EnemyAIComponent").process_mode = Node.PROCESS_MODE_DISABLED
 	player.PlayAttack1()
 	for i in 80:
 		await physics_frame
 		if health.CurrentHealth < initial:
 			break
 	print("Skeleton HP: ", initial, " -> ", health.CurrentHealth)
-	assert(health.CurrentHealth < initial, "Player attack must damage the skeleton")
+	await create_timer(0.4).timeout
+	assert(health.CurrentHealth == initial - 5, "One unarmed hit must deal exactly 5 damage")
+	health.TakeDamage(initial, 0)
+	var animation := skeleton.get_node("Model").find_child("AnimationPlayer", true, false) as AnimationPlayer
+	assert(animation.current_animation == "entity_runtime/Death")
+	await create_timer(skeleton.DeathDissolveDuration + 0.2).timeout
+	assert(not is_instance_valid(skeleton))
 	print("SkeletonCombatTests: all checks passed.")
 	quit()

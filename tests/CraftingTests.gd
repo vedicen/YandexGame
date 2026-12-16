@@ -1,6 +1,8 @@
 extends SceneTree
 
 const WOOD := preload("res://inventory/items/wood.tres")
+const STICK := preload("res://inventory/items/stick.tres")
+const FLINT := preload("res://inventory/items/flint.tres")
 const GRANITE := preload("res://inventory/items/stone.tres")
 const PICK := preload("res://inventory/items/equips/pickaxe.tres")
 const HAMMER := preload("res://inventory/items/equips/hammer.tres")
@@ -40,7 +42,8 @@ func _run() -> void:
 	var end: int = bag.GetArmorSlotIndex(0)
 	for i in range(1, end):
 		bag.Slots[i] = null
-	bag.Add(WOOD, 15)
+	bag.Add(STICK, 6)
+	bag.Add(FLINT, 9)
 	var ui = player.find_child("InventoryUI", true, false)
 	ui.Open(null)
 	var layout := ui.get_node("Root/Panel/Margin/VBox") as VBoxContainer
@@ -59,39 +62,51 @@ func _run() -> void:
 	var locked := grid.get_child(1) as Control
 	assert(locked.modulate.r < first.modulate.r and locked.tooltip_text.is_empty())
 	_click(locked)
-	assert(create.disabled and panel.visible and player.CountInInventory(WOOD) == 15)
+	assert(create.disabled and panel.visible and player.CountInInventory(STICK) == 6)
 	_click(first, MOUSE_BUTTON_RIGHT)
 	assert(not create.disabled and amount.max_value == 3 and amount.value == 1)
 	assert(panel.get_node("Preview/View/Pivot").get_child_count() == 1)
-	assert(player.CountInInventory(WOOD) == 15)
+	assert(player.CountInInventory(FLINT) == 9)
 	amount.value = 3
-	assert(panel.get_node("Costs").get_parsed_text().contains("15 / 15"))
+	assert(panel.get_node("Costs").get_parsed_text().contains("6 / 6"))
+	assert(panel.get_node("Costs").get_parsed_text().contains("9 / 9"))
 	await process_frame
 	await process_frame
 	_click(create)
 	await process_frame
 	await process_frame
-	assert(player.CountInInventory(WOOD) == 0 and player.CountInInventory(PICK) == 3)
+	assert(player.CountInInventory(STICK) == 0 and player.CountInInventory(FLINT) == 0 and player.CountInInventory(PICK) == 3)
 	assert(create.disabled and not amount.editable)
-	assert(panel.get_node("Costs").get_parsed_text().contains("5 / 0") and first.modulate.r < 1)
+	assert(panel.get_node("Costs").get_parsed_text().contains("3 / 0") and first.modulate.r < 1)
+	var service = world.get_node("InventoryService")
+	bag.Add(WOOD, 3)
+	bag.Add(STICK, 4)
+	bag.Add(FLINT, 2)
+	service.Send("craft", player, "res://inventory/recipes/axe.tres", 1, "", -1, -1)
+	assert(player.CountInInventory(preload("res://inventory/items/equips/axe.tres")) == 1)
+	assert(player.CountInInventory(STICK) == 2 and player.CountInInventory(FLINT) == 0)
+	service.Send("craft", player, "res://inventory/recipes/hammer.tres", 1, "", -1, -1)
+	assert(player.CountInInventory(HAMMER) == 1 and player.CountInInventory(WOOD) == 0 and player.CountInInventory(STICK) == 0)
 	# A full backpack must allow exactly the craft that empties a stack.
 	for i in range(1, end):
 		bag.Slots[i] = preload("res://inventory/Stack.cs").new()
 		bag.Slots[i].Item = GRANITE
-	bag.Slots[1].Item = WOOD
-	bag.Slots[1].ItemCount = 6
+	bag.Slots[1].Item = STICK
+	bag.Slots[1].ItemCount = 3
+	bag.Slots[3].Item = FLINT
+	bag.Slots[3].ItemCount = 24
 	bag.NotifyChanged()
 	await process_frame
 	await process_frame
 	assert(panel.get_node("Reason").text.contains("Нет места"))
-	var service = world.get_node("InventoryService")
 	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 1, "", -1, -1)
-	assert(player.CountInInventory(WOOD) == 6 and player.CountInInventory(PICK) == 0)
-	bag.Slots[1].ItemCount = 5
+	assert(player.CountInInventory(STICK) == 3 and player.CountInInventory(PICK) == 0)
+	bag.Slots[1].ItemCount = 2
 	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 1, "", -1, -1)
-	assert(bag.Slots[1].Item == PICK and player.CountInInventory(WOOD) == 0)
-	bag.Slots[1].Item = WOOD
+	assert(bag.Slots[1].Item == PICK and player.CountInInventory(STICK) == 0)
+	bag.Slots[1].Item = STICK
 	bag.Slots[1].ItemCount = 21
+	bag.Slots[3].ItemCount = 20
 	# Only two more picks fit in the existing stack.
 	bag.Slots[2].Item = PICK
 	bag.Slots[2].ItemCount = PICK.MaxStackSize - 2
@@ -100,7 +115,7 @@ func _run() -> void:
 	await process_frame
 	assert(amount.max_value == 2 and amount.editable)
 	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 3, "", -1, -1)
-	assert(player.CountInInventory(WOOD) == 21 and player.CountInInventory(PICK) == PICK.MaxStackSize - 2)
+	assert(player.CountInInventory(STICK) == 21 and player.CountInInventory(PICK) == PICK.MaxStackSize - 2)
 	ui.Close()
 	ui.Open(null)
 	assert(tabs.current_tab == 0 and not grid.is_visible_in_tree())

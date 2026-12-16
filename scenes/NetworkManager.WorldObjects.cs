@@ -5,27 +5,42 @@ public partial class NetworkManager
 {
 	public HarvestSystem Harvest { get; private set; }
 
-	private void GiveStarterAxe(Player player, string nickname)
+	internal static readonly Dictionary<string, string> GiveItems = new(System.StringComparer.OrdinalIgnoreCase)
 	{
-		// Also covers existing worlds, once per player, after inventory restoration.
-		var inventory = player?.Inventory;
-		if (inventory == null || !WorldSaveStore.ActiveWorld.StarterAxes.Add(
-			NicknameManager.Normalize(nickname).ToUpperInvariant())) return;
-		var axe = GD.Load<Tool>("res://inventory/items/equips/axe.tres");
-		int free = -1;
-		for (int i = 0; i < inventory.ItemSlotEnd; i++)
-		{
-			if (inventory.Slots[i]?.Item == axe) return;
-			if (free < 0 && i >= inventory.FirstItemSlot && inventory.Slots[i]?.Item == null)
-				free = i;
-		}
-		if (free < 0)
-			DropResource(axe, 1, player.GlobalPosition + Vector3.Up);
+		["pickaxe"] = "res://inventory/items/equips/pickaxe.tres",
+		["axe"] = "res://inventory/items/equips/axe.tres",
+		["sword"] = "res://inventory/items/equips/iron_sword.tres",
+		["wood"] = "res://inventory/items/wood.tres"
+	};
+
+	internal void RequestConsoleGive(string name)
+	{
+		if (Multiplayer.IsServer())
+			GiveToPlayer(1, name);
 		else
+			RpcId(1, nameof(RequestGiveFromClient), name);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void RequestGiveFromClient(string name)
+	{
+		if (Multiplayer.IsServer())
+			GiveToPlayer(Multiplayer.GetRemoteSenderId(), name);
+	}
+
+	private void GiveToPlayer(int peer, string name)
+	{
+		if (PlayersContainer.GetNodeOrNull<Player>(peer.ToString()) is not Player player ||
+			player.AwaitingRespawn || string.IsNullOrEmpty(name) || !GiveItems.TryGetValue(name, out string path))
+			return;
+		var item = GD.Load<Item>(path);
+		if (item == null || player.Inventory.Add(item, 1) != 0)
 		{
-			inventory.Slots[free] = new Stack { Item = axe, ItemCount = 1 };
-			inventory.NotifyChanged();
+			SendConsoleMessage(peer, item == null ? "Предмет недоступен." : "Инвентарь заполнен.");
+			return;
 		}
+		InventoryService.Instance.Publish();
+		SendConsoleMessage(peer, $"Получено: {item.DisplayName} × 1.");
 	}
 
 	internal void BroadcastHarvest(string change, Vector3 direction)

@@ -1,0 +1,13 @@
+[gd_resource type="CylinderMesh" format=3 uid="uid://e6tj6govbvay"]
+
+[sub_resource type="StandardMaterial3D" id="Bark"]
+albedo_color = Color(0.39, 0.21, 0.095, 1)
+roughness = 0.95
+
+[resource]
+material = SubResource("Bark")
+top_radius = 0.05
+bottom_radius = 0.09
+height = 0.85
+radial_segments = 7
+rings = 0

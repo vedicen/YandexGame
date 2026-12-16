@@ -44,7 +44,6 @@ public static class WorldSaveStore
         public GameRules Rules { get; set; } = new();
         public double TimeSeconds { get; set; } = EnviromentManager.DayLength / 2;
         public double HarvestSeconds { get; set; }
-        public HashSet<string> StarterAxes { get; set; } = new();
         public List<HarvestSystem.Change> Harvest { get; set; } = new();
         public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
         public bool FriendlyFireEnabled { get; set; } = true;
@@ -444,9 +443,10 @@ public static class WorldSaveStore
             positions.Add(savedPosition);
         }
 
-        savedPosition.X = player.GlobalPosition.X;
-        savedPosition.Y = player.GlobalPosition.Y;
-        savedPosition.Z = player.GlobalPosition.Z;
+        Vector3 position = player.AwaitingRespawn ? player.RespawnPosition : player.GlobalPosition;
+        savedPosition.X = position.X;
+        savedPosition.Y = position.Y;
+        savedPosition.Z = position.Z;
     }
 
     private static void PersistPlayerInventory(PlayerInventoryData playerInventory)
@@ -722,7 +722,6 @@ public static class WorldSaveStore
             Rules = ActiveWorld?.Rules ?? new GameRules(),
             TimeSeconds = manager.Clock.Seconds,
             HarvestSeconds = manager.Harvest.Elapsed,
-            StarterAxes = ActiveWorld?.StarterAxes ?? new(),
             Harvest = manager.Harvest.Capture(),
             FriendlyFireEnabled = FriendlyFireEnabled
         };

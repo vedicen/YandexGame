@@ -104,8 +104,36 @@ func _run() -> void:
 		player.PlayAttack1()
 		await create_timer(1.3).timeout
 	assert(body.is_shape_owner_disabled(body.shape_find_owner(1)), "Equipped axe missed the trunk")
+	if DisplayServer.get_name() != "headless":
+		await _check_branch_capacity(generator, player, equipment)
 	print("HarvestTests: all checks passed.")
 	quit()
+
+
+func _check_branch_capacity(generator, player, inventory) -> void:
+	var batch := generator.get_node("Terrain3D/Biome_0_0/StructureBatch_2_1") as MultiMeshInstance3D
+	var pose := batch.multimesh.get_instance_transform(0)
+	var stick := preload("res://inventory/items/stick.tres")
+	var position := batch.to_global(pose.origin) + Vector3.UP
+	player.global_position = position
+	inventory.Add(stick, 100000)
+	var count: int = player.CountInInventory(stick)
+	var controller = player.get_node("InteractionController")
+	await create_timer(0.3).timeout
+	assert(player.get_node("UI/InteractKeys").visible)
+	controller.Interact()
+	await RenderingServer.frame_post_draw
+	assert(player.CountInInventory(stick) == count)
+	assert(batch.multimesh.get_instance_transform(0).is_equal_approx(pose))
+	inventory.Slots[inventory.FirstItemSlot].ItemCount -= 1
+	# Stale prompt: the player moved away before the interaction was processed.
+	player.global_position += Vector3.RIGHT * 10
+	controller.Interact()
+	assert(player.CountInInventory(stick) == count - 1)
+	player.global_position = position
+	controller.Interact()
+	assert(player.CountInInventory(stick) == count)
+	print("Branch capacity and distance checks passed.")
 
 
 func _swing(axe: Node3D) -> void:

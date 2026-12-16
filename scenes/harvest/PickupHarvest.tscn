@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/harvest/PickupHarvest.cs" id="1_pickup"]
+
+[node name="PickupHarvest" type="MeshInstance3D"]
+script = ExtResource("1_pickup")

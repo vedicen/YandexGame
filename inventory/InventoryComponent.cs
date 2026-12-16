@@ -66,7 +66,8 @@ public partial class InventoryComponent : Node
         if (_deathDropHandled || DropOnDeath != InventoryDeathDropMode.AllInventory)
             return;
 
-        _deathDropHandled = true;
+        // Players keep the same node across lives; each Died signal transfers its slots.
+        _deathDropHandled = _owner is not Player;
         if (Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer())
             return;
 
@@ -87,13 +88,20 @@ public partial class InventoryComponent : Node
             SpawnLootChest(loot);
     }
 
+    private void ClearDroppedPlayerSlots()
+    {
+        if (_owner is not Player) return;
+        Slots.Fill(null);
+        NotifyChanged();
+    }
+
     private void SpawnLootChest(List<Stack> loot)
     {
         Node3D container = FindLootContainer();
         if (container == null)
             return;
 
-        PackedScene chestScene = GD.Load<PackedScene>("res://entity/interact/DeadChestLoot.tscn");
+        PackedScene chestScene = GetNode<Global>("/root/Global").DeathLootChest;
         if (chestScene == null)
         {
             GameLogger.Error("InventoryComponent", "Cannot spawn inventory death loot: DeadChestLoot scene could not be loaded.");
@@ -120,8 +128,9 @@ public partial class InventoryComponent : Node
         chestInventory.MaxSlots = loot.Count;
         chestInventory.Slots = new Godot.Collections.Array<Stack>(loot);
 
+        chest.Position = container.ToLocal(_owner.GlobalPosition);
         container.AddChild(chest, true);
-        chest.GlobalPosition = _owner.GlobalPosition;
+        ClearDroppedPlayerSlots();
         if (InventoryService.Instance != null)
             InventoryService.Instance.Publish();
         else
@@ -151,7 +160,7 @@ public partial class InventoryComponent : Node
 
     private void SpawnLootPickups(List<Stack> loot)
     {
-        PackedScene pickupScene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
+        PackedScene pickupScene = GetNode<Global>("/root/Global").DeathLootPickup;
         if (pickupScene == null)
         {
             GameLogger.Error("InventoryComponent", "Cannot spawn inventory death loot: PickUp_obj scene could not be loaded.");
@@ -181,6 +190,7 @@ public partial class InventoryComponent : Node
                 new Vector3((i % 3 - 1) * 0.5f, 0, (i / 3) * 0.5f);
         }
 
+        ClearDroppedPlayerSlots();
         InventoryService.Instance?.Publish();
     }
     public bool Valid(int index) => Slots != null && index >= 0 && index < Slots.Count;

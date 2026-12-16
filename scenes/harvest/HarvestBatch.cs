@@ -2,9 +2,9 @@ using Godot;
 using static HarvestSystem;
 
 // One body per MultiMesh. Shape indices never change: felled owners are disabled.
-public partial class HarvestBatch : StaticBody3D
+public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 {
-	internal string Key { get; private set; }
+	public string Key { get; private set; }
 	internal ToolType RequiredTool { get; private set; }
 	internal float Health { get; private set; }
 	internal Item Drop { get; private set; }
@@ -64,7 +64,7 @@ public partial class HarvestBatch : StaticBody3D
 			_system.Hit(this, _attempts[index], stump, tool, attacker);
 	}
 
-	internal void Apply(Change change, Vector3 direction)
+	void IHarvestBatch.Apply(Change change, Vector3 direction)
 	{
 		int index = System.Array.BinarySearch(_attempts, change.Attempt);
 		if (index < 0) return;

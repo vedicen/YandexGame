@@ -256,7 +256,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnEntityDied(Entity entity)
 	{
-		if (!Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity))
+		if (entity is Player || !Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity))
 			return;
 
 		string entityPath = entity.GetPath().ToString();
@@ -496,7 +496,6 @@ public partial class NetworkManager : Node3D
 		SetPlayerDisplayName(1, NicknameManager.CurrentNickname);
 		if (!WorldSaveStore.IsNewWorld)
 			WorldSaveStore.RestoreWorld(this);
-		GiveStarterAxe(PlayersContainer.GetNodeOrNull<Player>("1"), NicknameManager.CurrentNickname);
 
 		Clock.Start(WorldSaveStore.ActiveWorld.TimeSeconds, WorldSaveStore.ActiveWorld.Rules.DayNightCycle);
 		_worldInitialized = true;
@@ -545,14 +544,17 @@ public partial class NetworkManager : Node3D
 		return true;
 	}
 
-	public async Task<bool> SaveActiveWorld()
+	public Task<bool> SaveActiveWorld() => SaveActiveWorldWithPreview(true);
+
+	private async Task<bool> SaveActiveWorldWithPreview(bool capturePreview)
 	{
 		if (WorldSaveStore.ActiveSlot < 1 ||
 			(Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer()))
 			return false;
 
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
-		Image screenshot = DisplayServer.GetName() == "headless" ? null : GetViewport().GetTexture().GetImage();
+		Image screenshot = capturePreview && DisplayServer.GetName() != "headless"
+			? GetViewport().GetTexture().GetImage() : null;
 		bool saved = WorldSaveStore.SaveWorld(this, screenshot);
 		if (saved)
 			UpdateLanServerAdvertisement(screenshot);
@@ -819,10 +821,7 @@ public partial class NetworkManager : Node3D
 		SpawnPlayer(senderId);
 		SetPlayerDisplayName(senderId, nickname);
 		if (PlayersContainer?.GetNodeOrNull<Player>(senderId.ToString()) is Player player)
-		{
 			WorldSaveStore.RestorePlayerInventory(player, nickname);
-			GiveStarterAxe(player, nickname);
-		}
 
 		SendBuildingsToPeer(senderId);
 		Harvest.SyncPeer(senderId);
@@ -928,7 +927,9 @@ public partial class NetworkManager : Node3D
 			return;
 
 		Node entity = GetNodeOrNull(entityPath);
-		if (entity != null && !entity.IsQueuedForDeletion())
+		if (entity is AnimatedEnemy enemy)
+			enemy.OnDied();
+		else if (entity != null && !entity.IsQueuedForDeletion())
 			entity.QueueFree();
 	}
 
@@ -1024,6 +1025,11 @@ public partial class NetworkManager : Node3D
 			LogWorldFlow($"Saved position {savedPosition} is below the cave entrance; using spawn point.");
 		}
 
+		return FreshSpawnPosition(id);
+	}
+
+	internal Vector3 FreshSpawnPosition(long id)
+	{
 		Vector3 spawnPosition = Vector3.Zero;
 		if (SpawnPointsContainer != null && SpawnPointsContainer.GetChildCount() > 0)
 		{
@@ -1041,6 +1047,29 @@ public partial class NetworkManager : Node3D
 		}
 
 		return spawnPosition;
+	}
+
+	internal void ScheduleRespawn(Player player)
+	{
+		// Keep the last world preview: GPU readback and PNG encoding stall the death animation.
+		_ = SaveActiveWorldWithPreview(false);
+		var timer = player.CreateTween();
+		timer.TweenInterval(Player.RespawnDelay);
+		timer.TweenCallback(Callable.From(() =>
+		{
+			if (!IsActiveServer || player.IsQueuedForDeletion()) return;
+			int id = player.GetMultiplayerAuthority();
+			Vector3 spawn = player.RespawnPosition;
+			foreach (long peer in _worldReadyPeers)
+				if (peer != 1) RpcId(peer, nameof(ReceiveRespawn), id, spawn);
+			player.Respawn(spawn);
+		}));
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveRespawn(int id, Vector3 spawn)
+	{
+		PlayersContainer.GetNodeOrNull<Player>(id.ToString())?.Respawn(spawn);
 	}
 
 	private bool CreatePlayer(long id, Vector3 spawnPosition)

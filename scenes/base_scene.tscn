@@ -7,15 +7,15 @@
 [ext_resource type="Resource" uid="uid://cgktoxfse32ap" path="res://scenes/biomes/desert_biome.tres" id="7_70npj"]
 [ext_resource type="Resource" uid="uid://dww5bi2xkx47n" path="res://scenes/biomes/forest_biome.tres" id="8_7hj75"]
 [ext_resource type="Resource" uid="uid://cqux7x81khbuw" path="res://scenes/biomes/meadow_biome.tres" id="9_de42d"]
-[ext_resource type="Resource" path="res://scenes/biomes/ocean_biome.tres" id="18_ocean"]
-[ext_resource type="Resource" path="res://scenes/biomes/beach_biome.tres" id="19_beach"]
 [ext_resource type="Script" uid="uid://brylfr0djfx22" path="res://scenes/world gen/cave/CaveManager.cs" id="10_yfdfb"]
 [ext_resource type="PackedScene" uid="uid://cq43dirugvrfm" path="res://scenes/WorldLoading.tscn" id="12_world_loading"]
 [ext_resource type="Script" uid="uid://cycuijil7qfij" path="res://scenes/world gen/TerrainWorldGenerator.gd" id="13_terrain_generator"]
 [ext_resource type="Script" uid="uid://d3u2esu4b878g" path="res://scenes/EnviromentManager.cs" id="14_clock"]
 [ext_resource type="Script" uid="uid://bmxqqaeimv2m5" path="res://scenes/EntitySpawnerManager.cs" id="15_spawn"]
 [ext_resource type="Resource" uid="uid://fsw3tbtke2iw" path="res://scenes/EntitySpawns.tres" id="16_table"]
-[ext_resource type="Script" path="res://scenes/world gen/WorldNavigation.gd" id="17_nav"]
+[ext_resource type="Script" uid="uid://bav4u3xbwijka" path="res://scenes/world gen/WorldNavigation.gd" id="17_nav"]
+[ext_resource type="Resource" path="res://scenes/biomes/ocean_biome.tres" id="18_ocean"]
+[ext_resource type="Resource" path="res://scenes/biomes/beach_biome.tres" id="19_beach"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qcxwf"]
 sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)
@@ -41,6 +41,8 @@ script = ExtResource("13_terrain_generator")
 biome_resources = Array[ExtResource("6_n4wr7")]([ExtResource("9_de42d"), ExtResource("7_70npj"), ExtResource("8_7hj75"), ExtResource("18_ocean"), ExtResource("19_beach")])
 temperature_noise_scale = 0.00499999999999999
 humidity_noise_scale = 0.00499999999999999
+continental_noise_scale = 0.0013
+land_ratio = 0.4
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1802589077]
 environment = SubResource("Environment_vjcsa")
@@ -91,7 +93,7 @@ spawn_path = NodePath("../LootChests")
 
 [node name="LootChests" type="Node3D" parent="." unique_id=153940312]
 
-[node name="WorldNavigation" type="Node3D" parent="."]
+[node name="WorldNavigation" type="Node3D" parent="." unique_id=399117010]
 script = ExtResource("17_nav")
 
 [node name="CaveManager" type="Node3D" parent="." unique_id=533632496]

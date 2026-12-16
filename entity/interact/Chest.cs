@@ -18,8 +18,8 @@ public partial class Chest : interact_obj
         UpdateItemCounts();
         _deadLootTimeLeft = DeadLootLifetime;
 
-        if (DeadLoot && IsInventoryEmpty())
-            QueueFree();
+        // Spawn and save restoration populate slots after _Ready. Only the
+        // server's _Process may remove an empty loot chest.
     }
 
     public override void _Process(double delta)

@@ -107,6 +107,10 @@ public partial class Player : AnimatedEntity
         if (playerInputComponent.HasInputAuthority)
         {
             _camera.Current = true;
+            _deathScreen = DeathScreenScene.Instantiate<DeathScreen>();
+            // Terrain3D streams around the camera. Preload the spawn under black.
+            _deathScreen.BlackedOut += () => _camera.GlobalPosition = RespawnPosition;
+            AddChild(_deathScreen);
             _gameConsole = new GameConsole { Name = "GameConsole" };
             AddChild(_gameConsole);
             _gameConsole.Configure(this);
@@ -335,6 +339,49 @@ public partial class Player : AnimatedEntity
             else if (States.CanAttack && playerInputComponent.Attack2Pressed)
                 PlayAttack2();
         }
+    }
+
+    private Tween _unarmedHit;
+
+    internal void StartUnarmedHit()
+    {
+        if (!Multiplayer.IsServer() || AwaitingRespawn || _unarmedHit?.IsRunning() == true)
+            return;
+
+        _unarmedHit = CreateTween().SetProcessMode(Tween.TweenProcessMode.Physics);
+        _unarmedHit.TweenInterval(0.15);
+        _unarmedHit.TweenCallback(Callable.From(ApplyUnarmedHit));
+        _unarmedHit.TweenInterval(0.3);
+    }
+
+    private void ApplyUnarmedHit()
+    {
+        if (AwaitingRespawn || EquippedHandItem != null || EquippedWeapon != null) return;
+        Vector3 forward = GlobalBasis * Vector3.Forward.Rotated(Vector3.Up, ReplicatedModelFacing);
+        Vector3 center = GlobalPosition + forward * 0.9f;
+        var query = new PhysicsShapeQueryParameters3D
+        {
+            Shape = new SphereShape3D { Radius = 0.65f },
+            Transform = new Transform3D(Basis.Identity, center),
+            CollisionMask = 2,
+            CollideWithAreas = true,
+            CollideWithBodies = false,
+        };
+        Entity closest = null;
+        float best = float.PositiveInfinity;
+        foreach (var hit in GetWorld3D().DirectSpaceState.IntersectShape(query))
+        {
+            if (hit["collider"].AsGodotObject() is not BoneHitbox box) continue;
+            Entity target = box.TargetEntity;
+            if (target == this || target?.Health == null || target.Health.CurrentHealth <= 0 ||
+                (target is Player && !WorldSaveStore.FriendlyFireEnabled)) continue;
+            float distance = box.GlobalPosition.DistanceSquaredTo(center);
+            if (distance >= best) continue;
+            closest = target;
+            best = distance;
+        }
+        if (closest?.Health.TakeDamage(5f) == true)
+            InventoryService.Instance?.Publish();
     }
 
     private void pressed_interact_key()

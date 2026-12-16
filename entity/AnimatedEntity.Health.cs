@@ -3,6 +3,7 @@ using Godot;
 public partial class AnimatedEntity : Entity
 {
 	[Export] public float DeathDissolveDuration { get; set; } = 1.5f;
+	[Export(PropertyHint.Range, "0,5,0.1")] public float DeathSinkDepth { get; set; } = 2f;
 	[ExportGroup("Hitboxes")]
 	[Export(PropertyHint.Range, "0.01,1.0,0.01")]
 	public float HeadHitboxRadius { get; set; } = 0.208f;
@@ -12,104 +13,117 @@ public partial class AnimatedEntity : Entity
 	public float DefaultHitboxRadius { get; set; } = 0.169f;
 	private Skeleton3D _skeleton;
 	private bool _deathDissolveStarted;
-	private readonly System.Collections.Generic.List<(MeshInstance3D Mesh, int Surface, ShaderMaterial Material)> _deathMaterials = new();
-	private readonly System.Collections.Generic.List<(MeshInstance3D Mesh, int Surface, Material Original, ShaderMaterial Fade)> _appearanceMaterials = new();
-	private Tween _appearanceTween;
+	private readonly System.Collections.Generic.List<(MeshInstance3D Mesh, int Surface, Material Original, ShaderMaterial Fade)> _dissolveMaterials = new();
+	private Tween _dissolveTween;
+	private float _modelRestY;
+	private float _dissolveAmount;
 
 	private Shader GetDissolveShader() => GetNodeOrNull<Global>("/root/Global")?.SkeletonDissolveShader;
 
-	private void PlayAppearanceDissolve()
+	protected void PlayAppearanceDissolve()
 	{
-		Shader shader = GetDissolveShader();
-		if (shader == null || _modelRoot == null)
-			return;
-		PrepareAppearanceMaterials(_modelRoot, shader);
-		if (_appearanceMaterials.Count == 0)
-			return;
-		foreach (var entry in _appearanceMaterials)
+		if (_modelRoot == null) return;
+		if (_deathDissolveStarted)
 		{
-			entry.Mesh.SetSurfaceOverrideMaterial(entry.Surface, entry.Fade);
-			entry.Fade.SetShaderParameter("dissolve_amount", 1.0f);
+			_modelRoot.Position = _modelRoot.Position with { Y = _modelRestY };
+			_modelRoot.Show();
+			_deathDissolveStarted = false;
 		}
-		_appearanceTween = CreateTween();
-		_appearanceTween.TweenMethod(Callable.From<float>(SetAppearanceDissolve), 1.0f, 0.0f, 1.5f);
-		_appearanceTween.TweenCallback(Callable.From(RestoreAppearanceMaterials));
+		StartDissolve(1f, 0f, 1.5f);
+		_dissolveTween.TweenCallback(Callable.From(RestoreMaterials));
 	}
 
-	private void PrepareAppearanceMaterials(Node node, Shader shader)
+	protected void PlayDeathDissolve()
+	{
+		_deathDissolveStarted = true;
+		float duration = Mathf.Max(0.05f, DeathDissolveDuration);
+		StartDissolve(_dissolveAmount, 1f, duration);
+		if (_modelRoot != null)
+		{
+			_modelRestY = _modelRoot.Position.Y;
+			_dissolveTween.Parallel().TweenProperty(_modelRoot, "position:y", _modelRestY - DeathSinkDepth, duration)
+				.SetTrans(Tween.TransitionType.Quad).SetEase(Tween.EaseType.In);
+		}
+		_dissolveTween.TweenCallback(Callable.From(() =>
+		{
+			_modelRoot?.Hide();
+			RestoreMaterials();
+		}));
+	}
+
+	private void StartDissolve(float from, float to, float duration)
+	{
+		_dissolveTween?.Kill();
+		RestoreMaterials();
+		if (_modelRoot != null && GetDissolveShader() is Shader shader)
+			PrepareDissolveMaterials(_modelRoot, shader);
+		SetDissolve(from);
+		_dissolveTween = CreateTween();
+		_dissolveTween.TweenMethod(Callable.From<float>(SetDissolve), from, to, duration);
+	}
+
+	private void PrepareDissolveMaterials(Node node, Shader shader)
 	{
 		if (node is MeshInstance3D mesh && mesh.Mesh != null)
 		{
 			for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
 			{
-				Material original = mesh.GetActiveMaterial(surface) ?? mesh.Mesh.SurfaceGetMaterial(surface);
-				ShaderMaterial fade = CreateDissolveMaterial(shader, original);
-				_appearanceMaterials.Add((mesh, surface, original, fade));
+				Material original = mesh.GetSurfaceOverrideMaterial(surface);
+				ShaderMaterial fade = CreateDissolveMaterial(shader, mesh.GetActiveMaterial(surface));
+				_dissolveMaterials.Add((mesh, surface, original, fade));
+				mesh.SetSurfaceOverrideMaterial(surface, fade);
 			}
 		}
 		foreach (Node child in node.GetChildren())
-			PrepareAppearanceMaterials(child, shader);
+			PrepareDissolveMaterials(child, shader);
 	}
 
-	private void SetAppearanceDissolve(float value)
+	private void SetDissolve(float value)
 	{
-		foreach (var entry in _appearanceMaterials)
+		_dissolveAmount = value;
+		foreach (var entry in _dissolveMaterials)
 			if (GodotObject.IsInstanceValid(entry.Fade))
 				entry.Fade.SetShaderParameter("dissolve_amount", value);
 	}
 
-	private void RestoreAppearanceMaterials()
+	private void RestoreMaterials()
 	{
-		foreach (var entry in _appearanceMaterials)
-			if (GodotObject.IsInstanceValid(entry.Mesh))
-				entry.Mesh.SetSurfaceOverrideMaterial(entry.Surface, null);
-		_appearanceMaterials.Clear();
-		_appearanceTween = null;
+		foreach (var entry in _dissolveMaterials)
+			if (GodotObject.IsInstanceValid(entry.Mesh) && entry.Mesh.GetSurfaceOverrideMaterial(entry.Surface) == entry.Fade)
+				entry.Mesh.SetSurfaceOverrideMaterial(entry.Surface, entry.Original);
+		_dissolveMaterials.Clear();
+		_dissolveTween = null;
+	}
+
+	protected void PlayDeathAnimation()
+	{
+		EquippedWeaponScene?.EndSwing();
+		_replicatedAttack = "";
+		_attackWasActive = false;
+		if (_animationPlayer?.HasAnimation(RuntimeLibraryPrefix + "Death") != true) return;
+		_animationTree.Active = false;
+		_animationPlayer.Play(RuntimeLibraryPrefix + "Death", 0.1);
+	}
+
+	protected void ResumeAnimation()
+	{
+		if (_animationTree == null) return;
+		_animationPlayer.Stop();
+		_animationTree.Active = true;
+		_animationTree.Set("parameters/OneShot/request", (int)AnimationNodeOneShot.OneShotRequest.Abort);
+		PlayIdle();
 	}
 
 	public override void OnDied()
 	{
 		if (_deathDissolveStarted)
 			return;
-		_deathDissolveStarted = true;
 		WorldSaveStore.MarkEntityDead(this);
-		_appearanceTween?.Kill();
-		RestoreAppearanceMaterials();
 		SetPhysicsProcess(false);
 		SetProcess(false);
-
-		Shader shader = GetDissolveShader();
-		if (shader == null || _modelRoot == null)
-		{
-			QueueFree();
-			return;
-		}
-		PrepareDeathMaterials(_modelRoot, shader);
-		if (_deathMaterials.Count == 0)
-		{
-			QueueFree();
-			return;
-		}
-
-		var tween = CreateTween();
-		tween.TweenMethod(Callable.From<float>(SetDeathDissolve), 0.0f, 1.0f, Mathf.Max(0.05f, DeathDissolveDuration));
-		tween.TweenCallback(Callable.From(QueueFree));
-	}
-
-	private void PrepareDeathMaterials(Node node, Shader shader)
-	{
-		if (node is MeshInstance3D mesh && mesh.Mesh != null)
-		{
-			for (int surface = 0; surface < mesh.Mesh.GetSurfaceCount(); surface++)
-			{
-				Material source = mesh.GetActiveMaterial(surface) ?? mesh.Mesh.SurfaceGetMaterial(surface);
-				var fadeMaterial = CreateDissolveMaterial(shader, source);
-				mesh.SetSurfaceOverrideMaterial(surface, fadeMaterial);
-				_deathMaterials.Add((mesh, surface, fadeMaterial));
-			}
-		}
-		foreach (Node child in node.GetChildren())
-			PrepareDeathMaterials(child, shader);
+		PlayDeathAnimation();
+		PlayDeathDissolve();
+		_dissolveTween.TweenCallback(Callable.From(QueueFree));
 	}
 
 	private static ShaderMaterial CreateDissolveMaterial(Shader shader, Material source)
@@ -128,13 +142,6 @@ public partial class AnimatedEntity : Entity
 			fadeMaterial.SetShaderParameter("emission_color", baseMaterial.Emission);
 		}
 		return fadeMaterial;
-	}
-
-	private void SetDeathDissolve(float value)
-	{
-		foreach (var entry in _deathMaterials)
-			if (GodotObject.IsInstanceValid(entry.Material))
-				entry.Material.SetShaderParameter("dissolve_amount", value);
 	}
 
 	private void ReplicateHealth(float currentHealth, float maxHealth)

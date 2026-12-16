@@ -5,73 +5,16 @@
 [ext_resource type="PackedScene" uid="uid://cfc0li2q20cr0" path="res://entity/components/player_input_component.tscn" id="4_1y8k7"]
 [ext_resource type="PackedScene" uid="uid://bvgtfnc0qvgqs" path="res://models/enemy models/InventorGirl.fbx" id="5_vuud8"]
 [ext_resource type="PackedScene" uid="uid://dmdiebb8s8cwa" path="res://models/enemy models/skeletonidle.fbx" id="8_a2od4"]
-[ext_resource type="Resource" uid="uid://qid0evaa6tng" path="res://inventory/items/equips/iron_sword.tres" id="8_w6whp"]
-[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="9_swhyu"]
-[ext_resource type="Resource" uid="uid://bw2t6ow6xy27t" path="res://inventory/items/potion.tres" id="10_xqki4"]
 [ext_resource type="PackedScene" uid="uid://cqddsy6sq22a4" path="res://inventory/ui/InventoryUI.tscn" id="11_inventory_ui"]
-[ext_resource type="Resource" uid="uid://qbp55nhqb2ln" path="res://inventory/items/equips/steel_sword.tres" id="11_rt8ta"]
-[ext_resource type="Resource" uid="uid://cvnk0rrvui3lj" path="res://inventory/items/equips/hammer.tres" id="12_8uuv0"]
 [ext_resource type="PackedScene" path="res://inventory/ui/BuildMenu.tscn" id="12_build_menu"]
-[ext_resource type="Resource" uid="uid://8sv2s0abe1lg" path="res://inventory/items/wood.tres" id="13_vuud8"]
-[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="14_u20gv"]
-[ext_resource type="Resource" uid="uid://uk32fbpnsp11" path="res://inventory/items/equips/pickaxe.tres" id="15_u20gv"]
 [ext_resource type="PackedScene" path="res://inventory/ui/PlayerHUD.tscn" id="16_player_hud"]
 [ext_resource type="PackedScene" uid="uid://3invtsqnfbbn" path="res://entity/Player/PauseMenu.tscn" id="17_pause_menu"]
-[ext_resource type="Resource" uid="uid://v1wdihyiqcbq" path="res://inventory/items/arrow.tres" id="18_8ppmw"]
 [ext_resource type="PackedScene" path="res://UI/InteractButton.tscn" id="18_interact_button"]
-[ext_resource type="Resource" uid="uid://dsfneviu7f7nf" path="res://inventory/items/equips/bow.tres" id="19_5ppfj"]
+[ext_resource type="PackedScene" path="res://entity/Player/DeathScreen.tscn" id="20_death"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8udm0"]
 radius = 0.44921875
 height = 1.75
-
-[sub_resource type="Resource" id="Resource_0tm05"]
-script = ExtResource("9_swhyu")
-Item = ExtResource("8_w6whp")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_xqki4"]
-script = ExtResource("9_swhyu")
-Item = ExtResource("10_xqki4")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_rt8ta"]
-script = ExtResource("9_swhyu")
-Item = ExtResource("11_rt8ta")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_81cxr"]
-script = ExtResource("9_swhyu")
-Item = ExtResource("12_8uuv0")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_qr74u"]
-script = ExtResource("9_swhyu")
-ItemCount = 73
-Item = ExtResource("13_vuud8")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_cakwl"]
-script = ExtResource("9_swhyu")
-ItemCount = 64
-Item = ExtResource("14_u20gv")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_yvrui"]
-script = ExtResource("9_swhyu")
-Item = ExtResource("15_u20gv")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_y3ibi"]
-script = ExtResource("9_swhyu")
-ItemCount = 45
-Item = ExtResource("18_8ppmw")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
-
-[sub_resource type="Resource" id="Resource_5ppfj"]
-script = ExtResource("9_swhyu")
-Item = ExtResource("19_5ppfj")
-metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [node name="Player" unique_id=1924824913 node_paths=PackedStringArray("playerInputComponent") instance=ExtResource("1_23bt8")]
 script = ExtResource("2_s5jwf")
@@ -88,10 +31,12 @@ CrouchSpeedMultiplier = 0.5
 MouseSensitivity = 0.003
 MinPitch = -80.0
 MaxPitch = 60.0
+DeathScreenScene = ExtResource("20_death")
 Race = 1
 Skills = Array[int]([])
 ModelScene = ExtResource("8_a2od4")
 IdleAnimationScene = ExtResource("5_vuud8")
+DeathSinkDepth = 2.0
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.125, 0)
@@ -159,15 +104,13 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="EquipmentComponent" parent="." index="4" unique_id=2078828129]
-EquippedWeapon = ExtResource("8_w6whp")
 VisualHandItemPosition = Vector3(-0.1, 0.12, -0.1)
 VisualHandItemRotationDegrees = Vector3(0, 0, -135)
 VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
 VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
-Slots = Array[ExtResource("9_swhyu")]([SubResource("Resource_0tm05"), SubResource("Resource_xqki4"), SubResource("Resource_rt8ta"), SubResource("Resource_81cxr"), SubResource("Resource_qr74u"), SubResource("Resource_cakwl"), SubResource("Resource_yvrui"), SubResource("Resource_y3ibi"), SubResource("Resource_5ppfj")])
-MinSlotsForDeathChest = 5
+MinSlotsForDeathChest = 1
 
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
-MaxHealth = 1000.0
+HideHealthBar = true
 ToDisplayName = true

@@ -6,10 +6,17 @@ public partial class PlayerInteractionController : Node
     private Player _player;
     private VBoxContainer _buttonContainer;
     private PackedScene _buttonScene;
-    private readonly List<interact_obj> _nearbyInteractables = new();
+    private readonly record struct Target(Node Source, int Attempt = -1)
+    {
+        public string Label => Source is PickupHarvestBatch batch
+            ? batch.Drop.DisplayName : ((interact_obj)Source).interaction_name;
+    }
+
+    private readonly List<Target> _nearbyInteractables = new();
+    private readonly HashSet<(PickupHarvestBatch Batch, int Attempt)> _pickups = new();
+    private double _pickupCheck;
     private readonly List<Button> _buttons = new();
     private int _selectedIndex;
-    private interact_obj _currentInteractable;
 
     public bool CanCycle => _nearbyInteractables.Count > 1;
 
@@ -18,16 +25,40 @@ public partial class PlayerInteractionController : Node
         _player = player;
         _buttonContainer = buttonContainer;
         _buttonScene = buttonScene;
+        SetProcess(player.playerInputComponent.HasInputAuthority);
+    }
+
+    public override void _Process(double delta)
+    {
+        _pickupCheck -= delta;
+        if (_pickupCheck > 0) return;
+        _pickupCheck = 0.12;
+        _pickups.Clear();
+        if (!_player.AwaitingRespawn && GetTree().CurrentScene is NetworkManager world)
+            world.Harvest.FindPickups(_player.GlobalPosition, _pickups);
+        for (int i = _nearbyInteractables.Count - 1; i >= 0; i--)
+        {
+            var target = _nearbyInteractables[i];
+            if (target.Source is PickupHarvestBatch batch && !_pickups.Remove((batch, target.Attempt)))
+                RemoveAt(i);
+        }
+        foreach (var (batch, attempt) in _pickups)
+            Add(new Target(batch, attempt));
     }
 
     public void Show(interact_obj interactable)
     {
         if (_player?.playerInputComponent?.HasInputAuthority != true ||
             !GodotObject.IsInstanceValid(interactable) ||
-            _nearbyInteractables.Contains(interactable))
+            _nearbyInteractables.Contains(new Target(interactable)))
             return;
 
-        _nearbyInteractables.Add(interactable);
+        Add(new Target(interactable));
+    }
+
+    private void Add(Target target)
+    {
+        _nearbyInteractables.Add(target);
         _buttons.Add(null);
         if (_nearbyInteractables.Count == 1)
             _selectedIndex = 0;
@@ -42,17 +73,20 @@ public partial class PlayerInteractionController : Node
                 FreeButton(button);
 
             _nearbyInteractables.Clear();
-            _currentInteractable = null;
             _selectedIndex = 0;
             _buttons.Clear();
             RefreshButtons();
             return;
         }
 
-        int index = _nearbyInteractables.IndexOf(source);
+        int index = _nearbyInteractables.IndexOf(new Target(source));
         if (index < 0)
             return;
+        RemoveAt(index);
+    }
 
+    private void RemoveAt(int index)
+    {
         if (index < _buttons.Count)
         {
             Button button = _buttons[index];
@@ -79,23 +113,30 @@ public partial class PlayerInteractionController : Node
 
         _selectedIndex = (_selectedIndex + direction + _nearbyInteractables.Count)
             % _nearbyInteractables.Count;
-        _currentInteractable = _nearbyInteractables[_selectedIndex];
         RefreshButtons();
     }
 
     public void Interact()
     {
         if (_player.States.Current != PlayerStateMachine.State.Locomotion ||
-            _player.IsBuildPlacementActive ||
-            !GodotObject.IsInstanceValid(_currentInteractable))
+            _player.IsBuildPlacementActive || _nearbyInteractables.Count == 0)
             return;
 
-        if (_currentInteractable.disable_input_on_interact &&
-            _currentInteractable is not Chest &&
-            !_player.BeginInteraction(_currentInteractable))
+        var target = _nearbyInteractables[_selectedIndex];
+        if (!GodotObject.IsInstanceValid(target.Source)) return;
+        if (target.Source is PickupHarvestBatch batch)
+        {
+            batch.Collect(target.Attempt);
+            _pickupCheck = 0;
+            return;
+        }
+        var interactable = (interact_obj)target.Source;
+        if (interactable.disable_input_on_interact &&
+            interactable is not Chest &&
+            !_player.BeginInteraction(interactable))
             return;
 
-        _currentInteractable.interact(_player);
+        interactable.interact(_player);
     }
 
     public override void _ExitTree()
@@ -104,7 +145,6 @@ public partial class PlayerInteractionController : Node
             FreeButton(button);
         _buttons.Clear();
         _nearbyInteractables.Clear();
-        _currentInteractable = null;
     }
 
     private void RefreshButtons()
@@ -143,8 +183,7 @@ public partial class PlayerInteractionController : Node
                 _buttonContainer.AddChild(button);
             }
 
-            interact_obj interactable = _nearbyInteractables[i];
-            button.Text = $"{interactable.interaction_name}  [E]";
+            button.Text = $"{_nearbyInteractables[i].Label}  [E]";
             button.SelfModulate = i == _selectedIndex
                 ? new Color(1.0f, 0.82f, 0.2f)
                 : Colors.White;
@@ -158,9 +197,6 @@ public partial class PlayerInteractionController : Node
             FreeButton(button);
         }
 
-        _currentInteractable = _nearbyInteractables.Count > 0
-            ? _nearbyInteractables[_selectedIndex]
-            : null;
         _buttonContainer.Visible = _nearbyInteractables.Count > 0;
     }
 
@@ -173,7 +209,6 @@ public partial class PlayerInteractionController : Node
         if (index != _selectedIndex)
         {
             _selectedIndex = index;
-            _currentInteractable = _nearbyInteractables[index];
             RefreshButtons();
             return;
         }

@@ -3,6 +3,11 @@
 [ext_resource type="Script" uid="uid://csvkriomso8vm" path="res://scripts/Global.cs" id="1_script"]
 [ext_resource type="Shader" uid="uid://brkqtfrxp7jhb" path="res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part_fade.gdshader" id="2_dissolve"]
 
+[ext_resource type="PackedScene" path="res://entity/interact/DeadChestLoot.tscn" id="3_chest"]
+[ext_resource type="PackedScene" path="res://entity/interact/PickUp_obj.tscn" id="4_pickup"]
+
 [node name="Global" type="Node" unique_id=1478279722]
 script = ExtResource("1_script")
 SkeletonDissolveShader = ExtResource("2_dissolve")
+DeathLootChest = ExtResource("3_chest")
+DeathLootPickup = ExtResource("4_pickup")

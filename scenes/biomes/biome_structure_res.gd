@@ -7,3 +7,4 @@ class_name BiomeStructureRes
 @export var density: float = 1.0
 @export var structure: PackedScene
 @export var spawn_collisions := true
+@export var dry_land_only := false

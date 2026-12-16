@@ -1,0 +1,11 @@
+[gd_scene format=3 uid="uid://bnocedixrbls5"]
+
+[ext_resource type="PackedScene" path="res://scenes/harvest/PickupHarvest.tscn" id="1_base"]
+[ext_resource type="Resource" path="res://inventory/items/stick.tres" id="2_stick"]
+[ext_resource type="CylinderMesh" uid="uid://e6tj6govbvay" path="res://inventory/models/stick_mesh.tres" id="3_mesh"]
+
+[node name="FallenBranch" unique_id=501761923 instance=ExtResource("1_base")]
+transform = Transform3D(-0.04543296, -0.9989674, 0, 0.9989674, -0.04543296, 0, 0, 0, 1, 0, 0.075, 0)
+mesh = ExtResource("3_mesh")
+Drop = ExtResource("2_stick")
+RegrowthDays = 1.0

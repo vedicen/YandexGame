@@ -3,19 +3,25 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 
+internal interface IHarvestBatch
+{
+    string Key { get; }
+    void Apply(HarvestSystem.Change change, Vector3 direction);
+}
+
 public partial class HarvestSystem : Node
 {
     public enum Stage { Standing, Stump, Removed }
     public sealed record Change(string Batch, int Attempt, Stage Stage, float Damage, double RegrowAt);
 
     private readonly Dictionary<(string, int), Change> _changes = new();
-    private readonly Dictionary<string, HarvestBatch> _loaded = new();
+    private readonly Dictionary<string, IHarvestBatch> _loaded = new();
     private readonly PriorityQueue<Change, double> _regrowth = new();
     private double _elapsed;
     internal double Elapsed => _elapsed;
     internal List<Change> Capture() => new(_changes.Values);
 
-    internal void Register(HarvestBatch batch)
+    internal void Register(IHarvestBatch batch)
     {
         _loaded[batch.Key] = batch;
         foreach (var change in _changes.Values)
@@ -23,9 +29,44 @@ public partial class HarvestSystem : Node
                 batch.Apply(change, Vector3.Zero);
     }
 
-    internal void Unregister(HarvestBatch batch)
+    internal void Unregister(IHarvestBatch batch)
     {
         if (_loaded.GetValueOrDefault(batch.Key) == batch) _loaded.Remove(batch.Key);
+    }
+
+    internal void FindPickups(Vector3 position, HashSet<(PickupHarvestBatch, int)> results)
+    {
+        foreach (var batch in _loaded.Values)
+            if (batch is PickupHarvestBatch pickup)
+                pickup.FindNearby(position, results);
+    }
+
+    internal void RequestPickup(string key, int attempt)
+    {
+        if (Multiplayer.IsServer()) Collect(1, key, attempt);
+        else RpcId(1, MethodName.RequestPickupFromPeer, key, attempt);
+    }
+
+    [Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+    private void RequestPickupFromPeer(string key, int attempt)
+    {
+        if (Multiplayer.IsServer()) Collect(Multiplayer.GetRemoteSenderId(), key, attempt);
+    }
+
+    private void Collect(int peer, string key, int attempt)
+    {
+        var world = GetParent<NetworkManager>();
+        var player = world.PlayersContainer.GetNodeOrNull<Player>(peer.ToString());
+        if (player == null || player.AwaitingRespawn || string.IsNullOrEmpty(key) ||
+            _loaded.GetValueOrDefault(key) is not PickupHarvestBatch batch ||
+            !batch.CanCollect(attempt, player.GlobalPosition)) return;
+        int count = GD.RandRange(batch.MinDrop, batch.MaxDrop);
+        if (!player.Inventory.CanAdd(batch.Drop, count)) return;
+
+        double deadline = batch.RegrowthDays > 0 ? _elapsed + batch.RegrowthDays * EnviromentManager.DayLength : 0;
+        Commit(new Change(key, attempt, Stage.Removed, 0, deadline), Vector3.Zero);
+        player.Inventory.Add(batch.Drop, count);
+        InventoryService.Instance.Publish();
     }
 
     internal void Restore(WorldSaveStore.WorldData world)

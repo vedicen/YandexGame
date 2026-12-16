@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Item" format=3]
+
+[ext_resource type="Script" path="res://inventory/Item.cs" id="1"]
+[ext_resource type="PackedScene" path="res://inventory/models/stick.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Палка"
+Description = "Упавшая ветка. Можно подобрать в лесу или на лугу."
+Model = ExtResource("2")
+MaxStackSize = 99
+Weight = 0.1

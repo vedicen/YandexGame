@@ -105,7 +105,7 @@ public partial class InventoryService : Node
         GameLogger.Info("InventoryService", $"[BuildDebug][Service] processing; server={IsServer}, player={player?.Name ?? "<null>"}, " +
             $"recipePath={recipePath}, playerPosition={player?.GlobalPosition}, buildPosition={position}.");
         if (!GodotObject.IsInstanceValid(player) || !player.IsInsideTree() ||
-            player.Equipment?.EquippedHandItem is not Hammer hammer ||
+            player.AwaitingRespawn || player.Equipment?.EquippedHandItem is not Hammer hammer ||
             player.GlobalPosition.DistanceTo(position) > 6.0f ||
             !float.IsFinite(rotationY))
         {
@@ -748,6 +748,7 @@ public partial class InventoryService : Node
         int peer = player.GetMultiplayerAuthority();
         if (action == "sync") { Publish(false); return; }
         if (action == "close") { _sessions.Remove(peer); Publish(); return; }
+        if (player.AwaitingRespawn) return;
         if (action == "open")
         {
             var chest = GetNodeOrNull<Chest>(source);
@@ -972,7 +973,10 @@ public partial class InventoryService : Node
     {
         foreach (Player player in GetTree().GetNodesInGroup("players"))
         {
-            if (!IsServer && snapshot.Health.TryGetValue(player.GetMultiplayerAuthority(), out float health)) player.Health?.SetReplicatedHealth(health);
+            // A missing container can keep this snapshot pending for many frames.
+            // Never replay old health over a newer damage or respawn RPC.
+            if (!IsServer && snapshot.Health.Remove(player.GetMultiplayerAuthority(), out float health))
+                player.Health?.SetReplicatedHealth(health);
             if (snapshot.Money.TryGetValue(player.GetMultiplayerAuthority(), out int money))
             {
                 if (IsServer) _money[player.GetMultiplayerAuthority()] = money;

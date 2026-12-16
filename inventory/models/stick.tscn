@@ -1,0 +1,9 @@
+[gd_scene format=3]
+
+[ext_resource type="CylinderMesh" path="res://inventory/models/stick_mesh.tres" id="1"]
+
+[node name="Stick" type="Node3D"]
+
+[node name="Branch" type="MeshInstance3D" parent="."]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0.075, 0)
+mesh = ExtResource("1")

@@ -1,7 +1,16 @@
-[gd_resource type="Resource" script_class="BiomeRes" format=3]
+[gd_resource type="Resource" script_class="BiomeRes" format=3 uid="uid://pdfo6xl3atue"]
 
-[ext_resource type="Script" path="res://scenes/biomes/biome_res.gd" id="1"]
-[ext_resource type="Texture2D" path="res://textures/dirt.jpeg" id="2"]
+[ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biomes/biome_res.gd" id="1"]
+[ext_resource type="Texture2D" uid="uid://cbvy5kfkhh4ed" path="res://textures/dirt.jpeg" id="2"]
+[ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biomes/biome_structure_res.gd" id="3"]
+[ext_resource type="PackedScene" uid="uid://bnvq41xsvf1kp" path="res://scenes/harvest/Flint.tscn" id="4"]
+
+[sub_resource type="Resource" id="Flint"]
+script = ExtResource("3")
+density = 420.0
+structure = ExtResource("4")
+spawn_collisions = false
+dry_land_only = true
 
 [resource]
 resource_name = "Beach"
@@ -9,3 +18,4 @@ script = ExtResource("1")
 biome = 16
 zone = 2
 surface_texture = ExtResource("2")
+generated_structures = Array[ExtResource("3")]([SubResource("Flint")])

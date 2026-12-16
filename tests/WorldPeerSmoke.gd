@@ -41,6 +41,9 @@ func _run() -> void:
 	var enemies = world.get_node("Enemies")
 	await generator.terrain_generated
 	assert(world.get_node("CaveManager").LargeCaves, "Cave size must survive join and reload")
+	if OS.get_environment("YG_TEST_RESPAWN") == "1":
+		await _check_respawn(world, players, host)
+		return
 	if args[0] == "reload":
 		await create_timer(0.5).timeout
 		var saved_tree := _tree_body(world)
@@ -54,6 +57,7 @@ func _run() -> void:
 	if host:
 		await create_timer(0.5).timeout
 		assert(clock.SetTime(2300))
+		_give_tools(players.get_node("1"))
 		world.get_node("EntitySpawnerManager").SpawnInterval = 1
 		await _chop(world)
 		assert(_tree_body(world).is_shape_owner_disabled(_tree_body(world).shape_find_owner(0)))
@@ -73,8 +77,14 @@ func _run() -> void:
 	assert(enemies.get_child(0).is_multiplayer_authority() == host)
 	var regions := world.get_node("WorldNavigation").find_children("*", "NavigationRegion3D", false, false)
 	assert(regions.is_empty() != host, "Only the server should build navigation tiles.")
-	var inventory = local_player.get_node("EquipmentComponent")
-	assert(inventory.Slots.any(func(slot): return slot and slot.Item == preload("res://inventory/items/equips/axe.tres")))
+	if not host:
+		_give_tools(local_player)
+		while local_player.CountInInventory(preload("res://inventory/items/wood.tres")) < 6 and Time.get_ticks_msec() < deadline:
+			await process_frame
+	assert(local_player.CountInInventory(preload("res://inventory/items/equips/axe.tres")) == 1)
+	assert(local_player.CountInInventory(preload("res://inventory/items/equips/pickaxe.tres")) == 1)
+	assert(local_player.CountInInventory(preload("res://inventory/items/equips/iron_sword.tres")) == 1)
+	assert(local_player.CountInInventory(preload("res://inventory/items/wood.tres")) == 6)
 	var body := _tree_body(world)
 	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)))
 	assert(body.get_children().any(func(n): return n is StaticBody3D))
@@ -82,21 +92,156 @@ func _run() -> void:
 	var guest = players.get_node(str(world.multiplayer.get_peers()[0])) if host else local_player
 	var arrows := preload("res://inventory/items/arrow.tres")
 	var wood := preload("res://inventory/items/wood.tres")
-	var granite := preload("res://inventory/items/stone.tres")
-	if not host:
+	var stick := preload("res://inventory/items/stick.tres")
+	var flint := preload("res://inventory/items/flint.tres")
+	if host:
+		assert(guest.get_node("EquipmentComponent").Add(stick, 12) == 0)
+		assert(guest.get_node("EquipmentComponent").Add(flint, 6) == 0)
+		world.get_node("InventoryService").Publish(true)
+	else:
+		while guest.CountInInventory(flint) < 6 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(guest.CountInInventory(flint) == 6 and guest.CountInInventory(stick) == 12)
 		world.get_node("InventoryService").Send("craft", guest, "res://inventory/recipes/arrows.tres", 3, "", -1, -1)
 	if host:
 		await create_timer(1.0).timeout
 		await _chop(world, 1)
 	else:
 		await create_timer(2.0).timeout
-	assert(guest.CountInInventory(arrows) == 69 and guest.CountInInventory(wood) == 67 and guest.CountInInventory(granite) == 61)
+	assert(guest.CountInInventory(arrows) == 24 and guest.CountInInventory(wood) == 6)
+	assert(guest.CountInInventory(stick) == 0 and guest.CountInInventory(flint) == 0)
 	print("PEER CRAFT OK: ", args[0])
 	assert(not body.get_children().any(func(n): return n is StaticBody3D))
+	if OS.get_environment("YG_TEST_BRANCH") == "1":
+		await _check_branch(world, guest, host)
 	print("PEER OK: ", args[0])
 	if host:
 		await create_timer(2.0).timeout
 	quit()
+
+
+func _check_branch(world, guest, host: bool) -> void:
+	var stick = preload("res://inventory/items/stick.tres")
+	var deadline := Time.get_ticks_msec() + 5000
+	if not host:
+		# Requires a rendering client: the dummy renderer discards MultiMesh poses.
+		var batch := world.get_node("TerrainGenerator/Terrain3D/Biome_0_0/StructureBatch_2_1") as MultiMeshInstance3D
+		assert(not batch.has_node("StructureCollisions"))
+		var pose := batch.multimesh.get_instance_transform(0)
+		assert(pose.basis.determinant() > 0)
+		guest.global_position = batch.to_global(pose.origin) + Vector3.UP
+		await create_timer(0.5).timeout
+		var buttons = guest.get_node("UI/InteractKeys")
+		assert(buttons.visible and buttons.get_child(0).text == stick.DisplayName + "  [E]")
+		var controller = guest.get_node("InteractionController")
+		controller.Interact()
+		controller.Interact()
+		while guest.CountInInventory(stick) == 0 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		await process_frame
+		assert(batch.multimesh.get_instance_transform(0).basis.determinant() == 0)
+		await create_timer(0.25).timeout
+		assert(guest.CountInInventory(stick) == 1)
+		while batch.multimesh.get_instance_transform(0).basis.determinant() == 0 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(batch.multimesh.get_instance_transform(0).is_equal_approx(pose))
+	else:
+		while guest.CountInInventory(stick) == 0 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(guest.CountInInventory(stick) == 1)
+		world.RequestSaveWorld()
+		await create_timer(1.0).timeout
+		var save = JSON.parse_string(FileAccess.get_file_as_string("user://worlds/slot_1/world.json"))
+		assert(save.Harvest.any(func(c): return c.Batch == "0:0:2:1" and c.RegrowAt > 0))
+		var clock = world.get_node("EnviromentManager")
+		clock.Start(0, true)
+		clock._Process(2401)
+	print("BRANCH OK: ", host)
+
+
+func _give_tools(player) -> void:
+	assert(player.CountInInventory(preload("res://inventory/items/equips/axe.tres")) == 0)
+	var input := player.get_node("GameConsole").find_children("*", "LineEdit", true, false)[0] as LineEdit
+	input.text_submitted.emit("give axe")
+	input.text_submitted.emit("give pickaxe")
+	input.text_submitted.emit("give sword")
+	for i in 6:
+		input.text_submitted.emit("give wood")
+
+
+func _check_respawn(world, players, host: bool) -> void:
+	if host:
+		print("HOST READY")
+	while players.get_child_count() < 2:
+		await process_frame
+	var local = players.get_node(str(world.multiplayer.get_unique_id()))
+	var other = players.get_node(str(world.multiplayer.get_peers()[0]))
+	var camera = local.get_node("CameraPivot/SpringArm3D/Camera3D")
+	var hp = local.get_node("HealthComponent")
+	var model: Node3D = local.get_node("Model")
+	var rest_y := model.position.y
+	if host:
+		await create_timer(1).timeout
+		other.get_node("HealthComponent").TakeDamage(10000, 0)
+		await create_timer(0.6).timeout
+		assert(not local.AwaitingRespawn and other.AwaitingRespawn)
+		assert(not camera.top_level and not other.has_node("DeathScreen"))
+		var save = JSON.parse_string(FileAccess.get_file_as_string("user://worlds/slot_1/world.json"))
+		assert(save.PlayerPositions.size() == 2 and save.Entities.any(func(e): return e.ParentPath == "LootChests"))
+		hp.TakeDamage(10000, 0)
+	while not local.AwaitingRespawn:
+		await process_frame
+	var veil = local.get_node("DeathScreen/Veil")
+	var counter = veil.get_node("Countdown")
+	assert(camera.top_level and not counter.visible and not local.is_physics_processing())
+	assert(veil.get_node("Title").text == "Вы обрели спокойствие")
+	assert(absf(veil.get_node("Title").get_rect().get_center().y / veil.size.y - 0.46) < 0.02)
+	var initial_fade := _dissolve(model)
+	await create_timer(0.65).timeout
+	assert(model.visible and model.position.y < rest_y and _dissolve(model) > initial_fade)
+	await create_timer(1.55).timeout
+	assert(not model.visible)
+	assert(counter.visible and counter.text.ends_with("7"))
+	var early_color: Color = veil.get_node("Title").modulate
+	var early_opacity: float = veil.color.a
+	await create_timer(0.35).timeout
+	assert(counter.text.ends_with("7") and veil.color.a > early_opacity)
+	assert(veil.get_node("Title").modulate.g < early_color.g)
+	await create_timer(4.75).timeout
+	assert(counter.text.ends_with("2") and veil.color == Color.BLACK)
+	assert(veil.get_node("Title").modulate.is_equal_approx(Color("ad65ff")))
+	# Only the server ends the countdown. Allow for frame and delivery latency.
+	var deadline := Time.get_ticks_msec() + 3500
+	while local.AwaitingRespawn and Time.get_ticks_msec() < deadline:
+		await process_frame
+	await process_frame
+	assert(not local.AwaitingRespawn and hp.CurrentHealth == hp.MaxHealth)
+	assert(not camera.top_level and local.is_physics_processing() and not local.get_node("DeathScreen").visible)
+	assert(local.get_node("EquipmentComponent").Slots.all(func(s): return s == null))
+	assert(model.visible and is_equal_approx(model.position.y, rest_y))
+	var respawn_fade := _dissolve(model)
+	await create_timer(0.7).timeout
+	assert(_dissolve(model) > 0 and _dissolve(model) < respawn_fade)
+	await create_timer(1.0).timeout
+	assert(_dissolve(model) == -1 and is_instance_valid(other) and other.get_node("Model").visible)
+	assert(not other.AwaitingRespawn and players.get_child_count() == 2)
+	assert(world.get_node("LootChests").get_child_count() == 2)
+	for chest in world.get_node("LootChests").get_children():
+		assert(chest.get_node("InventoryComponent").Slots.any(func(s): return s != null))
+	print("RESPAWN OK: ", "host" if host else "client")
+	# Guest dies first. Keep both peers alive until the host checks its later respawn.
+	await create_timer(3 if host else 1.5).timeout
+	quit()
+
+
+func _dissolve(model: Node3D) -> float:
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or mesh.mesh.get_surface_count() == 0:
+			continue
+		var material := mesh.get_surface_override_material(0) as ShaderMaterial
+		if material and material.shader == preload("res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part_fade.gdshader"):
+			return material.get_shader_parameter("dissolve_amount")
+	return -1
 
 
 func _tree_body(world: Node) -> StaticBody3D:

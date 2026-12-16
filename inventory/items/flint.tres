@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Item" format=3]
+
+[ext_resource type="Script" path="res://inventory/Item.cs" id="1"]
+[ext_resource type="PackedScene" path="res://inventory/models/flint.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Кремень"
+Description = "Небольшой чёрный камень с блестящими гранями. Встречается на пляжах."
+Model = ExtResource("2")
+MaxStackSize = 99
+Weight = 0.1
