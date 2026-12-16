@@ -17,6 +17,7 @@ func _run() -> void:
 	assert(body != null)
 	var batch := body.get_parent() as MultiMeshInstance3D
 	var tree := body.shape_owner_get_transform(body.shape_find_owner(0))
+	assert(tree.basis.y.normalized().is_equal_approx(Vector3.UP))
 	tree.origin.y -= tree.basis.y.length() * 2.98
 	var actor = preload("res://entity/AnimatedEnemy/Enemys/EnemyGolem.tscn").instantiate()
 	actor.ApplyGravity = false
@@ -112,6 +113,18 @@ func _run() -> void:
 
 func _check_branch_capacity(generator, player, inventory) -> void:
 	var batch := generator.get_node("Terrain3D/Biome_0_0/StructureBatch_2_1") as MultiMeshInstance3D
+	var branch := preload("res://scenes/harvest/FallenBranch.tscn").instantiate()
+	var inverse: Transform3D = branch.transform.affine_inverse()
+	branch.free()
+	var tilted := 0
+	for i in batch.multimesh.instance_count:
+		var frame := batch.multimesh.get_instance_transform(i) * inverse
+		var normal: Vector3 = generator.terrain.data.get_normal(batch.to_global(frame.origin))
+		if normal.is_finite() and normal.y < 0.995:
+			assert(frame.basis.y.normalized().dot(normal.normalized()) > 0.9999)
+			tilted += 1
+	assert(tilted > 0)
+	print("Branches aligned to a slope: ", tilted)
 	var pose := batch.multimesh.get_instance_transform(0)
 	var stick := preload("res://inventory/items/stick.tres")
 	var position := batch.to_global(pose.origin) + Vector3.UP

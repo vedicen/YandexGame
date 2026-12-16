@@ -136,14 +136,14 @@ func _check_branch(world, guest, host: bool) -> void:
 		var controller = guest.get_node("InteractionController")
 		controller.Interact()
 		controller.Interact()
-		while guest.CountInInventory(stick) == 0 and Time.get_ticks_msec() < deadline:
-			await process_frame
-		await process_frame
+		while (guest.CountInInventory(stick) == 0 or batch.multimesh.get_instance_transform(0).basis.determinant() != 0) and Time.get_ticks_msec() < deadline:
+			await RenderingServer.frame_post_draw
 		assert(batch.multimesh.get_instance_transform(0).basis.determinant() == 0)
 		await create_timer(0.25).timeout
 		assert(guest.CountInInventory(stick) == 1)
-		while batch.multimesh.get_instance_transform(0).basis.determinant() == 0 and Time.get_ticks_msec() < deadline:
-			await process_frame
+		deadline = Time.get_ticks_msec() + 4000
+		while not batch.multimesh.get_instance_transform(0).is_equal_approx(pose) and Time.get_ticks_msec() < deadline:
+			await RenderingServer.frame_post_draw
 		assert(batch.multimesh.get_instance_transform(0).is_equal_approx(pose))
 	else:
 		while guest.CountInInventory(stick) == 0 and Time.get_ticks_msec() < deadline:

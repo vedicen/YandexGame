@@ -120,16 +120,12 @@ func _check_surface(generator) -> void:
 	generator.terrain = terrain
 	generator.add_child(terrain)
 	var seed_value := 1843288680
-	var offset: int = generator.TEMPERATURE_NOISE_SEED_OFFSET
-	generator._terrain_noise = generator.create_seeded_noise(seed_value, generator.terrain_noise_scale)
-	generator._surface = generator.create_surface(generator._terrain_noise)
-	generator._temperature_noise = generator.create_seeded_noise(seed_value + offset, generator.temperature_noise_scale)
-	generator._humidity_noise = generator.create_seeded_noise(seed_value + 2 * offset, generator.humidity_noise_scale)
+	generator._surface = generator.create_surface(generator.create_seeded_noise(seed_value, generator.terrain_noise_scale))
+	generator._biomes = generator.BiomeMap.new()
+	generator._biome_builder(generator._biomes, seed_value, generator._surface).call()
 	var point := Vector3(75, 0, 80)
 	var remote: Vector2 = generator.get_spawn_surface(point)
-	var maps: Dictionary = generator._create_region_maps(
-		seed_value, Vector2i.ZERO, generator._get_biome_climate_config(),
-		generator._surface, generator.temperature_noise_scale, generator.humidity_noise_scale)
+	var maps: Dictionary = generator._create_region_maps(Vector2i.ZERO, generator._surface, generator._biomes)
 	terrain.data.import_images([maps.heightmap, maps.controlmap, null], Vector3.ZERO, 0.0, 150.0)
 	var local: Vector2 = generator.get_spawn_surface(point)
 	assert(local.y != BiomeRes.Biome.NONE)

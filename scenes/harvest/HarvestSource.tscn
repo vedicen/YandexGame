@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/harvest/HarvestSource.cs" id="1_source"]
+
+[node name="HarvestSource" type="MeshInstance3D" unique_id=1360827164]
+script = ExtResource("1_source")

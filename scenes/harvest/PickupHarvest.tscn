@@ -1,6 +1,8 @@
 [gd_scene format=3]
 
 [ext_resource type="Script" path="res://scenes/harvest/PickupHarvest.cs" id="1_pickup"]
+[ext_resource type="PackedScene" path="res://scenes/harvest/HarvestSource.tscn" id="2_source"]
 
-[node name="PickupHarvest" type="MeshInstance3D"]
+[node name="PickupHarvest" unique_id=1360827164 instance=ExtResource("2_source")]
 script = ExtResource("1_pickup")
+AlignToTerrain = true

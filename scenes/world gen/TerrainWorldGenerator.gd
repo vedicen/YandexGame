@@ -7,7 +7,9 @@ signal remote_terrain_region_generated(peer_id: int, region_location: Vector2i, 
 const REGION_SIZE := Terrain3D.SIZE_256
 const HEIGHT_SCALE := 150.0
 const ContinentalMap := preload("res://scenes/world gen/ContinentalMap.cs")
+const BiomeMap := preload("res://scenes/world gen/BiomeMap.cs")
 const OceanManager := preload("res://scenes/world gen/OceanManager.cs")
+const HarvestSource := preload("res://scenes/harvest/HarvestSource.cs")
 const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
 const PickupTemplate := preload("res://scenes/harvest/PickupHarvest.cs")
 const PickupBatch := preload("res://scenes/harvest/PickupHarvestBatch.cs")
@@ -21,6 +23,8 @@ const REGION_WORKER_COUNT := 3
 @export var biome_resources: Array[BiomeRes] = []
 ## Texture transition distance on each side of a biome border (metres).
 @export_range(0, 16, 1) var biome_blend_radius := 6
+## Merge smaller land patches into the biome sharing the longest border. 0 disables filtering.
+@export_range(0, 10000, 1, "suffix:m²") var min_biome_area := 500
 @export_group("Noise Scale")
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var terrain_noise_scale := 0.0005
 @export_range(0.0001, 0.02, 0.0001) var hill_noise_scale := 0.0028
@@ -42,9 +46,7 @@ var _ocean := OceanManager.new()
 
 var terrain: Terrain3D
 var generated_seed: int
-var _terrain_noise: FastNoiseLite
-var _temperature_noise: FastNoiseLite
-var _humidity_noise: FastNoiseLite
+var _biomes: BiomeMap
 var _biome_nodes: Dictionary = {}
 var _hidden_behind_regions: Dictionary = {}
 var _collision_target: Node3D
@@ -150,13 +152,25 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	_configure_runtime_assets(terrain_material, terrain_assets)
 	_log("Runtime texture assets configured.")
 
-	_terrain_noise = create_seeded_noise(seed, terrain_noise_scale)
-	_surface = create_surface(_terrain_noise)
-	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_noise_scale)
-	_humidity_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_noise_scale)
+	_surface = create_surface(create_seeded_noise(seed, terrain_noise_scale))
 	generated_seed = seed
+	_set_progress(5, "Формирование биомов...")
+	var map := BiomeMap.new()
+	var build := _biome_builder(map, seed, _surface)
+	var started := Time.get_ticks_msec()
+	var worker := Thread.new()
+	if worker.start(build) != OK:
+		_finish_generation(false)
+		return
+	_region_workers.append(worker)
 	if _caves:
 		_caves.PlanCaves(seed, REGION_SIZE, _surface)
+	while worker.is_alive():
+		await get_tree().process_frame
+	var merged: int = worker.wait_to_finish()
+	_region_workers.erase(worker)
+	_biomes = map
+	_log("Biome map ready in %d ms; merged %d patches." % [Time.get_ticks_msec() - started, merged])
 	var spawn_region := terrain.data.get_region_location(spawn_position)
 	var initial_regions := _get_regions_in_radius(spawn_region, INITIAL_REGION_RADIUS)
 	_log("Preparing spawn region %s." % spawn_region)
@@ -246,12 +260,20 @@ func create_surface(noise: FastNoiseLite) -> ContinentalMap:
 	return surface
 
 
-func _start_region_worker(origin: Vector2i, climate: Array) -> Thread:
+func _biome_builder(map: BiomeMap, seed: int, surface: ContinentalMap) -> Callable:
+	for index in biome_resources.size():
+		var biome := biome_resources[index]
+		if biome != null:
+			map.AddBiome(index, biome.zone, biome.temperature_range, biome.humidity_range)
+	return map.Build.bind(surface,
+		create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_noise_scale),
+		create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_noise_scale),
+		REGION_SIZE * 16, min_biome_area)
+
+
+func _start_region_worker(origin: Vector2i) -> Thread:
 	var worker := Thread.new()
-	if worker.start(_create_region_maps.bind(
-		generated_seed, origin, climate,
-		_surface, temperature_noise_scale, humidity_noise_scale, biome_blend_radius
-	)) != OK:
+	if worker.start(_create_region_maps.bind(origin, _surface, _biomes, biome_blend_radius)) != OK:
 		return null
 	_region_workers.append(worker)
 	return worker
@@ -270,9 +292,9 @@ func _exit_tree() -> void:
 
 
 func generate_remote_region_for_peer(peer_id: int, region_location: Vector2i) -> void:
-	if terrain == null or _terrain_noise == null:
+	if terrain == null or _biomes == null:
 		return
-	var worker := _start_region_worker(_get_region_world_origin(region_location), _get_biome_climate_config())
+	var worker := _start_region_worker(_get_region_world_origin(region_location))
 	if worker == null:
 		return
 	while worker.is_alive():
@@ -322,11 +344,11 @@ func _generate_region(region_location: Vector2i) -> bool:
 	if _has_active_region(region_location):
 		return true
 
-	if _terrain_noise == null:
-		_log("ERROR: Cannot generate region before seeded noise is initialized.")
+	if _biomes == null:
+		_log("ERROR: Cannot generate region before the biome map is ready.")
 		return false
 
-	var worker := _start_region_worker(_get_region_world_origin(region_location), _get_biome_climate_config())
+	var worker := _start_region_worker(_get_region_world_origin(region_location))
 	if worker == null:
 		return false
 	while worker.is_alive():
@@ -337,7 +359,6 @@ func _generate_region(region_location: Vector2i) -> bool:
 
 func _generate_region_batch(locations: Array[Vector2i], respect_view_distance := true) -> Array[Vector2i]:
 	var failures: Array[Vector2i] = []
-	var climate_config := _get_biome_climate_config()
 	var request_revision := _view_distance_revision
 	for batch_start in range(0, locations.size(), REGION_WORKER_COUNT):
 		if respect_view_distance and request_revision != _view_distance_revision:
@@ -347,7 +368,7 @@ func _generate_region_batch(locations: Array[Vector2i], respect_view_distance :=
 			var location := locations[i]
 			if _has_active_region(location) or _hidden_behind_regions.has(location):
 				continue
-			var thread := _start_region_worker(_get_region_world_origin(location), climate_config)
+			var thread := _start_region_worker(_get_region_world_origin(location))
 			if thread == null:
 				failures.append(location)
 			else:
@@ -398,63 +419,24 @@ func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
 
 
 func _create_region_maps(
-	seed: int,
 	world_origin: Vector2i,
-	climate_config: Array,
 	surface: ContinentalMap,
-	temperature_scale: float,
-	humidity_scale: float,
+	biomes: BiomeMap,
 	blend_radius: int = 6
 ) -> Dictionary:
-	var temperature_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_scale)
-	var humidity_noise := create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_scale)
 	var heights: PackedFloat32Array = surface.RegionHeights(world_origin, REGION_SIZE)
 	# Sample the neighbouring strips too: a region can be generated before its neighbours.
 	var stride := REGION_SIZE + 2 * blend_radius
 	var zones: PackedByteArray = surface.RegionZones(world_origin, REGION_SIZE, heights, blend_radius)
-	var ids := PackedByteArray()
-	ids.resize(stride * stride)
-	for z in stride:
-		var world_z := world_origin.y + z - blend_radius
-		for x in stride:
-			var pixel := z * stride + x
-			var world_x := world_origin.x + x - blend_radius
-			var temperature := (temperature_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
-			var humidity := (humidity_noise.get_noise_2d(world_x, world_z) + 1.0) * 0.5
-			ids[pixel] = _get_configured_biome_id(temperature, humidity, climate_config, zones[pixel])
+	var ids: PackedByteArray = biomes.RegionIds(world_origin - Vector2i.ONE * blend_radius, stride, zones)
 	var control_bytes: PackedByteArray = surface.BlendBiomes(ids, REGION_SIZE, blend_radius)
 	var heightmap := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, heights.to_byte_array())
 	var control_map := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, control_bytes)
 	return {"heightmap": heightmap, "controlmap": control_map}
 
 
-func _get_biome_climate_config() -> Array:
-	var config: Array = []
-	for biome: BiomeRes in biome_resources:
-		if biome == null:
-			config.append(null)
-		else:
-			config.append({"temperature": biome.temperature_range, "humidity": biome.humidity_range,
-				"zone": biome.zone})
-	return config
-
-
-func _get_configured_biome_id(temperature: float, humidity: float, config: Array, zone: int) -> int:
-	var selected := -1
-	for index in range(config.size()):
-		var biome: Variant = config[index]
-		if biome == null or biome.zone != zone:
-			continue
-		if selected < 0:
-			selected = index
-		if temperature >= biome.temperature.x and temperature <= biome.temperature.y and \
-			humidity >= biome.humidity.x and humidity <= biome.humidity.y:
-			selected = index
-	return maxi(0, selected)
-
-
 func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, heightmap: Image, entrance := Vector3.INF) -> void:
-	if _temperature_noise == null or _biome_nodes.has(region_location):
+	if _biomes == null or _biome_nodes.has(region_location):
 		return
 
 	var biome_root := Node3D.new()
@@ -511,7 +493,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 			multi_mesh.instance_count = transforms.size()
 			multi_mesh.visible_instance_count = transforms.size()
 			multi_mesh.custom_aabb = AABB(Vector3(0, -150, 0), Vector3(REGION_SIZE, 450, REGION_SIZE))
-			for i in range(transforms.size()):
+			for i in transforms.size():
 				if i > 0 and i % 64 == 0:
 					await get_tree().process_frame
 					if not _is_biome_root_current(region_location, biome_root):
@@ -525,20 +507,21 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 			if multi_mesh.mesh == null:
 				source.free()
 				continue
+			var harvest := source as HarvestSource
+			if harvest != null and (harvest.AlignToTerrain or harvest.transform != Transform3D.IDENTITY):
+				_apply_harvest_pose(multi_mesh, transforms, region_origin, harvest.transform, harvest.AlignToTerrain)
 			var collision_shapes: Array[StructureShape] = []
 			if definition.spawn_collisions and not source is PickupTemplate:
 				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
 			batch.multimesh = multi_mesh
+			if harvest != null:
+				batch.material_override = harvest.material_override
 			batch.custom_aabb = multi_mesh.custom_aabb
 			if _is_biome_root_current(region_location, biome_root):
 				var key := "%d:%d:%d:%d" % [region_location.x, region_location.y, biome_index, structure_index]
 				if source is PickupTemplate:
-					batch.material_override = source.material_override
-					for i in transforms.size():
-						transforms[i] = transforms[i] * source.transform
-						multi_mesh.set_instance_transform(i, transforms[i])
 					var pickups := PickupBatch.new()
 					pickups.name = "PickupHarvestBatch"
 					pickups.Configure(get_node("../HarvestSystem"), key, source, attempts, transforms)
@@ -551,6 +534,19 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 				source.free()
 				batch.free()
 				return
+
+
+func _apply_harvest_pose(multi_mesh: MultiMesh, transforms: Array[Transform3D],
+		region_origin: Vector3, local_pose: Transform3D, align_to_terrain: bool) -> void:
+	for i in transforms.size():
+		var pose := transforms[i]
+		if align_to_terrain:
+			var normal := terrain.data.get_normal(region_origin + pose.origin)
+			if normal.is_finite() and normal.y > 0.0:
+				# Tilt the spawn frame before applying the mesh's authored rotation and offset.
+				pose.basis = Basis(Quaternion(Vector3.UP, normal.normalized())) * pose.basis
+		transforms[i] = pose * local_pose
+		multi_mesh.set_instance_transform(i, transforms[i])
 
 
 func _is_biome_root_current(region_location: Vector2i, biome_root) -> bool:
@@ -701,7 +697,7 @@ func _sort_regions_by_distance(locations: Array[Vector2i], center: Vector2i) -> 
 
 
 func _stream_around(center: Vector2i) -> void:
-	if _streaming or terrain == null or _terrain_noise == null:
+	if _streaming or terrain == null or _biomes == null:
 		return
 	_streaming = true
 
@@ -855,6 +851,17 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 		var biome := biome_resources[texture_id]
 		if biome != null:
 			assets.set_texture_asset(texture_id, _create_texture_asset("%s Surface" % biome.resource_name, biome.surface_texture))
+	if _caves and _caves.CaveTexture and _caves.EntranceBlendRadius > 0:
+		if biome_resources.size() >= 32:
+			push_warning("No free Terrain3D texture slot for cave entrances.")
+			return
+		var rock := _create_texture_asset("Cave Entrance", _caves.CaveTexture)
+		# Terrain3D decodes the default control scale (bits 7..9 = 0) as 0.5.
+		rock.uv_scale = _caves.TextureScale * 2.0
+		rock.detiling_rotation = 0.0
+		rock.detiling_shift = 0.0
+		_caves.EntranceTextureId = biome_resources.size()
+		assets.set_texture_asset(_caves.EntranceTextureId, rock)
 
 
 func _create_solid_texture_asset(asset_name: String, color: Color) -> Terrain3DTextureAsset:
@@ -916,10 +923,9 @@ func get_spawn_surface(point: Vector3) -> Vector2:
 		# Remote players can be beyond the host's streamed Terrain3D regions.
 		# Sample the same grid vertices and climate as _create_region_maps.
 		height = _surface.HeightAt(point.x, point.z)
-		index = _get_configured_biome_id(
-			(_temperature_noise.get_noise_2d(point.x, point.z) + 1.0) * 0.5,
-			(_humidity_noise.get_noise_2d(point.x, point.z) + 1.0) * 0.5,
-			_get_biome_climate_config(), _surface.ZoneAt(roundi(point.x), roundi(point.z)))
+		var x := roundi(point.x)
+		var z := roundi(point.z)
+		index = _biomes.BiomeAt(x, z, _surface.ZoneAt(x, z))
 	else:
 		return Vector2(NAN, BiomeRes.Biome.NONE) # Terrain hole
 	if height <= sea_level:

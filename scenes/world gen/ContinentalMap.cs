@@ -172,6 +172,21 @@ public partial class ContinentalMap : RefCounted
     private const byte Land = 0, Ocean = 1, Beach = 2;
     private const int MaxBeach = 30;
 
+    private float BeachWidth(float x, float z)
+    {
+        float noise = _beachWidth.GetNoise2D(x, z);
+        noise += 0.24f * _beachWidth.GetNoise2D(x * 3.7f + 183, z * 3.7f - 271);
+        return Mathf.Lerp(15, MaxBeach, Mathf.SmoothStep(-0.65f, 0.65f, noise));
+    }
+
+    // The global climate grid only needs a barrier between land masses.
+    // RegionZones still owns the precise metre-resolution shoreline.
+    internal bool IsInland(int x, int z)
+    {
+        float distance = ShoreDistance(x, z);
+        return distance > MaxBeach || (distance > 15 && distance > BeachWidth(x, z));
+    }
+
     public byte[] RegionZones(Vector2I origin, int innerSize, float[] heights, int padding)
     {
         int size = innerSize + padding * 2;
@@ -207,9 +222,7 @@ public partial class ContinentalMap : RefCounted
         {
             if (coastDistanceSq[i] > MaxBeach * MaxBeach) continue;
             float x = origin.X + i % size, z = origin.Y + i / size;
-            float noise = _beachWidth.GetNoise2D(x, z);
-            noise += 0.24f * _beachWidth.GetNoise2D(x * 3.7f + 183, z * 3.7f - 271);
-            float width = Mathf.Lerp(15, MaxBeach, Mathf.SmoothStep(-0.65f, 0.65f, noise));
+            float width = BeachWidth(x, z);
             if (coastDistanceSq[i] <= width * width) zones[i] = Beach;
         }
         return zones;

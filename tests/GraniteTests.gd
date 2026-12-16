@@ -12,6 +12,9 @@ func _run() -> void:
 	var manager = world.get_node("CaveManager")
 	manager.DebugGraph = false
 	var generator = world.get_node("TerrainGenerator")
+	# This cave fixture was selected with the original continental map settings.
+	generator.continental_noise_scale = 0.00036
+	generator.land_ratio = 0.66
 	generator.set_view_distance_chunks(1)
 	var entrance := Vector3(-429, 0, -595)
 	generator.generate_terrain(1825654350, entrance)

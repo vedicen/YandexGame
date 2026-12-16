@@ -21,8 +21,13 @@ Race = 2
 Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("3_model")
+DeathSinkDepth = 2.0
 can_dispawn = true
 
-[node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
-MeleeAttackRange = 1.15
-BowMinRange = 7.0
+[node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
+VisualHandItemPosition = null
+VisualHandItemRotationDegrees = null
+VisualHandItemScale = null
+VisualUseItemPosition = null
+VisualUseItemRotationDegrees = null
+VisualUseItemScale = null

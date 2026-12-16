@@ -9,6 +9,9 @@ public partial class CaveManager : Node3D
 	[Export] public Texture2D CaveTexture { get; set; } = GD.Load<Texture2D>("res://textures/dirt.jpeg");
 	[Export(PropertyHint.Range, "0.01,10,0.01")]
 	public float TextureScale { get; set; } = 0.05f;
+	[Export(PropertyHint.Range, "0,12,0.5,suffix:m")]
+	public float EntranceBlendRadius { get; set; } = 4f;
+	public int EntranceTextureId { get; set; } = -1;
 	[Export] public float TunnelRadius { get; set; } = 2.5f;
 	[Export(PropertyHint.Range, "0.7,1,0.01")] public float MinWidthScale { get; set; } = 0.72f;
 	[Export(PropertyHint.Range, "1,2,0.01")] public float MaxWidthScale { get; set; } = 1.6f;
@@ -628,9 +631,54 @@ public partial class CaveInstance : Node3D
 
 	}
 
+	private void BlendEntrance()
+	{
+		float radius = _settings.EntranceBlendRadius;
+		int texture = _settings.EntranceTextureId;
+		if (radius <= 0 || texture < 0) return;
+
+		// Start at the actual vertices shared with the cave mesh, including
+		// the diagonal edges of partially removed Terrain3D quads.
+		var rim = new HashSet<Vector2I>();
+		foreach (var (cell, patch) in _patchCells)
+		{
+			rim.Add(cell);
+			rim.Add(cell + Vector2I.One);
+			if ((patch & Patch.X) != 0) rim.Add(cell + Vector2I.Right);
+			if ((patch & Patch.Z) != 0) rim.Add(cell + Vector2I.Down);
+		}
+		int reach = Mathf.CeilToInt(radius / _spacing);
+		var distances = new Dictionary<Vector2I, int>();
+		foreach (var vertex in rim)
+		{
+			if (_terrainData.Call("get_control_hole", VertexPosition(vertex)).AsBool()) continue;
+			for (int z = -reach; z <= reach; z++)
+			for (int x = -reach; x <= reach; x++)
+			{
+				int d = x * x + z * z;
+				if (d * _spacing * _spacing >= radius * radius) continue;
+				var sample = vertex + new Vector2I(x, z);
+				if (d < distances.GetValueOrDefault(sample, int.MaxValue)) distances[sample] = d;
+			}
+		}
+		foreach (var (sample, squared) in distances)
+		{
+			Vector3 pos = VertexPosition(sample);
+			if (!_terrainData.Call("has_regionp", pos).AsBool() ||
+				_terrainData.Call("get_control_hole", pos).AsBool()) continue;
+			float weight = 1f - Mathf.SmoothStep(0, radius, Mathf.Sqrt(squared) * _spacing);
+			// Only one overlay is available. Retain stronger biome transitions
+			// at the outer edge, and always preserve the gameplay base ID.
+			if (weight < _terrainData.Call("get_control_blend", pos).AsSingle()) continue;
+			_terrainData.Call("set_control_overlay_id", pos, texture);
+			_terrainData.Call("set_control_blend", pos, weight);
+		}
+	}
+
 	private void UpdateTerrainCollision()
 	{
 		foreach (var pos in _cut) _terrainData.Call("set_control_hole", pos, true);
+		BlendEntrance();
 		// 1 = TYPE_CONTROL
 		_terrainData.Call("update_maps", 1);
 
@@ -805,6 +853,8 @@ public partial class CaveInstance : Node3D
 		Uv1Triplanar = true,
 		Uv1WorldTriplanar = true,
 		Uv1Scale = Vector3.One * TextureScale,
+		// Terrain3D centres its tiles half a repeat from the world origin.
+		Uv1Offset = _settings.EntranceTextureId >= 0 ? Vector3.One * 0.5f : Vector3.Zero,
 		TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
 		CullMode = BaseMaterial3D.CullModeEnum.Disabled
 	};

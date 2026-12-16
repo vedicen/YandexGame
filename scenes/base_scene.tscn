@@ -15,7 +15,7 @@
 [ext_resource type="Resource" uid="uid://fsw3tbtke2iw" path="res://scenes/EntitySpawns.tres" id="16_table"]
 [ext_resource type="Script" uid="uid://bav4u3xbwijka" path="res://scenes/world gen/WorldNavigation.gd" id="17_nav"]
 [ext_resource type="Resource" path="res://scenes/biomes/ocean_biome.tres" id="18_ocean"]
-[ext_resource type="Resource" path="res://scenes/biomes/beach_biome.tres" id="19_beach"]
+[ext_resource type="Resource" uid="uid://pdfo6xl3atue" path="res://scenes/biomes/beach_biome.tres" id="19_beach"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qcxwf"]
 sky_horizon_color = Color(0.66224277, 0.6717428, 0.6867428, 1)

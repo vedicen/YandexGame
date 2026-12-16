@@ -34,9 +34,19 @@ func _run() -> void:
 	assert(is_nan(generator.get_spawn_surface(coast).x))
 	_check_biomes(generator, coast)
 	var count := 0
+	var flint_count := 0
 	# The dummy renderer keeps the instance count but not MultiMesh transforms.
 	var rendered := RenderingServer.get_current_rendering_method() != "dummy" and DisplayServer.get_name() != "headless"
 	for region in generator._biome_nodes.values():
+		var flint := region.get_node_or_null("StructureBatch_4_0") as MultiMeshInstance3D
+		if flint:
+			assert(flint.has_node("PickupHarvestBatch"))
+			assert(flint.material_override == preload("res://matetials/FlintMaterial.tres"))
+			flint_count += flint.multimesh.instance_count
+			for i in flint.multimesh.instance_count if rendered else 0:
+				var p := flint.to_global(flint.multimesh.get_instance_transform(i).origin)
+				assert(generator.terrain.data.get_height(p) > generator.sea_level)
+				assert(generator.terrain.data.get_control_base_id(p) == 4)
 		var water := region.get_node_or_null("Ocean") as MultiMeshInstance3D
 		var tiles := {}
 		var expected := 0
@@ -66,6 +76,8 @@ func _run() -> void:
 					assert(tiles.has(Vector2i(x, z)) == below)
 		assert(expected == instances)
 	assert(count > 0 and count < 9 * 256)
+	assert(flint_count > 0)
+	print("Beach flint: ", flint_count)
 	print("Ocean tiles: ", count)
 	generator._unload_distant_regions(Vector2i(32, 32))
 	await process_frame

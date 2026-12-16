@@ -19,10 +19,29 @@ func _run() -> void:
 	var success: bool = await generator.terrain_generated
 	assert(success)
 	var base_y: float = generator.get_height_at(Vector3.ZERO)
+	var data = generator.terrain.data
+	var original := {}
+	for x in range(-14, 15):
+		for z in range(-14, 15):
+			var point := Vector3(x, 0, z)
+			original[point] = data.get_control_base_id(point)
 	generator.loading_screen.hide()
 	var cave: Node3D = manager.CreateCave(Vector2i.ZERO, Vector3.ZERO, 1538972647, 0)
 	while manager.HasPendingCaves():
 		await process_frame
+	var rim_count := 0
+	var transition_count := 0
+	for point in original:
+		assert(data.get_control_base_id(point) == original[point])
+		if data.get_control_hole(point) or data.get_control_overlay_id(point) != generator.biome_resources.size():
+			continue
+		var blend: float = data.get_control_blend(point)
+		if blend > 0.99:
+			rim_count += 1
+		elif blend > 0.05 and blend < 0.95:
+			transition_count += 1
+	print("Cave texture rim: ", rim_count, " blended: ", transition_count)
+	assert(rim_count > 0 and transition_count > 0)
 	var camera := Camera3D.new()
 	world.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -72,7 +91,7 @@ func _run() -> void:
 	generator.terrain.show()
 	camera.projection = Camera3D.PROJECTION_PERSPECTIVE
 	camera.far = 150
-	camera.position = Vector3(4, base_y + 1.8, 4)
+	camera.position = Vector3(5, base_y + 10, 5)
 	camera.look_at(Vector3(0, base_y - 0.5, -2))
 	for i in 4:
 		await RenderingServer.frame_post_draw

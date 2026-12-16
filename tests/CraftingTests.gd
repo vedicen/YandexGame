@@ -59,7 +59,7 @@ func _run() -> void:
 	assert(grid.is_visible_in_tree() and grid.get_child_count() >= 4)
 	var first := grid.get_child(0) as Control
 	assert(first.tooltip_text.is_empty() and first.get_node("Content/NameLabel").text == "Кирка")
-	var locked := grid.get_child(1) as Control
+	var locked := grid.get_children().filter(func(cell): return cell.get_node("Content/NameLabel").text == HAMMER.DisplayName).front() as Control
 	assert(locked.modulate.r < first.modulate.r and locked.tooltip_text.is_empty())
 	_click(locked)
 	assert(create.disabled and panel.visible and player.CountInInventory(STICK) == 6)

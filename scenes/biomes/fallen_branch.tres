@@ -1,10 +1,10 @@
-[gd_resource type="Resource" script_class="BiomeStructureRes" format=3]
+[gd_resource type="Resource" script_class="BiomeStructureRes" format=3 uid="uid://dhtomjasms64l"]
 
-[ext_resource type="Script" path="res://scenes/biomes/biome_structure_res.gd" id="1"]
-[ext_resource type="PackedScene" path="res://scenes/harvest/FallenBranch.tscn" id="2"]
+[ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biomes/biome_structure_res.gd" id="1"]
+[ext_resource type="PackedScene" uid="uid://bnocedixrbls5" path="res://scenes/harvest/FallenBranch.tscn" id="2"]
 
 [resource]
 script = ExtResource("1")
-density = 180.0
+density = 300.0
 structure = ExtResource("2")
 spawn_collisions = false

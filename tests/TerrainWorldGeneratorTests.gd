@@ -70,16 +70,25 @@ func _initialize() -> void:
 	assert(is_equal_approx(continuous_sample_a, continuous_sample_b),
 		"Adjacent terrain regions must use continuous seeded noise coordinates.")
 	# The same local region and seed must produce the same maps on every generation.
-	var first_region_maps: Dictionary = generator._create_region_maps(
-		12345, generator._get_region_world_origin(Vector2i(1, 2)), [],
-		generator.create_surface(first_noise), generator.temperature_noise_scale,
-		generator.humidity_noise_scale
-	)
-	var same_world_region_maps: Dictionary = generator._create_region_maps(
-		12345, generator._get_region_world_origin(Vector2i(1, 2)), [],
-		generator.create_surface(repeated_noise), generator.temperature_noise_scale,
-		generator.humidity_noise_scale
-	)
+	var origin: Vector2i = generator._get_region_world_origin(Vector2i(1, 2))
+	var first_surface = generator.create_surface(first_noise)
+	_check_merge(generator, first_surface)
+	var second_surface = generator.create_surface(repeated_noise)
+	var first_map = generator.BiomeMap.new()
+	var second_map = generator.BiomeMap.new()
+	generator.biome_resources = base.get_node("TerrainGenerator").biome_resources
+	var merged: int = generator._biome_builder(first_map, 12345, first_surface).call()
+	assert(merged > 0 and generator._biome_builder(second_map, 12345, second_surface).call() == merged)
+	# Padded maps on opposite sides of x=0 must agree on every overlapping sample.
+	var zones := PackedByteArray()
+	zones.resize(268 * 268)
+	var west: PackedByteArray = first_map.RegionIds(Vector2i(-262, -6), 268, zones)
+	var east: PackedByteArray = second_map.RegionIds(Vector2i(-6, -6), 268, zones)
+	for z in 268:
+		assert(west.slice(z * 268 + 256, (z + 1) * 268) == east.slice(z * 268, z * 268 + 12))
+	var first_region_maps: Dictionary = generator._create_region_maps(origin, first_surface, first_map)
+	var same_world_region_maps: Dictionary = generator._create_region_maps(origin, second_surface, second_map)
+	assert(first_region_maps.controlmap.get_data() == same_world_region_maps.controlmap.get_data())
 	assert(first_region_maps.heightmap.get_data() == same_world_region_maps.heightmap.get_data(),
 		"The same seed and world region must generate identical terrain maps.")
 	var adjacent_origin_z_a: Vector2i = generator._get_region_world_origin(Vector2i(0, -1))
@@ -97,3 +106,22 @@ func _initialize() -> void:
 	base.free()
 	print("TerrainWorldGeneratorTests: all checks passed.")
 	quit()
+
+
+func _check_merge(generator, surface) -> void:
+	# Two neighbouring 4x4 cells in the protected inland spawn area. Each
+	# touches biome 2 on three sides and the other small patch on just one.
+	var noise: FastNoiseLite = generator.create_seeded_noise(12345, 0.013)
+	var map = generator.BiomeMap.new()
+	var any := Vector2(0, 1)
+	map.AddBiome(2, 0, any, any)
+	for id in 2:
+		var t := (noise.get_noise_2d(6 - 4 * id, 2) + 1.0) * 0.5
+		map.AddBiome(id, 0, Vector2(t - 0.00001, t + 0.00001), any)
+	map.AddBiome(3, 1, any, any)
+	map.AddBiome(4, 2, any, any)
+	for area in [0, 16, 17]:
+		map.Build(surface, noise, noise, 16, area)
+		assert(map.BiomeAt(2, 2, 0) == (1 if area <= 16 else 2))
+		assert(map.BiomeAt(6, 2, 0) == (0 if area <= 16 else 2))
+		assert(map.BiomeAt(2, 2, 1) == 3 and map.BiomeAt(2, 2, 2) == 4)
