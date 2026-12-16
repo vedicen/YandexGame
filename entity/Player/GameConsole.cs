@@ -17,6 +17,8 @@ public partial class GameConsole : CanvasLayer
 
     private readonly Dictionary<string, CommandEntry> _commands =
         new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, Func<Vector3, Vector3?>> _locators =
+        new(StringComparer.OrdinalIgnoreCase);
     private Player _player;
     private NetworkManager _manager;
     private PanelContainer _panel;
@@ -38,6 +40,9 @@ public partial class GameConsole : CanvasLayer
         _manager = player.GetTree().CurrentScene as NetworkManager;
         BuildInterface();
         RegisterCommand("tp", "tp [ник] [x] [y] [z]", HandleTeleport);
+        _locators["cave"] = origin => _manager?.GetNodeOrNull<CaveManager>("CaveManager")?.NearestEntrance(origin);
+        RegisterCommand("locate", "locate <имя структуры>", HandleLocate, new List<string>(_locators.Keys).ToArray());
+        RegisterCommand("cavegraph", "cavegraph on|off", HandleCaveGraph, "on", "off");
         RegisterCommand("time", "time get | time set <0–2400>", HandleTime, "get", "set");
         LoadHistory();
         _panel.Hide();
@@ -259,6 +264,32 @@ public partial class GameConsole : CanvasLayer
             return;
         }
         Write($"Время: {(int)_manager.Clock.Seconds} с");
+    }
+
+    private void HandleLocate(string[] args)
+    {
+        if (args.Length != 1 || !_locators.TryGetValue(args[0], out var locate))
+        {
+            Write($"Использование: locate <имя структуры>. Доступно: {string.Join(", ", _locators.Keys)}.");
+            return;
+        }
+        var origin = _player.GlobalPosition;
+        if (locate(origin) is not Vector3 point)
+        {
+            Write($"Структура «{args[0]}» не найдена.");
+            return;
+        }
+        float distance = (point - origin).Slide(Vector3.Up).Length();
+        Write($"{args[0]}: X {point.X:F0}, Y {point.Y:F1}, Z {point.Z:F0} — {distance:F0} м.");
+    }
+
+    private void HandleCaveGraph(string[] args)
+    {
+        var caves = _manager?.GetNodeOrNull<CaveManager>("CaveManager");
+        if (caves == null) { Write("Пещеры недоступны."); return; }
+        if (args is not ["on" or "off"]) { Write("Использование: cavegraph on|off"); return; }
+        caves.ShowGraphs(args[0] == "on");
+        Write(caves.DebugGraph ? "Граф пещер включён." : "Граф пещер выключен.");
     }
 
     private void HandleTeleport(string[] args)

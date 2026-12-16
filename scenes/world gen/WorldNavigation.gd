@@ -19,8 +19,9 @@ var _tiles: Dictionary[Vector2i, Tile] = {}
 var _time := 0.0
 var _next_refresh := 0.0
 var _pending := 0
+var _data: Terrain3DData
 var _query := PhysicsShapeQueryParameters3D.new()
-var _geometry := StaticBody3D.new()
+@onready var _geometry := StaticBody3D.new()
 @onready var _generator = get_node("../TerrainGenerator")
 @onready var _buildings := get_node("../Buildings")
 
@@ -41,6 +42,9 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if not multiplayer.is_server():
 		return
+	if not _data and _generator.terrain:
+		_data = _generator.terrain.data
+		_data.maps_edited.connect(_terrain_edited)
 	_time += delta
 	if _time >= _next_refresh:
 		_next_refresh = _time + REFRESH
@@ -82,6 +86,54 @@ func _refresh_tiles() -> void:
 			_tiles.erase(key)
 
 
+func _terrain_edited(area: AABB) -> void:
+	var edited := Rect2(area.position.x, area.position.z, area.size.x, area.size.z)
+	for coord in _tiles:
+		if edited.intersects(Rect2(Vector2(coord * TILE), Vector2.ONE * TILE).grow(BORDER), true):
+			_tiles[coord].signature.clear()
+			_tiles[coord].next_check = 0
+
+
+func _tile_hits() -> Array[Dictionary]:
+	# Jolt may return one hit per triangle. A cave can fill the entire page
+	# before any of the surface objects are visited.
+	var limit := 1024
+	var space := get_world_3d().direct_space_state
+	var excluded: Array[RID] = []
+	if _data:
+		excluded.append(_generator.terrain.collision.get_rid())
+	var hits: Array[Dictionary] = []
+	# Each cave chunk is one static shape. Use its precomputed bounds instead
+	# of collecting thousands of individual triangle hits from Jolt.
+	var bounds := AABB(_query.transform.origin - Vector3(WIDTH / 2, 256, WIDTH / 2), Vector3(WIDTH, 512, WIDTH))
+	for chunk: StaticBody3D in get_tree().get_nodes_in_group("cave_chunks"):
+		var local: AABB = chunk.get_meta("bounds")
+		if bounds.intersects(chunk.global_transform * local):
+			excluded.append(chunk.get_rid())
+			hits.append({"collider": chunk, "shape": 0})
+	while true:
+		_query.exclude = excluded
+		var page := space.intersect_shape(_query, limit)
+		if page.size() < limit:
+			hits.append_array(page)
+			break
+		# Only exclude complete bodies. A forest batch may have hundreds of
+		# distinct shapes and the last result may be halfway through it.
+		var seen := {}
+		var previous := excluded.size()
+		for hit in page:
+			var rid: RID = hit.rid
+			if seen.has(rid):
+				continue
+			seen[rid] = true
+			if PhysicsServer3D.body_get_shape_count(rid) == 1:
+				excluded.append(rid)
+				hits.append(hit)
+		if excluded.size() == previous:
+			limit *= 2
+	return hits
+
+
 func _check_tile(key: Vector2i, tile: Tile) -> void:
 	var corner := key * TILE - Vector2i.ONE * BORDER
 	var center := Vector3(corner.x + WIDTH / 2, 0, corner.y + WIDTH / 2)
@@ -89,17 +141,19 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 	var signature := {}
 	var shapes: Array[Shape3D] = []
 	var poses: Array[Transform3D] = []
-	var terrain: Terrain3D = _generator.terrain
-	if terrain:
+	var trunks: Array[int] = []
+	if _data:
 		for offset: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3(1, 0, 1)]:
 			var point := Vector3(corner.x, 0, corner.y) + offset * WIDTH
-			signature[point] = terrain.data.has_regionp(point)
-		signature["cave"] = _generator._cave_ready
-	for hit in get_world_3d().direct_space_state.intersect_shape(_query, 1024):
+			signature[point] = _data.has_regionp(point)
+	for hit in _tile_hits():
 		var body := hit.collider as PhysicsBody3D
 		if not body or body == _geometry or body.is_queued_for_deletion():
 			continue
-		if not (body is StaticBody3D or _buildings.is_ancestor_of(body) or body.is_in_group("navigation_solids")):
+		if not _is_solid(body):
+			continue
+		var shape_key := [body.get_instance_id(), hit.shape]
+		if signature.has(shape_key):
 			continue
 		var owner_id := body.shape_find_owner(hit.shape)
 		if body.is_shape_owner_disabled(owner_id):
@@ -109,13 +163,14 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 			if body.shape_owner_get_shape_index(owner_id, i) != hit.shape:
 				continue
 			var shape := body.shape_owner_get_shape(owner_id, i)
-			signature[[body.get_instance_id(), hit.shape]] = [shape.get_instance_id(), pose]
+			signature[shape_key] = [shape.get_instance_id(), pose,
+				shape.size if shape is BoxShape3D else null]
+			if body.is_in_group("navigation_trunks") and shape is BoxShape3D:
+				trunks.append(shapes.size())
 			shapes.append(shape)
 			poses.append(pose)
 	if signature == tile.signature:
 		return
-	if key == Vector2i(1, 1):
-		print("Nav geometry ", key, " shapes=", shapes.size(), " poses=", poses.slice(0, 3))
 	tile.signature = signature
 	var mesh := NavigationMesh.new()
 	var map := get_world_3d().navigation_map
@@ -125,7 +180,8 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 	mesh.agent_radius = 0.5
 	mesh.agent_max_climb = 0.5
 	mesh.agent_max_slope = 45
-	mesh.edge_max_error = 1.0
+	mesh.edge_max_error = 0.75
+	mesh.edge_max_length = 4.0
 	mesh.border_size = BORDER
 	mesh.filter_baking_aabb = AABB(center - Vector3(WIDTH / 2, 256, WIDTH / 2), Vector3(WIDTH, 512, WIDTH))
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
@@ -137,18 +193,37 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 		_geometry.shape_owner_add_shape(id, shapes[i])
 	if not shapes.is_empty():
 		NavigationServer3D.parse_source_geometry_data(mesh, source, self)
-		if key == Vector2i(1, 1):
-			print("Parsed: ", source.get_vertices().size())
 		for id in _geometry.get_shape_owners():
 			_geometry.remove_shape_owner(id)
-	if terrain:
-		_add_ground(source, terrain.data, corner)
+	# Trunk bases extend below ground. Their triangle shells alone leave isolated
+	# walkable islands inside the wood, so also rasterize their solid footprint.
+	for i in trunks:
+		var box := shapes[i] as BoxShape3D
+		var half := box.size * 0.5
+		var pose := poses[i]
+		var footprint := PackedVector3Array()
+		for v in [Vector3(-1, 0, -1), Vector3(1, 0, -1), Vector3(1, 0, 1), Vector3(-1, 0, 1)]:
+			footprint.append(pose * (half * v))
+		var height := box.size.y * pose.basis.y.length()
+		source.add_projected_obstruction(footprint, pose.origin.y - height / 2, height, false)
+	if _data:
+		_add_ground(source, _data, corner)
 	if not source.has_data():
 		tile.region.navigation_mesh = null
 		return
 	tile.baking = true
 	_pending += 1
 	NavigationServer3D.bake_from_source_geometry_data_async(mesh, source, _baked.bind(key, tile, mesh))
+
+
+func _is_solid(body: PhysicsBody3D) -> bool:
+	if body is StaticBody3D or _buildings.is_ancestor_of(body) or body.is_in_group("navigation_solids"):
+		return true
+	if body is RigidBody3D:
+		return body.freeze or body.sleeping
+	# Non-moving interactables such as placed chests are CharacterBody3D too.
+	return body.is_in_group("entities") and not body.is_in_group("animated_entities") \
+		and not body.is_in_group("pickups") and body.get("ApplyGravity") == false
 
 
 func _baked(key: Vector2i, tile: Tile, mesh: NavigationMesh) -> void:
@@ -168,7 +243,7 @@ func _add_ground(source: NavigationMeshSourceGeometryData3D, data: Terrain3DData
 	for z in stride:
 		for x in stride:
 			var p := Vector3(corner.x + x, 0, corner.y + z)
-			p.y = data.get_height(p)
+			p.y = NAN if data.get_control_hole(p) else data.get_height(p)
 			points[z * stride + x] = p
 	for z in WIDTH:
 		for x in WIDTH:

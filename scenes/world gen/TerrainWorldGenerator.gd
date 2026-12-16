@@ -6,6 +6,7 @@ signal remote_terrain_region_generated(peer_id: int, region_location: Vector2i, 
 
 const REGION_SIZE := Terrain3D.SIZE_256
 const HEIGHT_SCALE := 150.0
+const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
 const INITIAL_REGION_RADIUS := 1
 var stream_region_radius := 10
 var unload_region_radius := 11
@@ -30,7 +31,7 @@ var _biome_nodes: Dictionary = {}
 var _hidden_behind_regions: Dictionary = {}
 var _collision_target: Node3D
 var _spawn_anchor: Node3D
-var _cave_ready := false
+@onready var _caves := get_node_or_null("../CaveManager")
 var _streaming := false
 var _view_distance_changed_while_streaming := false
 var _view_distance_revision := 0
@@ -69,6 +70,9 @@ func _refresh_peer_regions() -> void:
 	for player: Node3D in get_node("../Players").get_children():
 		if player.name == &"1":
 			continue
+		if _caves:
+			for region in _caves.NearbyRegions(player.global_position):
+				_peer_regions[region] = true
 		for corner in [Vector3(-6, 0, -6), Vector3(6, 0, -6), Vector3(-6, 0, 6), Vector3(6, 0, 6)]:
 			var location := terrain.data.get_region_location(player.global_position + corner)
 			if location.x >= -16 and location.x < 16 and location.y >= -16 and location.y < 16:
@@ -132,10 +136,16 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	_temperature_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_noise_scale)
 	_humidity_noise = create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_noise_scale)
 	generated_seed = seed
+	if _caves:
+		_caves.PlanCaves(seed, REGION_SIZE, _terrain_noise, HEIGHT_SCALE)
 	var spawn_region := terrain.data.get_region_location(spawn_position)
 	var initial_regions := _get_regions_in_radius(spawn_region, INITIAL_REGION_RADIUS)
 	_log("Preparing spawn region %s." % spawn_region)
 	var initial_failures: Array[Vector2i] = await _generate_region_batch(initial_regions, false)
+	# Only startup must wait for underground saves. Streaming continues while
+	# the mesh is built; the terrain stays solid until the last collider is in.
+	while _caves and _caves.HasPendingCaves():
+		await get_tree().process_frame
 	if not initial_failures.is_empty():
 		_log("ERROR: Initial terrain region generation failed at %s." % str(initial_failures))
 		_finish_generation(false)
@@ -153,28 +163,6 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 		terrain.collision.build()
 		await get_tree().physics_frame
 	_finish_generation(true)
-
-
-func _update_cave(region: Vector2i) -> void:
-	# The entrance straddles the four regions sharing the origin.
-	if region.x not in [-1, 0] or region.y not in [-1, 0]:
-		return
-	var cave_manager := get_parent().get_node_or_null("CaveManager")
-	if cave_manager == null:
-		return
-	if _cave_ready:
-		cave_manager.call("RestoreTerrainCut", region)
-		return
-	for corner in [Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(0, -1), Vector2i.ZERO]:
-		if not _has_active_region(corner):
-			return
-	# Сид пещеры должен следовать за сидом мира, чтобы при загрузке
-	# сохранения геометрия пещеры совпадала с исходным миром.
-	cave_manager.set("Seed", generated_seed)
-	var entrance: Vector3 = cave_manager.global_position
-	entrance.y = terrain.data.get_height(entrance)
-	cave_manager.call("GenerateCave", entrance)
-	_cave_ready = true
 
 
 func set_collision_target(target: Node3D) -> bool:
@@ -377,9 +365,8 @@ func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
 	var origin := _get_region_world_origin(region_location)
 	var region_origin := Vector3(origin.x, 0, origin.y)
 	terrain.data.import_images([heightmap, control_map, null], region_origin, 0.0, HEIGHT_SCALE)
-	await _generate_region_biome(region_location, region_origin)
-	if _has_active_region(region_location):
-		_update_cave(region_location)
+	var entrance: Vector3 = _caves.LoadRegion(region_location) if _caves else Vector3.INF
+	await _generate_region_biome(region_location, region_origin, entrance)
 	return _has_active_region(region_location) or _hidden_behind_regions.has(region_location)
 
 
@@ -436,7 +423,7 @@ func _get_configured_biome_id(temperature: float, humidity: float, config: Array
 	return selected
 
 
-func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -> void:
+func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, entrance := Vector3.INF) -> void:
 	if _temperature_noise == null or _biome_nodes.has(region_location):
 		return
 
@@ -453,16 +440,6 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 		for structure_index in range(biome.generated_structures.size()):
 			var definition := biome.generated_structures[structure_index]
 			if definition == null or definition.structure == null or definition.density <= 0.0:
-				continue
-			var source := definition.structure.instantiate()
-			if source == null:
-				continue
-			var mesh := _get_structure_mesh(source)
-			var collision_shapes: Array[StructureShape] = []
-			if definition.spawn_collisions:
-				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
-			source.free()
-			if mesh == null:
 				continue
 			var structure_id := biome_index * 1000 + structure_index
 			var count := _get_structure_count_for_region(definition.density, region_location, structure_id)
@@ -489,14 +466,14 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 					continue
 				var scale := rng.randf_range(0.85, 1.15)
 				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
+				if entrance.is_finite() and candidate_position.distance_squared_to(entrance) < 121.0:
+					continue
 				transforms.append(transform)
-				if definition.harvest != null:
-					attempts.append(_attempt)
+				attempts.append(_attempt)
 			if transforms.is_empty():
 				continue
 			var multi_mesh := MultiMesh.new()
 			multi_mesh.transform_format = MultiMesh.TRANSFORM_3D
-			multi_mesh.mesh = mesh
 			multi_mesh.instance_count = transforms.size()
 			multi_mesh.visible_instance_count = transforms.size()
 			multi_mesh.custom_aabb = AABB(Vector3(0, -150, 0), Vector3(REGION_SIZE, 450, REGION_SIZE))
@@ -506,6 +483,17 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 					if not _is_biome_root_current(region_location, biome_root):
 						return
 				multi_mesh.set_instance_transform(i, transforms[i])
+			# Instantiate only after the last yield so cancellation cannot leak a template.
+			var source := definition.structure.instantiate()
+			if source == null:
+				continue
+			multi_mesh.mesh = _get_structure_mesh(source)
+			if multi_mesh.mesh == null:
+				source.free()
+				continue
+			var collision_shapes: Array[StructureShape] = []
+			if definition.spawn_collisions:
+				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
 			var batch := MultiMeshInstance3D.new()
 			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
 			batch.multimesh = multi_mesh
@@ -513,9 +501,11 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3) -
 			if _is_biome_root_current(region_location, biome_root):
 				if not collision_shapes.is_empty():
 					var key := "%d:%d:%d:%d" % [region_location.x, region_location.y, biome_index, structure_index]
-					_add_structure_collisions(batch, collision_shapes, transforms, definition.harvest, key, attempts)
+					_add_structure_collisions(batch, collision_shapes, transforms, source as HarvestTemplate, key, attempts)
+				source.free()
 				biome_root.add_child(batch)
 			else:
+				source.free()
 				batch.free()
 				return
 
@@ -587,13 +577,38 @@ func _collect_collision_shapes(current: Node, local: Transform3D, output: Array[
 		_collect_collision_shapes(child, local * child.transform if child is Node3D else local, output)
 
 
+func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
+		placements: PackedVector3Array, attempts: PackedInt32Array) -> void:
+	if placements.is_empty():
+		return
+	var source := scene.instantiate() as HarvestTemplate
+	var shapes: Array[StructureShape] = []
+	_collect_collision_shapes(source, Transform3D.IDENTITY, shapes)
+	var batch := MultiMeshInstance3D.new()
+	batch.name = source.name
+	batch.material_override = source.material_override
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = source.mesh
+	multi.instance_count = placements.size()
+	var transforms: Array[Transform3D] = []
+	for i in placements.size():
+		var pose := Transform3D(Basis(Vector3.UP, attempts[i] * 2.399963), placements[i])
+		multi.set_instance_transform(i, pose)
+		transforms.append(pose)
+	batch.multimesh = multi
+	_add_structure_collisions(batch, shapes, transforms, source, key, attempts)
+	source.free()
+	cave.add_child(batch)
+
+
 func _add_structure_collisions(batch: MultiMeshInstance3D, shapes: Array[StructureShape],
-		transforms: Array[Transform3D], harvest: Resource, key: String, attempts: PackedInt32Array) -> void:
+		transforms: Array[Transform3D], source: HarvestTemplate, key: String, attempts: PackedInt32Array) -> void:
 	# One static body per region batch, not one Jolt body per tree.
 	var body: StaticBody3D
-	if harvest != null:
-		body = preload("res://scenes/harvest/HarvestBatch.cs").new()
-		body.call("Configure", get_node("../HarvestSystem"), key, harvest, attempts, transforms, shapes.size())
+	if source != null:
+		body = source.BatchScript.new()
+		body.call("Configure", get_node("../HarvestSystem"), key, source, attempts, transforms, shapes.size())
 	else:
 		body = StaticBody3D.new()
 	body.name = "StructureCollisions"
@@ -702,6 +717,8 @@ func _unload_distant_regions(center: Vector2i) -> void:
 		if abs(location.x - center.x) > unload_region_radius or \
 			abs(location.y - center.y) > unload_region_radius:
 			terrain.data.remove_region(region, false)
+			if _caves:
+				_caves.UnloadRegion(location)
 			removed_region = true
 	for region_location in _hidden_behind_regions.keys():
 		if _peer_regions.has(region_location):
@@ -711,6 +728,8 @@ func _unload_distant_regions(center: Vector2i) -> void:
 			# set_region_deleted already removed this location from the active map.
 			# Forget it so streaming can generate it again instead of unhiding it.
 			_hidden_behind_regions.erase(region_location)
+			if _caves:
+				_caves.UnloadRegion(region_location)
 	for region_location in _region_retry_after.keys():
 		if abs(region_location.x - center.x) > unload_region_radius or \
 			abs(region_location.y - center.y) > unload_region_radius:

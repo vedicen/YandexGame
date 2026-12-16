@@ -1,0 +1,17 @@
+[gd_resource type="NoiseTexture2D" format=3 uid="uid://ceejbao6oydyd"]
+
+[sub_resource type="Gradient" id="Minerals"]
+offsets = PackedFloat32Array(0, 0.32, 0.36, 0.47, 0.52, 0.61, 0.68, 1)
+colors = PackedColorArray(0.08, 0.09, 0.12, 1, 0.18, 0.17, 0.2, 1, 0.43, 0.42, 0.44, 1, 0.6, 0.56, 0.55, 1, 0.78, 0.65, 0.59, 1, 0.72, 0.72, 0.75, 1, 0.91, 0.89, 0.84, 1, 1, 1, 1, 1)
+
+[sub_resource type="FastNoiseLite" id="Speckles"]
+seed = 139
+frequency = 0.17
+fractal_octaves = 4
+
+[resource]
+width = 256
+height = 256
+noise = SubResource("Speckles")
+color_ramp = SubResource("Minerals")
+seamless = true

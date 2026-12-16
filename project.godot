@@ -122,6 +122,14 @@ console={
 ]
 }
 
+[navigation]
+
+3d/navigation_engine="GodotNavigation3D"
+3d/default_cell_size=0.125
+3d/default_cell_height=0.125
+3d/merge_rasterizer_cell_scale=0.25
+3d/default_edge_connection_margin=0.4
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

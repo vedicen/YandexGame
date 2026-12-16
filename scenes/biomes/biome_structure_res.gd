@@ -7,5 +7,3 @@ class_name BiomeStructureRes
 @export var density: float = 1.0
 @export var structure: PackedScene
 @export var spawn_collisions := true
-## HarvestData.cs — параметры добычи для разрушаемых объектов.
-@export var harvest: Resource

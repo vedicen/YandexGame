@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scenes/harvest/BaseHarvest.cs" id="1_base"]
+
+[node name="BaseHarvest" type="MeshInstance3D" unique_id=1360827164]
+script = ExtResource("1_base")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=496449254]

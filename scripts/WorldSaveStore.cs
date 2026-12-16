@@ -27,10 +27,11 @@ public static class WorldSaveStore
 
     public const int DefaultSimulationDistance = 80;
 
-    public sealed class GameRules
+    public sealed record GameRules
     {
         public bool AllowMobSpawning { get; init; } = true;
         public bool DayNightCycle { get; init; } = true;
+        public bool LargeCaves { get; init; }
     }
 
     public sealed class WorldData
@@ -275,7 +276,8 @@ public static class WorldSaveStore
         if (!TryReadSlot(slot, out WorldData data))
             return false;
 
-        data.Rules = rules;
+        // Cave geometry is fixed at creation, just like the world seed.
+        data.Rules = rules with { LargeCaves = data.Rules.LargeCaves };
         data.FriendlyFireEnabled = friendlyFireEnabled;
         if (!WriteWorldData(slot, data))
             return false;

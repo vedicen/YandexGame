@@ -1,0 +1,20 @@
+[gd_scene format=3 uid="uid://c853ql76k6ve8"]
+
+[ext_resource type="PackedScene" path="res://scenes/harvest/BaseHarvest.tscn" id="1_base"]
+[ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="3_item"]
+[ext_resource type="Texture2D" uid="uid://ceejbao6oydyd" path="res://textures/granite.tres" id="4_chip"]
+[ext_resource type="ArrayMesh" uid="uid://bpewc71xw0ia7" path="res://inventory/models/granite.obj" id="5_mesh"]
+[ext_resource type="Material" path="res://matetials/GraniteMaterial.tres" id="6_material"]
+
+[sub_resource type="SphereShape3D" id="Rock"]
+radius = 0.63
+
+[node name="Granite" unique_id=1360827164 instance=ExtResource("1_base")]
+material_override = ExtResource("6_material")
+mesh = ExtResource("5_mesh")
+RequiredTool = 2
+Drop = ExtResource("3_item")
+BreakParticleTexture = ExtResource("4_chip")
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=496449254]
+shape = SubResource("Rock")

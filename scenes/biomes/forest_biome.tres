@@ -4,20 +4,11 @@
 [ext_resource type="PackedScene" uid="uid://i41jvuadmodh" path="res://scenes/biomes/forest/forest_tree.tscn" id="2_ceydi"]
 [ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biomes/biome_res.gd" id="3_7vll7"]
 [ext_resource type="Texture2D" uid="uid://da2usmy4tjlj1" path="res://textures/grass.jpeg" id="4_fdk5m"]
-[ext_resource type="Script" uid="uid://tseubew68580" path="res://scenes/harvest/HarvestData.cs" id="5_data"]
-[ext_resource type="Resource" uid="uid://8sv2s0abe1lg" path="res://inventory/items/wood.tres" id="6_wood"]
-[ext_resource type="PackedScene" path="res://scenes/biomes/forest/stump.tscn" id="7_stump"]
-
-[sub_resource type="Resource" id="Harvest_tree"]
-script = ExtResource("5_data")
-Drop = ExtResource("6_wood")
-Stump = ExtResource("7_stump")
 
 [sub_resource type="Resource" id="BiomeStructureRes_forest_tree"]
 script = ExtResource("1_24kb3")
 density = 1000.0
 structure = ExtResource("2_ceydi")
-harvest = SubResource("Harvest_tree")
 
 [resource]
 script = ExtResource("3_7vll7")

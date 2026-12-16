@@ -6,6 +6,7 @@
 [ext_resource type="PackedScene" path="res://UI/WorldSetup.tscn" id="4_world_setup"]
 [ext_resource type="PackedScene" uid="uid://b8wqh2niy1sd" path="res://UI/imgbutton.tscn" id="5_imgbutton"]
 [ext_resource type="PackedScene" uid="uid://cjabeqq7qwpln" path="res://UI/NetworkGameMenu.tscn" id="6_network_game_menu"]
+[ext_resource type="Texture2D" uid="uid://bnlcibmun7ewq" path="res://UI/imgs/background.png" id="6_ucygd"]
 
 [node name="MainMenu" type="Control" unique_id=422671760]
 layout_mode = 3
@@ -29,6 +30,19 @@ grow_horizontal = 2
 grow_vertical = 2
 metadata/_edit_lock_ = true
 
+[node name="TextureRect2" type="TextureRect" parent="CenterContainer" unique_id=1341171393]
+layout_mode = 2
+offset_transform_enabled = true
+offset_transform_position = Vector2(1800, 0.44)
+offset_transform_scale = Vector2(3, 3)
+texture = ExtResource("6_ucygd")
+
+[node name="TextureRect" type="TextureRect" parent="CenterContainer" unique_id=2141075499]
+layout_mode = 2
+offset_transform_enabled = true
+offset_transform_scale = Vector2(0.7, 0.7)
+texture = ExtResource("6_ucygd")
+
 [node name="VBoxContainer" type="VBoxContainer" parent="CenterContainer" unique_id=1604406574]
 custom_minimum_size = Vector2(400, 0)
 layout_mode = 2
@@ -36,7 +50,7 @@ alignment = 1
 
 [node name="TitleLabel" type="Label" parent="CenterContainer/VBoxContainer" unique_id=2068667141]
 layout_mode = 2
-theme_override_font_sizes/font_size = 43
+theme_override_font_sizes/font_size = 54
 text = "Venilict"
 horizontal_alignment = 1
 
@@ -105,13 +119,38 @@ anchor_right = 0.5
 anchor_bottom = 0.5
 offset_left = -291.17502
 offset_top = -94.0
-offset_right = 854.27954
+offset_right = 314.8855
 offset_bottom = 132.87872
 grow_horizontal = 2
 grow_vertical = 2
 scale = Vector2(0.33, 0.33)
 pivot_offset = Vector2(152.5, 39)
 label_text = "Настройки"
+ars = 1
+
+[node name="QuitSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=1044170627]
+custom_minimum_size = Vector2(500, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+
+[node name="QuitButton" parent="CenterContainer/VBoxContainer/QuitSlot" unique_id=1434924570 instance=ExtResource("5_imgbutton")]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -88.0
+offset_top = -137.9
+offset_right = 447.8335
+offset_bottom = 88.97873
+grow_horizontal = 2
+grow_vertical = 2
+scale = Vector2(0.33, 0.33)
+pivot_offset = Vector2(152.5, 39)
+label_text = "Выход"
+ars = 2
 
 [node name="NicknameField" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=1001001001]
 custom_minimum_size = Vector2(392.99, 37.565)

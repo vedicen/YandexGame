@@ -9,5 +9,6 @@ ToolKind = 2
 HandItemScene = ExtResource("1_yvrui")
 EquipRotationDegrees = Vector3(0, 50, 270)
 DisplayName = "Кирка"
+Description = "Добывает гранит в пещерах."
 Model = ExtResource("1_yvrui")
 metadata/_custom_type_script = "uid://chegoy31j4lve"

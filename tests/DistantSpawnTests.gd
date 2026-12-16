@@ -39,7 +39,9 @@ func _run() -> void:
 	var player := players.get_node(local_id) as CharacterBody3D
 	var start := player.global_position
 	assert(not generator.terrain.data.has_region(Vector2i.ZERO))
-	assert(not world.has_node("CaveManager/Cave"))
+	var manager = world.get_node("CaveManager")
+	for cave in manager.get_children():
+		assert(generator.terrain.data.has_regionp(cave.global_position))
 	var ground: float = generator.get_height_at(start)
 	print("Spawn: ", start, " terrain: ", ground)
 	for i in 150:
@@ -55,15 +57,19 @@ func _run() -> void:
 		return
 	# Return to the entrance, then stream it out and back in.
 	player.set_physics_process(false)
-	player.global_position = Vector3(5, 3, 5)
+	var entrance: Vector3 = manager.GetEntrances()[0]
+	var region: Vector2i = generator.terrain.data.get_region_location(entrance)
+	player.global_position = entrance + Vector3.UP * 3
 	for i in 2:
 		while generator._streaming:
 			await process_frame
-		await generator._stream_around(Vector2i.ZERO)
-		assert(world.has_node("CaveManager/Cave"))
-		assert(generator.terrain.data.get_control_hole(Vector3.ZERO))
+		await generator._stream_around(region)
+		while manager.HasPendingCaves():
+			await process_frame
+		assert(manager.get_children().any(func(c): return c.global_position == entrance))
+		assert(generator.terrain.data.get_control_hole(entrance))
 		if i == 0:
 			generator._unload_distant_regions(Vector2i(15, -1))
-			assert(not generator.terrain.data.has_region(Vector2i.ZERO))
+			assert(not generator.terrain.data.has_region(region))
 	print("DistantSpawnTests: all checks passed.")
 	quit()

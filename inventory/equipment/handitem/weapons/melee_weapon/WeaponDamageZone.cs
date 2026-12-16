@@ -29,7 +29,7 @@ public partial class WeaponDamageZone : Area3D
     {
         _attacker = attacker;
         _weapon = weapon;
-        CollisionMask = weapon is Tool ? 3u | HarvestBatch.StumpLayer : 2u;
+        CollisionMask = weapon is Tool ? 3u | TreeHarvestBatch.StumpLayer : 2u;
     }
 
     public void BeginSwing()

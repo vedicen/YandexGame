@@ -42,6 +42,12 @@ path_desired_distance = 0.45
 target_desired_distance = 0.4
 path_height_offset = -0.8
 path_max_distance = 1.5
+simplify_path = true
+simplify_epsilon = 0.06
+debug_enabled = true
+debug_use_custom = true
+debug_path_custom_color = Color(1, 0.06, 0.65, 1)
+debug_path_custom_point_size = 9.0
 
 [node name="EnemyInventoryManager" type="Node" parent="." index="9" unique_id=693652271]
 script = ExtResource("9_inventory_manager")

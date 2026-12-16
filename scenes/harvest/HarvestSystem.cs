@@ -48,9 +48,8 @@ public partial class HarvestSystem : Node
 
     internal bool Hit(HarvestBatch batch, int attempt, bool stump, Tool tool, Vector3 attacker)
     {
-        var data = batch.Data;
-        if (!Multiplayer.IsServer() || tool.ToolKind != data.RequiredTool || tool.Damage <= 0 ||
-            data.Drop == null || _loaded.GetValueOrDefault(batch.Key) != batch) return false;
+        if (!Multiplayer.IsServer() || tool.ToolKind != batch.RequiredTool || tool.Damage <= 0 ||
+            batch.Drop == null || _loaded.GetValueOrDefault(batch.Key) != batch) return false;
         var key = (batch.Key, attempt);
         var current = _changes.GetValueOrDefault(key) ?? new Change(batch.Key, attempt, Stage.Standing, 0, 0);
         if (current.Stage != (stump ? Stage.Stump : Stage.Standing)) return false;
@@ -60,15 +59,15 @@ public partial class HarvestSystem : Node
         float damage = current.Damage + tool.Damage;
         if (stump)
             Commit(current with { Stage = Stage.Removed, RegrowAt = 0 }, away);
-        else if (damage < data.Health)
+        else if (damage < batch.Health)
             Commit(current with { Damage = damage }, away);
         else
         {
-            double deadline = data.RegrowthDays > 0 ? _elapsed + data.RegrowthDays * EnviromentManager.DayLength : 0;
-            Commit(current with { Stage = data.Stump == null ? Stage.Removed : Stage.Stump,
+            double deadline = batch.RegrowthDays > 0 ? _elapsed + batch.RegrowthDays * EnviromentManager.DayLength : 0;
+            Commit(current with { Stage = batch.Stump == null ? Stage.Removed : Stage.Stump,
                 Damage = 0, RegrowAt = deadline }, away);
-            int count = GD.RandRange(Math.Max(1, data.MinDrop), Math.Max(1, Math.Max(data.MinDrop, data.MaxDrop)));
-            GetParent<NetworkManager>().DropResource(data.Drop, count, position - away * 0.9f + Vector3.Up);
+            int count = GD.RandRange(Math.Max(1, batch.MinDrop), Math.Max(1, Math.Max(batch.MinDrop, batch.MaxDrop)));
+            GetParent<NetworkManager>().DropResource(batch.Drop, count, batch.DropPosition(attempt, away));
         }
         return true;
     }

@@ -84,6 +84,26 @@ max_value = 140.0
 value = 80.0
 suffix = "м"
 
+[node name="CaveSizeRow" type="HBoxContainer" parent="Center/Content/Tabs/World"]
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="Label" type="Label" parent="Center/Content/Tabs/World/CaveSizeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Размер пещер"
+
+[node name="CaveSize" type="OptionButton" parent="Center/Content/Tabs/World/CaveSizeRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "В больших пещерах втрое больше ходов. Ширина тоннелей и размеры комнат одинаковые."
+item_count = 2
+selected = 0
+popup/item_0/text = "Обычные"
+popup/item_0/id = 0
+popup/item_1/text = "Большие"
+popup/item_1/id = 1
+
 [node name="Rules" type="VBoxContainer" parent="Center/Content/Tabs"]
 visible = false
 layout_mode = 2

@@ -11,14 +11,17 @@ func _run() -> void:
 	root.add_child(world)
 	current_scene = world
 	var generator = world.get_node("TerrainGenerator")
+	var manager = world.get_node("CaveManager")
+	manager.Km2PerCave = 0
+	manager.DebugGraph = false
+	generator.set_view_distance_chunks(1)
 	generator.generate_terrain(1538972647)
 	var success: bool = await generator.terrain_generated
 	assert(success)
 	generator.loading_screen.hide()
-	var cave := world.get_node("CaveManager/Cave") as MeshInstance3D
-	var graph := world.get_node_or_null("CaveManager/CaveGraphDebug")
-	if graph:
-		graph.hide()
+	var cave: Node3D = manager.CreateCave(Vector2i.ZERO, Vector3.ZERO, 1538972647, 0)
+	while manager.HasPendingCaves():
+		await process_frame
 	var camera := Camera3D.new()
 	world.add_child(camera)
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL

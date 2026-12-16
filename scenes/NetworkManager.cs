@@ -482,7 +482,7 @@ public partial class NetworkManager : Node3D
 		}
 
 		Vector3 start = SavedSpawnHint(NicknameManager.CurrentNickname);
-		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed, start))
+		if (!await GenerateTerrain(WorldSaveStore.ActiveWorld.Seed, start, WorldSaveStore.ActiveWorld.Rules.LargeCaves))
 		{
 			LogWorldFlow("Host terrain generation failed; closing multiplayer peer.");
 			Multiplayer.MultiplayerPeer?.Close();
@@ -518,7 +518,7 @@ public partial class NetworkManager : Node3D
 		return TerrainGenerator.Call("is_supported_spawn", saved).AsBool() ? saved : Vector3.Zero;
 	}
 
-	private async Task<bool> GenerateTerrain(int seed, Vector3 start)
+	private async Task<bool> GenerateTerrain(int seed, Vector3 start, bool largeCaves)
 	{
 		if (TerrainGenerator == null)
 		{
@@ -532,6 +532,7 @@ public partial class NetworkManager : Node3D
 			? Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks)
 			: GraphicsSettings.DrawDistanceChunks;
 		TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+		GetNode<CaveManager>("CaveManager").LargeCaves = largeCaves;
 		TerrainGenerator.Call("generate_terrain", seed, start);
 		Variant[] result = await ToSignal(TerrainGenerator, "terrain_generated");
 		if (result.Length == 0 || !result[0].AsBool())
@@ -741,10 +742,10 @@ public partial class NetworkManager : Node3D
 		RpcId(1, nameof(SubmitPlayerNickname), NicknameManager.LoadOrCreate());
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private async void ReceiveWorldSeed(int seed, Vector3 start)
+	private async void ReceiveWorldSeed(int seed, Vector3 start, bool largeCaves)
 	{
 		LogWorldFlow($"Client received terrain seed: {seed}.");
-		if (!await GenerateTerrain(seed, start))
+		if (!await GenerateTerrain(seed, start, largeCaves))
 		{
 			LogWorldFlow($"Client terrain generation failed: seed={seed}; closing connection.");
 			Multiplayer.MultiplayerPeer?.Close();
@@ -788,7 +789,8 @@ public partial class NetworkManager : Node3D
 
 		// Reserve the nickname before generation so each peer loads its own saved region.
 		_playerNicknames[senderId] = nickname;
-		RpcId(senderId, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed, SavedSpawnHint(nickname));
+		RpcId(senderId, nameof(ReceiveWorldSeed), WorldSaveStore.ActiveWorld.Seed, SavedSpawnHint(nickname),
+			WorldSaveStore.ActiveWorld.Rules.LargeCaves);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

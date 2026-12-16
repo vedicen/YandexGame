@@ -8,6 +8,7 @@ public partial class EntitySpawnerManager : Node
     [Export(PropertyHint.Range, "1,100,1")] public int LocalLimit { get; set; } = 10;
 
     private NetworkManager _world;
+    private CaveManager _cave;
     private Node3D _enemies;
     private readonly Dictionary<Entity, float> _groundOffsets = new();
     private readonly List<PackedScene> _choices = new();
@@ -19,6 +20,7 @@ public partial class EntitySpawnerManager : Node
     public override void _Ready()
     {
         _world = GetParent<NetworkManager>();
+        _cave = _world.GetNodeOrNull<CaveManager>("CaveManager");
         // Check the final positions after CharacterBody3D.MoveAndSlide().
         ProcessPhysicsPriority = 1;
         _enemies = _world.GetNode<Node3D>("Enemies");
@@ -125,6 +127,9 @@ public partial class EntitySpawnerManager : Node
             Vector3 position = mob.GlobalPosition;
             float height = _world.TerrainGenerator.Call(GetMobFloor, position).AsSingle() + offset;
             if (!float.IsFinite(height) || position.Y > height) continue;
+            // The height map continues above a tunnel. Let the cave's real floor
+            // catch descending agents instead of pulling them up to the surface.
+            if (position.Y < height - 0.1f && _cave?.ContainsTunnel(position) == true) continue;
             if (position.Y < height) mob.GlobalPosition = new Vector3(position.X, height, position.Z);
             if (velocity.Y < 0) mob.Velocity = new Vector3(velocity.X, 0, velocity.Z);
         }

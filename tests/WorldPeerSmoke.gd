@@ -26,6 +26,9 @@ func _run() -> void:
 		menu.ShowSaveSelection()
 		menu.find_child("EmptyButton", true, false).pressed.emit()
 		menu.find_child("WorldSeed", true, false).text = "1843288680"
+		var size := menu.find_child("CaveSize", true, false) as OptionButton
+		assert(size.selected == 0 and size.get_item_text(1) == "Большие")
+		size.select(1)
 		menu.find_child("DayNightCycle", true, false).button_pressed = false
 		menu.CreateWorld()
 	else:
@@ -37,6 +40,7 @@ func _run() -> void:
 	var players = world.get_node("Players")
 	var enemies = world.get_node("Enemies")
 	await generator.terrain_generated
+	assert(world.get_node("CaveManager").LargeCaves, "Cave size must survive join and reload")
 	if args[0] == "reload":
 		await create_timer(0.5).timeout
 		var saved_tree := _tree_body(world)
@@ -67,6 +71,8 @@ func _run() -> void:
 	assert(generator.terrain.collision_target == local_player.get_node("CameraPivot/SpringArm3D/Camera3D"))
 	assert(clock.Seconds == 2300)
 	assert(enemies.get_child(0).is_multiplayer_authority() == host)
+	var regions := world.get_node("WorldNavigation").find_children("*", "NavigationRegion3D", false, false)
+	assert(regions.is_empty() != host, "Only the server should build navigation tiles.")
 	var inventory = local_player.get_node("EquipmentComponent")
 	assert(inventory.Slots.any(func(slot): return slot and slot.Item == preload("res://inventory/items/equips/axe.tres")))
 	var body := _tree_body(world)

@@ -10,11 +10,19 @@ func _run() -> void:
 	root.add_child(world)
 	current_scene = world
 	var generator = world.get_node("TerrainGenerator")
+	var cave = world.get_node("CaveManager")
+	cave.Km2PerCave = 0
+	cave.DebugGraph = false
+	generator.set_view_distance_chunks(1)
 	generator.generate_terrain(1538972647)
 	var success: bool = await generator.terrain_generated
 	assert(success)
+	var instance: Node3D = cave.CreateCave(Vector2i.ZERO, Vector3.ZERO, 1538972647, 0)
+	while cave.HasPendingCaves():
+		await process_frame
 	var camera := Camera3D.new()
 	world.add_child(camera)
+	camera.add_to_group("animated_entities")
 	camera.position = Vector3(5, 2, 0)
 	generator.set_collision_target(camera)
 	for i in 6:
@@ -32,7 +40,6 @@ func _run() -> void:
 				missing += 1
 	print("Missing ground samples: ", missing)
 	assert(missing == 0)
-	var cave = world.get_node("CaveManager")
 	var saved := Vector3(5.269587, -48.266174, -0.14759517)
 	assert(cave.IsBelowEntrance(saved))
 	assert(not cave.IsBelowEntrance(Vector3(0, -3, -4)), "Preserve valid underground saves.")
@@ -53,7 +60,42 @@ func _run() -> void:
 	var ground: float = generator.get_height_at(body.position)
 	print("Player capsule at ", body.position, " ground=", ground, " on floor=", body.is_on_floor())
 	assert(body.is_on_floor() and absf(body.position.y - ground - 1) < 0.1)
-	assert(_count_overlaps(cave.get_node("Cave"), generator.terrain) == 0)
+	var map := camera.get_world_3d().navigation_map
+	var route := NavigationServer3D.map_get_path(map, Vector3(0, 0, 6), Vector3(0, -5, -4), true)
+	print("Cave route: ", route)
+	assert(not route.is_empty() and route[-1].y < -3, "Route must descend through the entrance")
+	var wall := Vector3(12, 0, 10)
+	wall.y = generator.get_height_at(wall)
+	# Cave triangles used to exhaust the shape query before surface obstacles.
+	assert(NavigationServer3D.map_get_closest_point(map, wall).distance_to(wall) < 0.4)
+	var batch := StaticBody3D.new()
+	batch.add_to_group("navigation_trunks")
+	world.add_child(batch)
+	var tree := preload("res://scenes/biomes/forest/forest_tree.tscn").instantiate()
+	var trunk := tree.get_node("CollisionShape3D") as CollisionShape3D
+	var bases: Array[Vector3] = []
+	for x in range(4, 29, 5):
+		for z in range(14, 30, 5):
+			var base := Vector3(x, 0, z)
+			base.y = generator.get_height_at(base)
+			bases.append(base)
+			var owner := batch.create_shape_owner(batch)
+			batch.shape_owner_set_transform(owner, trunk.transform.translated(base))
+			batch.shape_owner_add_shape(owner, trunk.shape)
+	tree.free()
+	assert(world.SpawnBuilding(preload("res://entity/buildings/StoneWall.tscn"), wall, 0.4))
+	for i in 55:
+		await physics_frame
+	var closest := NavigationServer3D.map_get_closest_point(map, wall)
+	print("Wall clearance: ", (closest - wall).slide(Vector3.UP).length())
+	assert((closest - wall).slide(Vector3.UP).length() > 0.5)
+	for base in bases:
+		var distance := NavigationServer3D.map_get_closest_point(map, base).distance_to(base)
+		assert(distance > 1 and distance < 4, "Missing trunk or ground at %s" % base)
+	print("Trunks above cave checked: ", bases.size())
+	for chunk in instance.get_children():
+		if chunk is MeshInstance3D and chunk.mesh:
+			assert(_count_overlaps(chunk, generator.terrain) == 0)
 	world.queue_free()
 	await process_frame
 	print("CaveEntranceTests: all checks passed.")
@@ -74,5 +116,4 @@ func _count_overlaps(mesh: MeshInstance3D, terrain: Terrain3D) -> int:
 		if not terrain.data.get_control_hole(cell) and not terrain.data.get_control_hole(cell + side * spacing) \
 				and not terrain.data.get_control_hole(cell + Vector3(1, 0, 1) * spacing):
 			overlaps += 1
-	print("Cave faces over intact terrain: ", overlaps)
 	return overlaps

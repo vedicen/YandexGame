@@ -31,6 +31,20 @@ func _run() -> void:
 	for i in 45:
 		await physics_frame
 	var blocked := NavigationServer3D.map_get_closest_point(map, axe.position)
+	var checked := 0
+	var missed := 0
+	for id in body.get_shape_owners():
+		var pose := body.global_transform * body.shape_owner_get_transform(id)
+		var base := pose.origin - pose.basis.y * 2.98
+		if base.distance_to(axe.position) > 17:
+			continue
+		checked += 1
+		var closest := NavigationServer3D.map_get_closest_point(map, base)
+		if closest.distance_to(base) < 1:
+			missed += 1
+			print("Missed tree: ", base, " closest: ", closest)
+	print("Trees missed: ", missed, "/", checked)
+	assert(missed == 0)
 	print("Nearest walkable point before chopping: ", blocked, " trunk: ", axe.position)
 	assert(blocked.distance_to(axe.position) > 1.0 and blocked.distance_to(axe.position) < 4.0)
 	axe.ConfigureCombat(actor, preload("res://inventory/items/equips/pickaxe.tres"))

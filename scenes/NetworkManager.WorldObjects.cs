@@ -36,9 +36,19 @@ public partial class NetworkManager
 
 	internal void DropResource(Item item, int count, Vector3 position)
 	{
-		// Terrain3D's dynamic physics only follows the local camera.
-		float height = TerrainGenerator.Call("get_height_at", position).AsSingle();
-		if (float.IsFinite(height)) position.Y = height + 0.08f;
+		// Start at the drop, below any cave roof. Harvest pickups have gravity disabled.
+		const float reach = 4f;
+		using var query = PhysicsRayQueryParameters3D.Create(position, position + Vector3.Down * reach, 1);
+		var hit = GetWorld3D().DirectSpaceState.IntersectRay(query);
+		if (hit.Count > 0)
+			position.Y = hit["position"].AsVector3().Y + 0.08f;
+		else
+		{
+			// Remote surface players can be outside Terrain3D's camera-centred collision area.
+			float height = TerrainGenerator.Call("get_height_at", position).AsSingle();
+			if (height <= position.Y && height >= position.Y - reach)
+				position.Y = height + 0.08f;
+		}
 		var pickup = CreatePickup($"Harvest_{System.Guid.NewGuid():N}", item.ResourcePath, count, position);
 		if (pickup != null) PublishPickup(pickup);
 	}
