@@ -167,7 +167,7 @@ public partial class ContinentalMap : RefCounted
         return heights;
     }
 
-    // Values match BiomeRes.Zone. Include a halo so the shoreline in another
+    // Values match TerrainBiome.Zone. Include a halo so the shoreline in another
     // region paints exactly the same band regardless of streaming order.
     private const byte Land = 0, Ocean = 1, Beach = 2;
     private const int MaxBeach = 30;

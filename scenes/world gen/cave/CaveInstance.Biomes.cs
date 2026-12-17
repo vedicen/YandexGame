@@ -5,10 +5,12 @@ using System.Collections.Generic;
 public partial class CaveInstance
 {
     private readonly record struct Rule(Vector2 Range, int Levels, Entry[] Harvest);
-    private readonly record struct Entry(int Scene, bool Floor, float Chance);
+    private readonly record struct Entry(int Scene, CaveHarvest.Placement Surface, float Chance);
+    private bool _hasCeilingHarvest;
     private readonly List<Rule> _rules = new();
     private readonly List<PackedScene> _scenes = new();
-    private readonly List<CaveBiom> _biomes = new();
+    private readonly record struct Appearance(Texture2D SurfaceTexture, float TextureScale, Color Tint);
+    private readonly List<Appearance> _biomes = new();
     private FastNoiseLite _magma;
     private int _mouthBiome;
 
@@ -16,16 +18,17 @@ public partial class CaveInstance
     private void PrepareBiomes(CaveManager settings)
     {
         _magma = settings.Magma;
-        foreach (var biome in settings.CaveBiomes)
+        foreach (var resource in settings.CaveBiomes)
         {
-            if (biome?.SurfaceTexture == null) continue;
+            var biome = resource.As<Resource>();
+            if (biome == null || biome.Get("surface_texture").As<Texture2D>() is not { } texture) continue;
             if (_rules.Count == 8)
             {
                 GD.PushWarning("Cave material supports up to eight biomes.");
                 break;
             }
             var entries = new List<Entry>();
-            foreach (var spawn in biome.GeneratedStructures)
+            foreach (var spawn in biome.Get("generated_structures").AsGodotArray<CaveHarvest>())
             {
                 if (spawn?.Structure == null || spawn.Chance <= 0) continue;
                 int id = _scenes.IndexOf(spawn.Structure);
@@ -34,10 +37,11 @@ public partial class CaveInstance
                     id = _scenes.Count;
                     _scenes.Add(spawn.Structure);
                 }
-                entries.Add(new(id, spawn.Surface == CaveHarvest.Placement.Floor, spawn.Chance));
+                entries.Add(new(id, spawn.Surface, spawn.Chance));
+                _hasCeilingHarvest |= spawn.Surface == CaveHarvest.Placement.Ceiling;
             }
-            _biomes.Add(biome);
-            _rules.Add(new(biome.MagmaticityRange, biome.AllowedLevels, entries.ToArray()));
+            _biomes.Add(new(texture, biome.Get("texture_scale").AsSingle(), biome.Get("tint").AsColor()));
+            _rules.Add(new(biome.Get("magmaticity_range").AsVector2(), biome.Get("allowed_levels").AsInt32(), entries.ToArray()));
         }
         _mouthBiome = _rules.FindIndex(rule => (rule.Levels & 1) != 0);
         for (int level = 0; level < settings.MaxLevels; level++)

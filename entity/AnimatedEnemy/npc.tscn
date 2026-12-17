@@ -21,6 +21,7 @@ LootPriority = null
 RepairPriority = null
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
+DropOnDeath = 0
 VisualHandItemPosition = null
 VisualHandItemRotationDegrees = null
 VisualHandItemScale = null

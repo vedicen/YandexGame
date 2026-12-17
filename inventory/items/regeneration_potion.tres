@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="RegenerationPotion" format=3]
+
+[ext_resource type="Script" path="res://inventory/using item/RegenerationPotion.cs" id="1"]
+[ext_resource type="PackedScene" path="res://inventory/models/potion.tscn" id="2"]
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Зелье регенерации"
+Description = "Восстанавливает 5 здоровья в секунду в течение 5 секунд."
+Healing = 25.0
+Model = ExtResource("2")
+MaxStackSize = 5
+Rarity = 2

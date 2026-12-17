@@ -6,7 +6,7 @@
 [ext_resource type="Material" path="res://matetials/FlintMaterial.tres" id="4_material"]
 
 [node name="Flint" unique_id=1737821795 instance=ExtResource("1_base")]
-transform = Transform3D(0.22, 0, 0, 0, 0.12, 0, 0, 0, 0.16, 0, 0.06781652, 0)
+transform = Transform3D(0.22, 0, 0, 0, 0.12, 0, 0, 0, 0.16, 0, 0.014542006, 0)
 material_override = ExtResource("4_material")
 mesh = ExtResource("3_mesh")
 Drop = ExtResource("2_flint")

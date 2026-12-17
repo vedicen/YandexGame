@@ -1,0 +1,23 @@
+[gd_resource type="Resource" format=3 uid="uid://c0meia47et8qm"]
+
+[ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/Blueprint.cs" id="1"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2"]
+[ext_resource type="PackedScene" path="res://entity/interact/Workbench.tscn" id="3"]
+[ext_resource type="Resource" uid="uid://8sv2s0abe1lg" path="res://inventory/items/wood.tres" id="4"]
+[ext_resource type="Resource" path="res://inventory/items/stick.tres" id="5"]
+
+[sub_resource type="Resource" id="Logs"]
+script = ExtResource("2")
+Item = ExtResource("4")
+ItemCount = 5
+
+[sub_resource type="Resource" id="Sticks"]
+script = ExtResource("2")
+Item = ExtResource("5")
+ItemCount = 4
+
+[resource]
+script = ExtResource("1")
+DisplayName = "Верстак"
+BuildingScene = ExtResource("3")
+Costs = [SubResource("Logs"), SubResource("Sticks")]

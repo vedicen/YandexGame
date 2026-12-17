@@ -10,6 +10,7 @@ public partial class SettingsMenu : Control
     private bool _rendererChanged;
     private Button _restartButton;
     private bool _drawDistanceDragging;
+    private SpinBox _autosaveMinutes;
 
     public override void _Ready()
     {
@@ -33,6 +34,20 @@ public partial class SettingsMenu : Control
         _drawDistance.DragEnded += OnDrawDistanceDragEnded;
         OnDrawDistanceChanged(_drawDistance.Value);
 
+        var game = GetNode<Control>("Center/Panel/Margin/Content/Tabs/Игра");
+        var autosave = game.GetNode<CheckButton>("Autosave");
+        var row = game.GetNode<Control>("IntervalRow");
+        _autosaveMinutes = row.GetNode<SpinBox>("Minutes");
+        _autosaveMinutes.MaxValue = AutosaveSettings.MaxMinutes;
+        _autosaveMinutes.Value = AutosaveSettings.Current.Minutes;
+        autosave.ButtonPressed = row.Visible = AutosaveSettings.Current.Enabled;
+        autosave.Toggled += enabled =>
+        {
+            row.Visible = enabled;
+            new AutosaveSettings(enabled, (int)_autosaveMinutes.Value).Save();
+        };
+        _autosaveMinutes.ValueChanged += value =>
+            new AutosaveSettings(autosave.ButtonPressed, (int)value).Save();
         GetNode<Button>("Center/Panel/Margin/Content/BackButton").Pressed += Close;
     }
 
@@ -49,6 +64,7 @@ public partial class SettingsMenu : Control
 
     private void Close()
     {
+        _autosaveMinutes.Apply();
         EmitSignal(SignalName.Closed);
         QueueFree();
     }

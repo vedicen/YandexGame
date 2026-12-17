@@ -89,6 +89,12 @@ layout_mode = 2
 min_value = 1.0
 value = 1.0
 
+[node name="Progress" type="ProgressBar" parent="Info"]
+visible = false
+layout_mode = 2
+max_value = 1.0
+step = 0.001
+
 [node name="Reason" type="Label" parent="Info" unique_id=120538318]
 layout_mode = 2
 theme_override_colors/font_color = Color(1, 0.62, 0.52, 1)

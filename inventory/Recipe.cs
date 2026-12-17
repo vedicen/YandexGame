@@ -1,9 +1,16 @@
 using Godot;
 
-[GlobalClass]
-public partial class Recipe : Resource
+internal enum CraftKind { Pocket, Advanced, Smelting }
+
+// Typed snapshot of a BaseCraft resource, shared by the UI and the server.
+internal sealed record Recipe(string ResourcePath, CraftKind Kind, Item Result, int ResultCount,
+    Godot.Collections.Array<Stack> Ingredients, int SmeltingTime)
 {
-    [Export] public Item Result { get; set; }
-    [Export] public int ResultCount { get; set; } = 1;
-    [Export] public Godot.Collections.Array<Stack> Ingredients { get; set; } = new();
+    public bool AvailableAt(CraftStation station) => station switch
+    {
+        Furnace => Kind == CraftKind.Smelting,
+        Workbench => Kind is CraftKind.Pocket or CraftKind.Advanced,
+        null => Kind == CraftKind.Pocket,
+        _ => false
+    };
 }

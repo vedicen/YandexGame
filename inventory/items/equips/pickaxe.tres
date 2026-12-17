@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="Tool" format=3 uid="uid://uk32fbpnsp11"]
+[gd_resource type="Resource" format=3 uid="uid://uk32fbpnsp11"]
 
 [ext_resource type="Script" uid="uid://chegoy31j4lve" path="res://inventory/equipment/handitem/weapons/melee_weapon/Tool.cs" id="1_gdopw"]
 [ext_resource type="PackedScene" uid="uid://05mplcbx84ad" path="res://inventory/equipment/handitem/weapons/melee_weapon/base_pick_axe_scene.tscn" id="1_yvrui"]
@@ -11,4 +11,6 @@ EquipRotationDegrees = Vector3(0, 50, 270)
 DisplayName = "Кирка"
 Description = "Добывает гранит в пещерах."
 Model = ExtResource("1_yvrui")
+MaxStackSize = 1
+Weight = 2.0
 metadata/_custom_type_script = "uid://chegoy31j4lve"

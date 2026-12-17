@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://entity/interact/CraftStation.tscn" id="1"]
+[ext_resource type="Script" path="res://entity/interact/Workbench.cs" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Red"]
+albedo_color = Color(1, 0, 0, 1)
+
+[node name="Workbench" instance=ExtResource("1")]
+script = ExtResource("2")
+interaction_name = "Верстак"
+ApplyGravity = false
+
+[node name="Model" parent="." index="2"]
+material_override = SubResource("Red")

@@ -1,0 +1,15 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://entity/interact/CraftStation.tscn" id="1"]
+[ext_resource type="Script" path="res://entity/interact/Furnace.cs" id="2"]
+
+[sub_resource type="StandardMaterial3D" id="Blue"]
+albedo_color = Color(0, 0, 1, 1)
+
+[node name="Furnace" instance=ExtResource("1")]
+script = ExtResource("2")
+interaction_name = "Печь"
+ApplyGravity = false
+
+[node name="Model" parent="." index="2"]
+material_override = SubResource("Blue")

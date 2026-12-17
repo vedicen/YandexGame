@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using Placement = CaveHarvest.Placement;
 
 public partial class CaveInstance
 {
@@ -19,6 +20,7 @@ public partial class CaveInstance
     {
         if (_rules.Count == 0) return;
         var rng = new Random(_oreSeed ^ 0x47A631);
+        var ceilingRng = new Random(_oreSeed ^ 0x68B723);
         var occupied = new List<Vector3>();
         for (int i = 1; i < _edges.Count; i++)
         {
@@ -31,43 +33,53 @@ public partial class CaveInstance
         for (int i = 0; i < _rooms.Count; i++)
         {
             var side = Vector3.Forward.Rotated(Vector3.Up, rng.NextSingle() * Mathf.Tau);
-            TryPlace(10000 + i * 2, _rooms[i] - _meshOrigin, side);
-            TryPlace(10001 + i * 2, _rooms[i] - _meshOrigin, -side);
+            TryPlace(10000 + i * 2, _rooms[i] - _meshOrigin, side, true);
+            TryPlace(10001 + i * 2, _rooms[i] - _meshOrigin, -side, true);
         }
 
-        void TryPlace(int id, Vector3 start, Vector3 side)
+        void TryPlace(int id, Vector3 start, Vector3 side, bool room = false)
         {
             _cancel.Token.ThrowIfCancellationRequested();
             float roll = rng.NextSingle();
-            if (!Trace(chunks, start, Vector3.Down, Math.Max(_roomHalf.Y, TunnelRadius) + 1,
+            float reach = Math.Max(_roomHalf.Y, TunnelRadius) + 1;
+            if (_hasCeilingHarvest)
+            {
+                // Offset the two room rays so they don't hit the same ceiling point.
+                var above = room ? start + side * (Math.Min(_roomHalf.X, _roomHalf.Z) * 0.6f) : start;
+                if (Trace(chunks, above, Vector3.Up, reach, out var ceiling, out var ceilingNormal)
+                    && ceilingNormal.Y < -0.55f)
+                    Place(id, ceiling, ceilingNormal, Placement.Ceiling, ceilingRng.NextSingle());
+            }
+            if (!Trace(chunks, start, Vector3.Down, reach,
                     out var floor, out var floorNormal)) return;
-            Place(id, floor, floorNormal, true, roll);
+            Place(id, floor, floorNormal, Placement.Floor, roll);
             var origin = floor + Vector3.Up * 1.15f;
             if (!Trace(chunks, origin, side, _roomHalf.Length() + TunnelRadius,
                     out var wall, out var normal) || Math.Abs(normal.Y) > 0.55f) return;
-            Place(id, wall + normal * 0.1f, normal, false, roll);
+            Place(id, wall + normal * 0.1f, normal, Placement.Wall, roll);
         }
 
-        void Place(int id, Vector3 center, Vector3 normal, bool floor, float roll)
+        void Place(int id, Vector3 center, Vector3 normal, Placement surface, float roll)
         {
             var p = center + _meshOrigin;
             int level = Math.Clamp(Mathf.RoundToInt((_firstY - p.Y) / _levelDepth), 0, _levelStarts.Count - 1);
             int biome = SelectBiome(level, MagmaAt(p));
             if (biome < 0 || occupied.Exists(v => v.DistanceSquaredTo(center) < 4)) return;
             // Separate RNG so adding harvest rules cannot move later attempts.
-            var extra = new Random(_oreSeed ^ (id * 83492791) ^ (floor ? 179 : 937));
+            int salt = surface switch { Placement.Floor => 179, Placement.Ceiling => 367, _ => 937 };
+            var extra = new Random(_oreSeed ^ (id * 83492791) ^ salt);
             int selected = -1, matches = 0;
             foreach (var entry in _rules[biome].Harvest)
             {
-                if (entry.Floor != floor) continue;
+                if (entry.Surface != surface) continue;
                 if (roll < entry.Chance && extra.Next(++matches) == 0) selected = entry.Scene;
                 roll = extra.NextSingle();
             }
             if (selected < 0) return;
             if (!_deposits.TryGetValue(selected, out var batch)) _deposits[selected] = batch = new();
             // Both types of harvest batch binary-search attempt IDs. A scene
-            // may appear on both the floor and walls of the same cave.
-            int attempt = floor ? 20000 + id : id;
+            // may appear on multiple surfaces of the same cave.
+            int attempt = (int)surface * 20000 + id;
             int index = ~batch.Ids.BinarySearch(attempt);
             batch.Ids.Insert(index, attempt);
             batch.Positions.Insert(index, center);

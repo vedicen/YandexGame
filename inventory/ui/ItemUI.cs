@@ -17,6 +17,7 @@ public partial class ItemUI : PanelContainer
     private bool _hotbarPreview;
     private Recipe _recipe;
     internal Recipe Recipe => _recipe;
+    internal CraftStation Station { get; private set; }
     internal int MaxCrafts { get; private set; }
     internal InventoryService.Requirement[] Costs { get; private set; }
     internal event System.Action<ItemUI> RecipeSelected;
@@ -30,10 +31,11 @@ public partial class ItemUI : PanelContainer
         style.BgColor = selected ? new Color("23415b") : new Color("182331");
     }
 
-    internal void BindRecipe(Player player, Recipe recipe)
+    internal void BindRecipe(Player player, Recipe recipe, CraftStation station)
     {
         Player = player;
         _recipe = recipe;
+        Station = station;
     }
 
     public void Bind(Player player, InventoryComponent inventory, int index, bool tradeMode = false)
@@ -104,7 +106,7 @@ public partial class ItemUI : PanelContainer
         int count = _recipe?.ResultCount ?? (_isTradeOffer ? 1 : slot.ItemCount);
         if (_recipe != null)
         {
-            MaxCrafts = InventoryService.MaxCrafts(Player.Inventory, _recipe, out var costs);
+            MaxCrafts = InventoryService.Instance.MaxCrafts(Player.Inventory, _recipe, Station, out var costs);
             Costs = costs;
             SetSelected(_selected);
             TooltipText = "";
@@ -160,6 +162,7 @@ public partial class ItemUI : PanelContainer
             return;
         if (_recipe != null)
         {
+            if (Station is Furnace { Occupied: true }) return;
             if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left or MouseButton.Right })
             {
                 RecipeSelected?.Invoke(this);

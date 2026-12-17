@@ -1,0 +1,26 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://entity/interact/Interact_Obj.tscn" id="1"]
+[ext_resource type="PackedScene" path="res://entity/components/health_component.tscn" id="2"]
+
+[sub_resource type="BoxShape3D" id="Box"]
+size = Vector3(1.2, 1.2, 1.2)
+
+[sub_resource type="BoxMesh" id="Cube"]
+size = Vector3(1.2, 1.2, 1.2)
+
+[node name="CraftStation" instance=ExtResource("1")]
+ApplyGravity = false
+
+[node name="CollisionShape3D" parent="." index="0"]
+position = Vector3(0, 0.6, 0)
+shape = SubResource("Box")
+
+[node name="Model" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0.6, 0)
+mesh = SubResource("Cube")
+
+[node name="Pivot" type="Node3D" parent="."]
+
+[node name="HealthComponent" parent="." instance=ExtResource("2")]
+MaxHealth = 100.0

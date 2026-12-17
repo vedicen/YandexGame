@@ -16,6 +16,7 @@ public partial class InventoryUI : CanvasLayer
     private ScrollContainer _craftScroll;
     private GridContainer _recipes;
     private CraftDetails _details;
+    private CraftStation _station;
     private Label _title;
     private HBoxContainer _grids;
     private Control _equipmentColumn;
@@ -100,10 +101,10 @@ public partial class InventoryUI : CanvasLayer
     {
         if (_recipes.GetChildCount() == 0 && InventoryService.Instance != null)
         {
-            foreach (var recipe in InventoryService.Instance.Recipes.OrderBy(r => r.Result.DisplayName))
+            foreach (var recipe in InventoryService.Instance.RecipesAt(_station).OrderBy(r => r.Result.DisplayName))
             {
                 var cell = ItemScene.Instantiate<ItemUI>();
-                cell.BindRecipe(Player, recipe);
+                cell.BindRecipe(Player, recipe, _station);
                 cell.RecipeSelected += _details.SelectRecipe;
                 _recipes.AddChild(cell);
             }
@@ -112,10 +113,33 @@ public partial class InventoryUI : CanvasLayer
         foreach (ItemUI cell in _recipes.GetChildren())
         {
             cell.RefreshDisplay();
+            if (_station is Furnace { Occupied: true } oven && oven.State.Recipe == cell.Recipe.ResourcePath)
+                _details.SelectRecipe(cell);
             if (cell.MaxCrafts > 0) _recipes.MoveChild(cell, ready++);
         }
         _details.RefreshSelection();
-        _title.Text = $"Доступно: {ready} из {_recipes.GetChildCount()}   •   ЛКМ / ПКМ — выбрать рецепт";
+        string title = _station == null ? "" : $"{_station.interaction_name} • ";
+        _title.Text = _station is Furnace { Occupied: true } furnace
+            ? title + (furnace.State.Remaining <= 0 ? "Партия готова" : "Идёт плавка • можно закрыть окно")
+            : title + $"Доступно: {ready} из {_recipes.GetChildCount()}   •   ЛКМ / ПКМ — выбрать рецепт";
+    }
+
+    internal void OpenStation(CraftStation station)
+    {
+        Open(null);
+        SetStation(station);
+        _tabs.CurrentTab = 1;
+        _tabs.Hide();
+    }
+
+    private void SetStation(CraftStation station)
+    {
+        if (ReferenceEquals(_station, station)) return;
+        if (_station is Furnace previous && IsInstanceValid(previous)) previous.Changed -= MarkDirty;
+        _station = station;
+        if (station is Furnace furnace) furnace.Changed += MarkDirty;
+        _details.ClearSelection();
+        ClearChildren(_recipes);
     }
     private void UpdateEquipmentSlot() => BindEquipmentSlots();
 
@@ -136,6 +160,7 @@ public partial class InventoryUI : CanvasLayer
 
     public void OpenTrading(TradingStand stand)
     {
+        SetStation(null);
         UnsubscribeFromOpenInventories();
         _chest = null;
         _tradingStand = stand;
@@ -154,6 +179,7 @@ public partial class InventoryUI : CanvasLayer
 
     public void Open(Chest chest)
     {
+        SetStation(null);
         UnsubscribeFromOpenInventories();
         _chest = chest;
         _tradingStand = null;
@@ -179,6 +205,7 @@ public partial class InventoryUI : CanvasLayer
 
     public void Close()
     {
+        SetStation(null);
         UnsubscribeFromOpenInventories();
         _chest = null;
         _tradingStand = null;
@@ -187,6 +214,7 @@ public partial class InventoryUI : CanvasLayer
 
     public override void _ExitTree()
     {
+        if (_station is Furnace furnace && IsInstanceValid(furnace)) furnace.Changed -= MarkDirty;
         if (Player != null && GodotObject.IsInstanceValid(Player))
         {
             Player.Inventory.Changed -= MarkDirty;
@@ -198,6 +226,12 @@ public partial class InventoryUI : CanvasLayer
 
     public override void _Process(double delta)
     {
+        if (_station != null && (!IsInstanceValid(_station) || !_station.IsInsideTree() ||
+            Player.GlobalPosition.DistanceTo(_station.GlobalPosition) > 3.5f))
+        {
+            Player.CloseInventory();
+            return;
+        }
         if (!_dirty || !_root.Visible || GetViewport().GuiIsDragging()) return;
         _dirty = false;
         if (_craftScroll.Visible) RefreshRecipes();

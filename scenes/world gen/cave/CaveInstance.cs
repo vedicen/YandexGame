@@ -14,6 +14,115 @@ public partial class CaveInstance
     private float _levelY, _band, _levelDepth, _firstY;
     public int[] GetLevelStarts() => _levelStarts.ToArray();
 
+    // Reserve room for the widest branch plus a solid voxel between tunnels.
+    private float Clearance => TunnelRadius * (1 + Mathf.Clamp(_settings.MaxWidthScale, 1, 2)) + TunnelCellSize;
+
+    // Test the swept path, not just its endpoints: a winding edge can cross
+    // the ramp and come back out on the other side. Only the junction at the
+    // far end of the landing may open onto a branch.
+    private bool ClearsDescents(Vector3[] path)
+    {
+        float gap = Clearance;
+        foreach (int index in _levelStarts)
+        {
+            var ramp = _edges[index];
+            bool joins = path[0] == ramp[^1];
+            var forward = (ramp[^1] - ramp[^2]).Slide(Vector3.Up).Normalized();
+            for (int i = 1; i < path.Length; i++)
+            {
+                var span = new CaveSegment(path[i - 1], path[i]);
+                if (joins && (path[i] - ramp[^1]).Dot(forward) < 0) return false;
+                for (int j = 1; j < ramp.Length; j++)
+                {
+                    if (joins && j == ramp.Length - 1 && ramp[j].Y == ramp[j - 1].Y) continue;
+                    if (Math.Min(path[i].Y, path[i - 1].Y) > Math.Max(ramp[j].Y, ramp[j - 1].Y) + gap ||
+                        Math.Max(path[i].Y, path[i - 1].Y) < Math.Min(ramp[j].Y, ramp[j - 1].Y) - gap) continue;
+                    if (TooClose(span, ramp[j - 1], ramp[j], gap + RampExtra(index, j))) return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static bool TooClose(CaveSegment span, Vector3 a, Vector3 b, float gap)
+    {
+        // Samples at most 1 m apart; half a sample of padding covers the gaps.
+        int steps = Math.Max(1, Mathf.CeilToInt(a.DistanceTo(b)));
+        float limit = (gap + 0.5f) * (gap + 0.5f);
+        for (int i = 0; i <= steps; i++)
+            if (span.DistanceSquared(a.Lerp(b, (float)i / steps)) < limit) return true;
+        return false;
+    }
+
+    private readonly Dictionary<int, float[]> _rampWidths = new();
+
+    private float RampExtra(int edge, int segment)
+    {
+        if (!_rampWidths.TryGetValue(edge, out var widths)) return 0;
+        return WidthExtra(widths, segment);
+    }
+
+    private float WidthExtra(float[] widths, int segment) =>
+        TunnelRadius * (Math.Max(1, Math.Max(widths[segment - 1], widths[segment])) - 1);
+
+    // Integrate heading rather than adding lateral offsets to a straight ramp.
+    // Every step has the same grade and length regardless of how much it turns.
+    private Vector3[] WindingRamp(Vector3 tip, Vector3 heading, float drop, float angle,
+        RandomNumberGenerator rng, out float[] widths)
+    {
+        float run = drop / Mathf.Tan(angle);
+        int steps = Mathf.CeilToInt(run);
+        var path = new Vector3[steps + 3];
+        widths = new float[path.Length];
+        Array.Fill(widths, 1f);
+        path[0] = tip;
+        path[1] = tip + heading * _settings.LeadLength;
+        float turn = Mathf.Clamp(_settings.CurveAmount / 5f, 0, 1.4f) * rng.RandfRange(0.55f, 0.9f);
+        float phase = rng.RandfRange(0, Mathf.Tau);
+        float waves = rng.RandfRange(1.0f, 1.55f);
+        float widthPhase = rng.RandfRange(0, Mathf.Tau);
+        float widthWaves = rng.RandfRange(1.4f, 2.2f);
+        float narrow = Math.Clamp(_settings.MinWidthScale, 0.78f, 1);
+        float wide = Math.Clamp(_settings.MaxWidthScale, 1, 1.5f);
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = (float)i / steps;
+            float fade = Mathf.SmoothStep(0, 0.22f, Math.Min(t, 1 - t));
+            float yaw = turn * fade * Mathf.Sin(phase + t * waves * Mathf.Tau);
+            path[i + 1] = path[i] + heading.Rotated(Vector3.Up, yaw) * (run / steps);
+            path[i + 1].Y = tip.Y - drop * t;
+            float pulse = Mathf.Sin(widthPhase + t * widthWaves * Mathf.Tau);
+            widths[i + 1] = 1 + fade * pulse * (pulse > 0 ? wide - 1 : 1 - narrow);
+        }
+        path[^1] = path[^2] + heading * _settings.LandingLength;
+        return path;
+    }
+
+    private bool ClearRamp(Vector3[] path, float[] widths)
+    {
+        // The lead connects to the existing junction. Check the actual curved
+        // corridor and its widest cross section from there to the landing.
+        float clearance = Clearance;
+        for (int j = 2; j < path.Length; j++)
+        {
+            var ramp = new CaveSegment(path[j - 1], path[j]);
+            float extra = WidthExtra(widths, j);
+            float gap = clearance + extra;
+            foreach (var edge in _edges)
+                for (int i = 1; i < edge.Length; i++)
+                {
+                    if (Math.Min(edge[i - 1].Y, edge[i].Y) > ramp.Start.Y + gap) continue;
+                    if (TooClose(ramp, edge[i - 1], edge[i], gap)) return false;
+                }
+            foreach (var room in _rooms)
+            {
+                float radius = _roomHalf.Length() + TunnelRadius + TunnelCellSize + extra;
+                if (ramp.DistanceSquared(room) < radius * radius) return false;
+            }
+        }
+        return true;
+    }
+
     private IEnumerable<bool> BuildLevels(Vector3 first, Vector3 forward, int seed, float angle,
         RandomNumberGenerator rng)
     {
@@ -22,6 +131,7 @@ public partial class CaveInstance
         _band = _levelDepth * 0.22f;
         // Isolate progression rolls from branch, room and loot RNG.
         using var rolls = new RandomNumberGenerator { Seed = (uint)seed ^ 0x915BEC42u };
+        using var bends = new RandomNumberGenerator { Seed = (uint)seed ^ 0xC76145E3u };
         int limit = Math.Clamp(_settings.MaxLevels, 1, 3);
         for (int level = 0; level < limit; level++)
         {
@@ -64,11 +174,11 @@ public partial class CaveInstance
                 for (int attempt = 0; attempt < 12; attempt++)
                 {
                     var heading = direction.Rotated(Vector3.Up, attempt * 2.399963f);
-                    var end = tip + heading * (drop / Mathf.Tan(angle)) + Vector3.Down * drop;
-                    var slope = SampleCurve(tip, tip.Lerp(end, 0.5f), end, Mathf.CeilToInt(tip.DistanceTo(end)));
-                    if (!Underground(slope)) continue;
-                    _edges.Add(slope);
-                    first = end;
+                    var path = WindingRamp(tip, heading, drop, angle, bends, out var widths);
+                    if (!ClearRamp(path, widths) || !ClearsDescents(path) || !Underground(path, widths)) continue;
+                    _rampWidths.Add(_edges.Count, widths);
+                    _edges.Add(path);
+                    first = path[^1];
                     forward = heading;
                     connected = true;
                     break;
@@ -85,7 +195,14 @@ public partial class CaveInstance
         static float Ease(float t) => Mathf.SmoothStep(0, 1, Math.Clamp(t, 0, 1));
 
         // Keep the entrance cut and the common cross-section at junctions.
-        _segments.AddRange(_entranceSegments);
+        foreach (int index in _levelStarts)
+        {
+            var ramp = _edges[index];
+            _rampWidths.TryGetValue(index, out var profile);
+            for (int i = 1; i < ramp.Length; i++)
+                _segments.Add(new CaveSegment(ramp[i - 1], ramp[i], profile?[i - 1] ?? 1, profile?[i] ?? 1,
+                    index == 0 ? 0 : TunnelRadius));
+        }
         using var rng = new RandomNumberGenerator { Seed = (uint)seed ^ 0x71DA35B9u };
         float narrow = Math.Clamp(_settings.MinWidthScale, 0.7f, 1);
         float wide = Math.Clamp(_settings.MaxWidthScale, 1, 2);
@@ -97,6 +214,7 @@ public partial class CaveInstance
                 ? (first == narrow ? wide : narrow) : first;
             first = Mathf.Lerp(1, first, rng.RandfRange(0.55f, 1));
             second = Mathf.Lerp(1, second, rng.RandfRange(0.55f, 1));
+            if (_levelStarts.Contains(edge)) continue;
             var widths = new float[path.Length];
             for (int i = 0; i < path.Length; i++)
             {
@@ -159,7 +277,7 @@ public partial class CaveInstance
             if ((end - _meshOrigin).Slide(Vector3.Up).Length() > CaveManager.LargeReach ||
                 tips.Exists(p => (p - end).Slide(Vector3.Up).LengthSquared() < 100)) continue;
             var path = WindingPath(start, end, rng);
-            if (!Underground(path)) continue;
+            if (!ClearsDescents(path) || !Underground(path)) continue;
             _edges.Add(path);
             tips.Add(end);
         }
@@ -179,6 +297,17 @@ public partial class CaveInstance
 
     private bool CanPlaceRoom(Vector3 end, Vector3 center)
     {
+        float radius = _roomHalf.Length() + TunnelRadius + TunnelCellSize;
+        foreach (int index in _levelStarts)
+        {
+            var ramp = _edges[index];
+            for (int i = 1; i < ramp.Length; i++)
+            {
+                float gap = radius + RampExtra(index, i);
+                if (new CaveSegment(ramp[i - 1], ramp[i]).DistanceSquared(center) < gap * gap)
+                    return false;
+            }
+        }
         if (!HasCover(center - _roomHalf, center + _roomHalf)) return false;
         foreach (var other in _rooms)
         {

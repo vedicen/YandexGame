@@ -75,18 +75,21 @@ public partial class NetworkManager
 		{
 			Node3D building = entry.Value;
 			if (!GodotObject.IsInstanceValid(building) || building.IsQueuedForDeletion() ||
-				string.IsNullOrEmpty(_buildingScenePaths.GetValueOrDefault(entry.Key)))
+				!_buildingScenePaths.TryGetValue(entry.Key, out string scenePath) || string.IsNullOrEmpty(scenePath))
 				continue;
 
+			Vector3 position = building.GlobalPosition;
+			var health = building is Entity entity ? entity.Health : building.GetNodeOrNull<HealthComponent>("HealthComponent");
 			WorldSaveStore.BuildingData savedBuilding = new()
 			{
 				Name = entry.Key,
-				ScenePath = _buildingScenePaths[entry.Key],
-				X = building.GlobalPosition.X,
-				Y = building.GlobalPosition.Y,
-				Z = building.GlobalPosition.Z,
+				ScenePath = scenePath,
+				Furnace = building is Furnace furnace ? furnace.State with { } : null,
+				X = position.X,
+				Y = position.Y,
+				Z = position.Z,
 				RotationY = building.GlobalRotation.Y,
-				Health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1
+				Health = health?.CurrentHealth ?? -1
 			};
 			savedBuildings.Add(savedBuilding);
 		}
@@ -112,6 +115,7 @@ public partial class NetworkManager
 
 		Node3D building = CreateBuilding(scene, savedBuilding.Name,
 			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY);
+		if (building is Furnace furnace) furnace.Apply(savedBuilding.Furnace);
 		if (building != null && savedBuilding.Health >= 0)
 			building.GetNodeOrNull<HealthComponent>("HealthComponent")?
 				.SetReplicatedHealth(savedBuilding.Health);

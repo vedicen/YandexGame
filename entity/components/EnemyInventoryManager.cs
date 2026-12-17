@@ -53,7 +53,7 @@ public partial class EnemyInventoryManager : Node
         int freeSlot = FindFreeInventorySlot(inventory);
         if (shouldEquip && freeSlot >= 0)
         {
-            inventory.Slots[freeSlot] = new Stack { Item = weapon, ItemCount = 1 };
+            inventory.Slots[freeSlot] = new Stack { Item = weapon, ItemCount = 1, Collected = 1 };
             inventory.NotifyChanged();
 
             if (!_owner.TryEquipWeaponFromInventory(freeSlot))
@@ -71,7 +71,7 @@ public partial class EnemyInventoryManager : Node
         if (freeSlot < 0)
             return false;
 
-        inventory.Slots[freeSlot] = new Stack { Item = weapon, ItemCount = 1 };
+        inventory.Slots[freeSlot] = new Stack { Item = weapon, ItemCount = 1, Collected = 1 };
         inventory.NotifyChanged();
         pickup.Slot.ItemCount--;
         return true;
@@ -161,14 +161,14 @@ public partial class EnemyInventoryManager : Node
     {
         InventoryComponent inventory = _owner.Inventory;
         EquipmentComponent equipment = _owner.Equipment;
-        if (equipment?.Valid(0) != true || equipment.Slots[0]?.Item is not Weapon weapon)
+        if (equipment?.Valid(0) != true || equipment.Slots[0]?.Item is not Weapon)
             return false;
 
         int freeSlot = FindFreeInventorySlot(inventory);
         if (freeSlot < 0)
             return false;
 
-        inventory.Slots[freeSlot] = new Stack { Item = weapon, ItemCount = equipment.Slots[0].ItemCount };
+        inventory.Slots[freeSlot] = equipment.Slots[0];
         equipment.Slots[0] = null;
         inventory.NotifyChanged();
         return true;

@@ -115,6 +115,32 @@ min_value = 1.0
 max_value = 16.0
 value = 1.0
 
+[node name="Игра" type="VBoxContainer" parent="Center/Panel/Margin/Content/Tabs" unique_id=1972774394]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 14
+metadata/_tab_index = 1
+
+[node name="Autosave" type="CheckButton" parent="Center/Panel/Margin/Content/Tabs/Игра" unique_id=965404743]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "Автосохранение"
+
+[node name="IntervalRow" type="HBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Игра" unique_id=2059635392]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Center/Panel/Margin/Content/Tabs/Игра/IntervalRow" unique_id=742634856]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Интервал автосохранения"
+
+[node name="Minutes" type="SpinBox" parent="Center/Panel/Margin/Content/Tabs/Игра/IntervalRow" unique_id=255279486]
+custom_minimum_size = Vector2(150, 40)
+layout_mode = 2
+min_value = 1.0
+value = 1.0
+suffix = "мин"
+
 [node name="BackButton" type="Button" parent="Center/Panel/Margin/Content" unique_id=1915194611]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2

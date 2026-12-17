@@ -36,14 +36,14 @@ func _run() -> void:
 	night.AllBiomes = true
 	night.StartTime = 1800
 	night.EndTime = 599
-	assert(night.Matches(BiomeRes.Biome.FOREST, 2300))
-	assert(night.Matches(BiomeRes.Biome.DESERT, 200))
-	assert(not night.Matches(BiomeRes.Biome.FIELD, 1200))
+	assert(night.Matches(TerrainBiome.Biome.FOREST, 2300))
+	assert(night.Matches(TerrainBiome.Biome.DESERT, 200))
+	assert(not night.Matches(TerrainBiome.Biome.FIELD, 1200))
 	var filtered = night.duplicate()
 	filtered.AllBiomes = false
-	filtered.Biomes = BiomeRes.Biome.FIELD | BiomeRes.Biome.DESERT
-	assert(filtered.Matches(BiomeRes.Biome.FIELD, 0))
-	assert(not filtered.Matches(BiomeRes.Biome.FOREST, 0))
+	filtered.Biomes = TerrainBiome.Biome.FIELD | TerrainBiome.Biome.DESERT
+	assert(filtered.Matches(TerrainBiome.Biome.FIELD, 0))
+	assert(not filtered.Matches(TerrainBiome.Biome.FOREST, 0))
 	var registered := []
 	for i in spawner.get_spawnable_scene_count():
 		registered.append(spawner.get_spawnable_scene(i))
@@ -128,6 +128,6 @@ func _check_surface(generator) -> void:
 	var maps: Dictionary = generator._create_region_maps(Vector2i.ZERO, generator._surface, generator._biomes)
 	terrain.data.import_images([maps.heightmap, maps.controlmap, null], Vector3.ZERO, 0.0, 150.0)
 	var local: Vector2 = generator.get_spawn_surface(point)
-	assert(local.y != BiomeRes.Biome.NONE)
+	assert(local.y != TerrainBiome.Biome.NONE)
 	assert(is_equal_approx(local.x, terrain.data.get_height(point)))
 	assert(local.is_equal_approx(remote), "Remote sampling must match imported Terrain3D data.")

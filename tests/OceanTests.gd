@@ -121,7 +121,7 @@ func _check_high_shore(generator) -> void:
 func _check_biomes(generator, coast: Vector3) -> void:
 	var data: Terrain3DData = generator.terrain.data
 	var reference: Image = generator.biome_resources[0].surface_texture.get_image()
-	for biome: BiomeRes in generator.biome_resources:
+	for biome: TerrainBiome in generator.biome_resources:
 		var image := biome.surface_texture.get_image()
 		assert(image.get_size() == reference.get_size())
 		assert(image.get_format() == reference.get_format())
@@ -132,21 +132,27 @@ func _check_biomes(generator, coast: Vector3) -> void:
 		assert(crossing.x <= coast.x + 32)
 	for dx in range(-15, 15):
 		var id := data.get_control_base_id(crossing + Vector3.RIGHT * dx)
-		assert(generator.biome_resources[id].biome == BiomeRes.Biome.BEACH)
+		assert(generator.biome_resources[id].biome == TerrainBiome.Biome.BEACH)
 	var totals := [0, 0, 0]
 	var blended := 0
 	for region in generator._biome_nodes.values():
 		for x in range(0, 256, 8):
 			for z in range(0, 256, 8):
 				var p: Vector3 = region.position + Vector3(x, 0, z)
-				var biome: BiomeRes = generator.biome_resources[data.get_control_base_id(p)]
+				var biome: TerrainBiome = generator.biome_resources[data.get_control_base_id(p)]
 				var blend := data.get_control_blend(p)
 				if blend > 0.0:
-					assert(blend <= 0.5 and data.get_control_overlay_id(p) != data.get_control_base_id(p))
-					blended += 1
+					var overlay := data.get_control_overlay_id(p)
+					assert(overlay != data.get_control_base_id(p))
+					if overlay == generator._caves.EntranceTextureId:
+						# Cave rims can fully cover the underlying terrain.
+						assert(blend <= 1.0 and biome.zone != TerrainBiome.Zone.OCEAN)
+					else:
+						assert(blend <= 0.5)
+						blended += 1
 				totals[biome.zone] += 1
-				if biome.zone != BiomeRes.Zone.BEACH:
-					assert((data.get_height(p) < 0) == (biome.zone == BiomeRes.Zone.OCEAN))
+				if biome.zone != TerrainBiome.Zone.BEACH:
+					assert((data.get_height(p) < 0) == (biome.zone == TerrainBiome.Zone.OCEAN))
 				if x == 0 and z % 64 == 0:
 					assert(generator._surface.ZoneAt(p.x, p.z) == biome.zone)
 	assert(not totals.has(0))

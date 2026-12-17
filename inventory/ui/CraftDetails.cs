@@ -8,6 +8,7 @@ public partial class CraftDetails : PanelContainer
     private Node3D _pivot;
     private HSlider _amount;
     private Button _create;
+    private ProgressBar _progress;
 
     public override void _Ready()
     {
@@ -15,8 +16,16 @@ public partial class CraftDetails : PanelContainer
         _pivot = _info.GetNode<Node3D>("Preview/View/Pivot");
         _amount = _info.GetNode<HSlider>("Amount");
         _create = _info.GetNode<Button>("Create");
+        _progress = _info.GetNode<ProgressBar>("Progress");
         _amount.ValueChanged += _ => UpdateOrder();
         _create.Pressed += Create;
+    }
+
+    internal void ClearSelection()
+    {
+        _selected = null;
+        _info.Hide();
+        GetNode<Label>("Empty").Show();
     }
 
     internal void SelectRecipe(ItemUI cell)
@@ -50,6 +59,15 @@ public partial class CraftDetails : PanelContainer
     internal void RefreshSelection()
     {
         if (_selected == null) return;
+        bool busy = _selected.Station is Furnace { Occupied: true };
+        _amount.Visible = !busy;
+        _progress.Visible = busy;
+        _info.GetNode<RichTextLabel>("Costs").Visible = !busy;
+        if (busy)
+        {
+            RefreshFurnace((Furnace)_selected.Station);
+            return;
+        }
         int max = _selected.MaxCrafts;
         _amount.MaxValue = Math.Max(1, max);
         _amount.Editable = max > 1;
@@ -63,15 +81,17 @@ public partial class CraftDetails : PanelContainer
 
     private void UpdateOrder()
     {
+        if (_selected == null) return;
         int count = (int)_amount.Value;
         var costs = _info.GetNode<RichTextLabel>("Costs");
         costs.Clear();
         foreach (var cost in _selected.Costs)
         {
-            int needed = cost.Needed * count;
+            int needed = cost.Total(count);
             if (costs.GetParsedText().Length > 0) costs.Newline();
             costs.PushColor(needed > cost.Owned ? new Color("ff9985") : new Color("96e0c3"));
-            costs.AddText($"{cost.Item.DisplayName}    {needed} / {cost.Owned}");
+            string fuel = cost.Seconds > 0 ? $"  (запас: {cost.Credit} с)" : "";
+            costs.AddText($"{cost.Item.DisplayName}    {needed} / {cost.Owned}{fuel}");
             costs.Pop();
         }
         _info.GetNode<Label>("Quantity").Text =
@@ -85,16 +105,41 @@ public partial class CraftDetails : PanelContainer
         };
         reason.Visible = reason.Text.Length > 0;
         _create.Disabled = reason.Visible;
+        _create.Text = _selected.Station is Furnace
+            ? $"Переплавить • {count * _selected.Recipe.SmeltingTime} с" : "Создать";
+    }
+
+    private void RefreshFurnace(Furnace furnace)
+    {
+        var state = furnace.State;
+        int perBatch = _selected.Recipe.ResultCount;
+        int output = furnace.Available * perBatch;
+        bool ready = output > 0;
+        _progress.Value = 1 - state.Remaining / state.Duration;
+        _info.GetNode<Label>("Quantity").Text =
+            $"Выплавлено: {furnace.Completed * perBatch} из {state.Count * perBatch}  •  Топливо: {state.Fuel} с";
+        var reason = _info.GetNode<Label>("Reason");
+        reason.Visible = ready && !_selected.Player.Inventory.CanAdd(_selected.Recipe.Result, output);
+        reason.Text = "Нет места в рюкзаке";
+        _create.Text = ready ? $"Забрать × {output}" : $"Осталось: {Math.Ceiling(state.Remaining)} с";
+        _create.Disabled = !ready || reason.Visible;
     }
 
     private void Create()
     {
-        if (_selected != null && !_create.Disabled)
-            InventoryService.Instance?.Send("craft", _selected.Player, _selected.Recipe.ResourcePath, (int)_amount.Value);
+        if (_selected == null || _create.Disabled) return;
+        var station = _selected.Station;
+        if (station != null && (!IsInstanceValid(station) || !station.IsInsideTree())) return;
+        string action = _progress.Visible ? "collect_smelt" : "craft";
+        InventoryService.Instance?.Send(action, _selected.Player, _selected.Recipe.ResourcePath,
+            (int)_amount.Value, station?.GetPath().ToString() ?? "");
     }
 
     public override void _Process(double delta)
     {
-        if (_info.IsVisibleInTree()) _pivot.RotateY((float)delta * 0.65f);
+        if (!_info.IsVisibleInTree()) return;
+        _pivot.RotateY((float)delta * 0.65f);
+        if (_progress.Visible && _selected?.Station is Furnace { Occupied: true } furnace)
+            RefreshFurnace(furnace);
     }
 }

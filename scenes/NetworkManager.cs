@@ -29,6 +29,10 @@ public partial class NetworkManager : Node3D
 	private readonly HashSet<long> _worldReadyPeers = new();
 	private long _nextBuildingId;
 	private bool _worldInitialized;
+	private float _seaLevel;
+	private AutosaveSettings _autosaveSettings;
+	private double _autosaveElapsed;
+	private Task<string> _autosaveWrite;
 	private bool _returningToMenu;
 	private int _serverDrawDistanceChunks = GraphicsSettings.MaxChunks;
 	private LanServerDiscovery.HostResponder _lanServerResponder;
@@ -189,6 +193,7 @@ public partial class NetworkManager : Node3D
 
 	public override void _ExitTree()
 	{
+		FinishAutosave();
 		GraphicsSettings.DrawDistanceChanged -= OnDrawDistancePreferenceChanged;
 		_lanServerResponder?.Dispose();
 		GetTree().NodeAdded -= OnNodeAdded;
@@ -498,6 +503,7 @@ public partial class NetworkManager : Node3D
 			WorldSaveStore.RestoreWorld(this);
 
 		Clock.Start(WorldSaveStore.ActiveWorld.TimeSeconds, WorldSaveStore.ActiveWorld.Rules.DayNightCycle);
+		_seaLevel = TerrainGenerator.Get("sea_level").AsSingle();
 		_worldInitialized = true;
 		LogWorldFlow($"Host initialized; peers_waiting_for_terrain={Multiplayer.GetPeers().Length}.");
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
@@ -544,6 +550,67 @@ public partial class NetworkManager : Node3D
 		return true;
 	}
 
+	public override void _PhysicsProcess(double delta)
+	{
+		// Remote players don't run their own physics on the host.
+		if (!CanSimulate || _returningToMenu) return;
+		CheckWorldHazards(PlayersContainer);
+		CheckWorldHazards(EnemiesContainer);
+	}
+
+	private void CheckWorldHazards(Node3D actors)
+	{
+		const float killY = -250f;
+		const float lethalDepth = 1f;
+		// Both character capsules extend one metre below their origin.
+		const float feetOffset = 1f;
+		for (int i = actors.GetChildCount() - 1; i >= 0; i--)
+		{
+			if (actors.GetChild(i) is not AnimatedEntity actor || actor.IsQueuedForDeletion() ||
+				actor.Health is not { CurrentHealth: > 0 } health) continue;
+
+			Vector3 position = actor.GlobalPosition;
+			if (position.Y > killY)
+			{
+				if (_seaLevel - (position.Y - feetOffset) < lethalDepth) continue;
+				// The ocean only occupies the space above the seabed, never tunnels below it.
+				float floor = TerrainGenerator.Call("get_mob_floor", position).AsSingle();
+				if (!float.IsFinite(floor) || floor >= _seaLevel || position.Y < floor) continue;
+			}
+			health.TakeDamage(health.CurrentHealth);
+		}
+	}
+
+	public override void _Process(double delta)
+	{
+		if (_autosaveWrite?.IsCompleted == true)
+			FinishAutosave();
+		if (!_worldInitialized || _returningToMenu || WorldSaveStore.ActiveSlot < 1 ||
+			WorldSaveStore.IsNewWorld || !IsActiveServer)
+			return;
+
+		if (_autosaveSettings != AutosaveSettings.Current)
+		{
+			_autosaveSettings = AutosaveSettings.Current;
+			_autosaveElapsed = 0;
+		}
+		if (!_autosaveSettings.Enabled || _autosaveWrite != null) return;
+		_autosaveElapsed += delta;
+		if (_autosaveElapsed < _autosaveSettings.Minutes * 60) return;
+		_autosaveElapsed = 0;
+		_autosaveWrite = WorldSaveStore.Autosave(this);
+	}
+
+	private void FinishAutosave()
+	{
+		// During gameplay only consume completed writes. On exit join the pure I/O task.
+		if (_autosaveWrite == null) return;
+		string error = _autosaveWrite.GetAwaiter().GetResult();
+		_autosaveWrite = null;
+		if (error != null)
+			GameLogger.Error("WorldSaveStore", $"Ошибка автосохранения: {error}");
+	}
+
 	public Task<bool> SaveActiveWorld() => SaveActiveWorldWithPreview(true);
 
 	private async Task<bool> SaveActiveWorldWithPreview(bool capturePreview)
@@ -553,11 +620,17 @@ public partial class NetworkManager : Node3D
 			return false;
 
 		await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+		// A newer manual save must always win over an in-flight autosave.
+		if (_autosaveWrite != null) await _autosaveWrite;
+		if (!GodotObject.IsInstanceValid(this) || !IsInsideTree()) return false;
 		Image screenshot = capturePreview && DisplayServer.GetName() != "headless"
 			? GetViewport().GetTexture().GetImage() : null;
 		bool saved = WorldSaveStore.SaveWorld(this, screenshot);
 		if (saved)
+		{
+			_autosaveElapsed = 0;
 			UpdateLanServerAdvertisement(screenshot);
+		}
 		return saved;
 	}
 

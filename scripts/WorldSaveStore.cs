@@ -5,6 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Tasks;
 
 public static class WorldSaveStore
 {
@@ -82,15 +83,27 @@ public static class WorldSaveStore
 
     public sealed class StackData
     {
+        public int Collected { get; set; }
         public int Index { get; set; } = -1;
         public string ItemPath { get; set; } = "";
         public int Count { get; set; }
+    }
+
+    public sealed record FurnaceData
+    {
+        public string Recipe { get; set; }
+        public int Count { get; set; }
+        public int Collected { get; set; }
+        public int Duration { get; set; }
+        public double Remaining { get; set; }
+        public int Fuel { get; set; }
     }
 
     public sealed class BuildingData
     {
         public string Name { get; set; } = "";
         public string ScenePath { get; set; } = "";
+        public FurnaceData Furnace { get; set; }
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }
@@ -108,7 +121,7 @@ public static class WorldSaveStore
         public float Z { get; set; }
     }
 
-    public sealed class PlayerInventoryData
+    public sealed record PlayerInventoryData
     {
         public string Nickname { get; set; } = "";
         public int Money { get; set; }
@@ -360,7 +373,7 @@ public static class WorldSaveStore
         DeadEntityPaths.Add(worldRoot.GetPathTo(entity).ToString());
     }
 
-    public static void CapturePlayerInventory(Player player, string nickname)
+    public static void CapturePlayerInventory(Player player, string nickname, bool persist = true)
     {
         if (ActiveWorld == null || player?.Inventory?.Slots == null ||
             !NicknameManager.IsValidNickname(nickname))
@@ -379,7 +392,7 @@ public static class WorldSaveStore
         savedInventory.MaxSlots = player.Inventory.MaxSlots;
         savedInventory.Slots = CaptureSlots(player.Inventory.Slots);
 
-        PersistPlayerInventory(savedInventory);
+        if (persist) PersistPlayerInventory(savedInventory);
     }
 
     public static bool RestorePlayerInventory(Player player, string nickname)
@@ -516,6 +529,7 @@ public static class WorldSaveStore
             {
                 Index = index,
                 ItemPath = stack.Item.ResourcePath,
+                Collected = stack.Collected,
                 Count = stack.ItemCount
             });
         }
@@ -551,17 +565,15 @@ public static class WorldSaveStore
 
             Item item = GD.Load<Item>(slot.ItemPath);
             if (item != null)
-                restoredSlots[index] = new Stack { Item = item, ItemCount = slot.Count };
+                restoredSlots[index] = new Stack { Item = item, ItemCount = slot.Count,
+                    Collected = Math.Clamp(slot.Collected, 0, slot.Count) };
         }
 
         return restoredSlots;
     }
 
-    public static bool SaveWorld(NetworkManager manager, Image screenshot)
+    private static WorldData CaptureSnapshot(NetworkManager manager, bool persistInventories)
     {
-        if (ActiveSlot < 1 || manager == null || !GodotObject.IsInstanceValid(manager))
-            return false;
-
         WorldData data = CaptureWorld(manager, ActiveSlot, ActiveWorld?.WorldName);
         data.LastSavedUtc = DateTimeOffset.UtcNow;
         data.DeadEntities = DeadEntityPaths.OrderBy(path => path, StringComparer.Ordinal).ToList();
@@ -578,12 +590,43 @@ public static class WorldSaveStore
             if (node is Player player && player.IsInsideTree() &&
                 manager.TryGetPlayerNickname(player.GetMultiplayerAuthority(), out string nickname))
             {
-                CapturePlayerInventory(player, nickname);
+                CapturePlayerInventory(player, nickname, persistInventories);
                 UpsertPlayerPosition(data.PlayerPositions, player, nickname);
             }
         }
         data.PlayerInventories = ActiveWorld?.PlayerInventories ?? data.PlayerInventories;
+        return data;
+    }
 
+    internal static Task<string> Autosave(NetworkManager manager)
+    {
+        var data = CaptureSnapshot(manager, false);
+        // CapturePlayerInventory replaces Slots, never edits the previous list in place.
+        data.PlayerInventories = data.PlayerInventories.Select(player => player with { }).ToList();
+        string path = ProjectSettings.GlobalizePath(GetSavePath(data.Slot));
+        return Task.Run(() =>
+        {
+            string temp = path + ".tmp";
+            try
+            {
+                using (var stream = System.IO.File.Create(temp))
+                    JsonSerializer.Serialize(stream, data, JsonOptions);
+                System.IO.File.Move(temp, path, overwrite: true);
+                return (string)null;
+            }
+            catch (Exception error)
+            {
+                return error.Message;
+            }
+        });
+    }
+
+    public static bool SaveWorld(NetworkManager manager, Image screenshot)
+    {
+        if (ActiveSlot < 1 || manager == null || !GodotObject.IsInstanceValid(manager))
+            return false;
+
+        WorldData data = CaptureSnapshot(manager, true);
         string directory = GetSlotDirectory(ActiveSlot);
         Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
         if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
@@ -734,18 +777,20 @@ public static class WorldSaveStore
                 IsWithinNode(entity, manager.BuildingsContainer))
                 continue;
 
+            Vector3 position = entity.GlobalPosition;
+            Vector3 rotation = entity.GlobalRotation;
             data.Entities.Add(new EntityData
             {
                 Path = worldRoot.GetPathTo(entity).ToString(),
                 ScenePath = entity.SceneFilePath,
                 ParentPath = worldRoot.GetPathTo(entity.GetParent()).ToString(),
                 NodeName = entity.Name,
-                X = entity.GlobalPosition.X,
-                Y = entity.GlobalPosition.Y,
-                Z = entity.GlobalPosition.Z,
-                RotX = entity.GlobalRotation.X,
-                RotY = entity.GlobalRotation.Y,
-                RotZ = entity.GlobalRotation.Z,
+                X = position.X,
+                Y = position.Y,
+                Z = position.Z,
+                RotX = rotation.X,
+                RotY = rotation.Y,
+                RotZ = rotation.Z,
                 Health = entity.Health?.CurrentHealth ?? -1,
                 Money = entity is Player player ? player.Money : -1
             });
@@ -770,14 +815,15 @@ public static class WorldSaveStore
             if (node is not PickUpObj pickup || pickup.Slot?.Item == null || !pickup.IsInsideTree())
                 continue;
 
+            Vector3 position = pickup.GlobalPosition;
             data.Pickups.Add(new PickupData
             {
                 Name = pickup.Name,
                 ItemPath = pickup.Slot.Item.ResourcePath,
                 Count = pickup.Slot.ItemCount,
-                X = pickup.GlobalPosition.X,
-                Y = pickup.GlobalPosition.Y,
-                Z = pickup.GlobalPosition.Z
+                X = position.X,
+                Y = position.Y,
+                Z = position.Z
             });
         }
 
@@ -785,16 +831,8 @@ public static class WorldSaveStore
         return data;
     }
 
-    private static bool IsWithinNode(Node node, Node ancestor)
-    {
-        for (Node current = node; current != null; current = current.GetParent())
-        {
-            if (current == ancestor)
-                return true;
-        }
-
-        return false;
-    }
+    private static bool IsWithinNode(Node node, Node ancestor) =>
+        node == ancestor || ancestor.IsAncestorOf(node);
 
     private static Entity RecreateEntity(Node worldRoot, EntityData savedEntity)
     {

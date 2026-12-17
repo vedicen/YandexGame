@@ -33,6 +33,7 @@ public partial class InventoryService : Node
     {
         public int Revision { get; set; }
         public List<InventoryData> Inventories { get; set; } = new();
+        public Dictionary<string, WorldSaveStore.FurnaceData> Furnaces { get; set; } = new();
         public Dictionary<int, string> Sessions { get; set; } = new();
         public Dictionary<int, float> Health { get; set; } = new();
         public Dictionary<int, int> Money { get; set; } = new();
@@ -636,7 +637,7 @@ public partial class InventoryService : Node
                 if (!entity.IsWeaponUpgrade(weapon) || !entity.Inventory.CanAdd(item, 1))
                     return false;
 
-                if (entity.Inventory.Add(item, 1) != 0)
+                if (entity.Inventory.AddCollected(item, 1) != 0)
                     return false;
 
                 int weaponSlot = -1;
@@ -664,7 +665,7 @@ public partial class InventoryService : Node
         else
         {
             int previousCount = pickup.Slot.ItemCount;
-            pickup.Slot.ItemCount = entity.Inventory.Add(item, previousCount);
+            pickup.Slot.ItemCount = entity.Inventory.AddCollected(item, previousCount);
             if (pickup.Slot.ItemCount == previousCount)
                 return false;
 
@@ -709,7 +710,7 @@ public partial class InventoryService : Node
                 continue;
 
             int previousCount = stack.ItemCount;
-            int remainingCount = entity.Inventory.Add(stack.Item, previousCount);
+            int remainingCount = entity.Inventory.AddCollected(stack.Item, previousCount);
             if (remainingCount == previousCount)
                 continue;
 
@@ -757,9 +758,9 @@ public partial class InventoryService : Node
         }
         // Reject stale drags and simultaneous requests rather than moving a different stack.
         if (revision != Revision) { Publish(false); return; }
-        if (action == "craft")
+        if (action is "craft" or "collect_smelt")
         {
-            if (!_tradeSessions.ContainsKey(peer)) Craft(player.Inventory, source, from);
+            if (!_tradeSessions.ContainsKey(peer)) Craft(player, source, from, target, action == "collect_smelt");
             return;
         }
         if (action == "pickup")
@@ -895,6 +896,10 @@ public partial class InventoryService : Node
     private Snapshot CreateSnapshot()
     {
         var snapshot = new Snapshot { Revision = Revision, Sessions = new(_sessions) };
+        if (GetParent() is NetworkManager world && world.BuildingsContainer != null)
+            foreach (var building in world.BuildingsContainer.GetChildren())
+                if (building is Furnace furnace && !furnace.IsQueuedForDeletion())
+                    snapshot.Furnaces[furnace.GetPath()] = furnace.State;
         foreach (var node in GetTree().GetNodesInGroup("inventories"))
         {
             var inventory = (InventoryComponent)node;
@@ -957,6 +962,12 @@ public partial class InventoryService : Node
     {
         var snapshot = _pending;
         bool missing = false;
+        foreach (var (path, state) in snapshot.Furnaces)
+        {
+            var furnace = GetNodeOrNull<Furnace>(path);
+            if (furnace == null) { missing = true; continue; }
+            furnace.Apply(state);
+        }
         foreach (var data in snapshot.Inventories)
         {
             var inventory = GetNodeOrNull<InventoryComponent>(data.Path);

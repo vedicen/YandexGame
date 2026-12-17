@@ -5,7 +5,7 @@ public partial class EntitySpawnRule : Resource
 {
     [Export] public PackedScene Scene { get; set; }
     [Export] public bool AllBiomes { get; set; }
-    // Bits match BiomeRes.Biome, independent of terrain texture order.
+    // Bits match TerrainBiome.Biome, independent of terrain texture order.
     [Export(PropertyHint.Flags, "Лес:1,Поле:2,Пустыня:4,Океан:8,Пляж:16")]
     public int Biomes { get; set; }
     [Export(PropertyHint.Range, "0,2400,1")] public int StartTime { get; set; }

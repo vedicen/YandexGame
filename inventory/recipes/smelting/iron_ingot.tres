@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="SmeltingCraft" format=3 uid="uid://cypjqkean2oip"]
+
+[ext_resource type="Script" uid="uid://bmdv1avh7hjfw" path="res://inventory/recipes/smelting_craft.gd" id="1"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2"]
+[ext_resource type="Resource" path="res://inventory/items/iron_ingot.tres" id="3"]
+[ext_resource type="Resource" path="res://inventory/items/iron_ore.tres" id="4"]
+
+[sub_resource type="Resource" id="Ore"]
+script = ExtResource("2")
+Item = ExtResource("4")
+ItemCount = 2
+
+[resource]
+script = ExtResource("1")
+result = ExtResource("3")
+ingredients = [SubResource("Ore")]
+smelting_time = 10

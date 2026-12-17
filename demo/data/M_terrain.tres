@@ -1,9 +1,0 @@
-[gd_resource type="Terrain3DMaterial" format=3 uid="uid://ccvn15t8km0ft"]
-
-[resource]
-world_background = 2
-auto_shader_enabled = true
-dual_scaling_enabled = true
-macro_variation_enabled = true
-projection_enabled = true
-displacement_sharpness = 0.25

@@ -108,6 +108,7 @@ public partial class AnimatedEntity : Entity
 				continue;
 
 			stack.ItemCount--;
+			stack.Collected = Math.Min(stack.Collected, stack.ItemCount);
 			if (stack.ItemCount == 0)
 				Inventory.Slots[i] = null;
 			Inventory.NotifyChanged();
@@ -244,7 +245,7 @@ public partial class AnimatedEntity : Entity
 			!Inventory.CanAdd(bow, 1))
 			return false;
 
-		if (Inventory.Add(bow, 1) != 0)
+		if (Inventory.AddUnits(bow, 1, _equipmentComponent.Slots[0]?.Collected ?? 0) != 0)
 			return false;
 		_equipmentComponent.Slots[0] = null;
 		_equipmentComponent.NotifyChanged();

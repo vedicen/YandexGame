@@ -51,6 +51,9 @@ func _run() -> void:
 		assert(get_nodes_in_group("pickups").any(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/wood.tres") and n.Slot.ItemCount in [3, 4]))
 		var slots = players.get_node("1/EquipmentComponent").Slots
 		assert(slots.filter(func(s): return s and s.Item == preload("res://inventory/items/equips/axe.tres")).size() == 1)
+		assert(world.get_node("Buildings/Building_1").is_processing(), "Saved furnace should resume")
+		var saved_world = JSON.parse_string(FileAccess.get_file_as_string("user://worlds/slot_1/world.json"))
+		assert(saved_world.Buildings[0].Furnace.Collected == 1)
 		print("PEER OK: reload")
 		quit()
 		return
@@ -61,6 +64,17 @@ func _run() -> void:
 		world.get_node("EntitySpawnerManager").SpawnInterval = 1
 		await _chop(world)
 		assert(_tree_body(world).is_shape_owner_disabled(_tree_body(world).shape_find_owner(0)))
+		var owner_player = players.get_node("1")
+		assert(world.SpawnBuilding(preload("res://entity/interact/Furnace.tscn"), owner_player.global_position + Vector3.RIGHT * 2, 0))
+		var bag = owner_player.get_node("EquipmentComponent")
+		assert(bag.Add(preload("res://inventory/items/iron_ore.tres"), 12) == 0)
+		assert(bag.Add(preload("res://inventory/items/wood.tres"), 2) == 0)
+		var furnace = world.get_node("Buildings/Building_1")
+		world.get_node("InventoryService").Send("craft", owner_player, "res://inventory/recipes/smelting/iron_ingot.tres", 6, str(furnace.get_path()), -1, -1)
+		assert(furnace.is_processing())
+		furnace._Process(10.0)
+		world.get_node("InventoryService").Send("collect_smelt", owner_player, "res://inventory/recipes/smelting/iron_ingot.tres", 1, str(furnace.get_path()), -1, -1)
+		assert(owner_player.CountInInventory(preload("res://inventory/items/iron_ingot.tres")) == 1)
 		world.RequestSaveWorld()
 		print("HOST READY")
 	var deadline := Time.get_ticks_msec() + 20000
@@ -102,7 +116,7 @@ func _run() -> void:
 		while guest.CountInInventory(flint) < 6 and Time.get_ticks_msec() < deadline:
 			await process_frame
 		assert(guest.CountInInventory(flint) == 6 and guest.CountInInventory(stick) == 12)
-		world.get_node("InventoryService").Send("craft", guest, "res://inventory/recipes/arrows.tres", 3, "", -1, -1)
+		world.get_node("InventoryService").Send("craft", guest, "res://inventory/recipes/pocket/arrows.tres", 3, "", -1, -1)
 	if host:
 		await create_timer(1.0).timeout
 		await _chop(world, 1)
@@ -111,9 +125,20 @@ func _run() -> void:
 	assert(guest.CountInInventory(arrows) == 24 and guest.CountInInventory(wood) == 6)
 	assert(guest.CountInInventory(stick) == 0 and guest.CountInInventory(flint) == 0)
 	print("PEER CRAFT OK: ", args[0])
+	assert(world.get_node("Buildings/Building_1").is_processing(), "Late join should replicate active smelting")
+	assert(players.get_node("1").CountInInventory(preload("res://inventory/items/iron_ingot.tres")) == 1)
 	assert(not body.get_children().any(func(n): return n is StaticBody3D))
 	if OS.get_environment("YG_TEST_BRANCH") == "1":
 		await _check_branch(world, guest, host)
+	if OS.get_environment("YG_TEST_LOOT") == "1":
+		if host:
+			var skeleton = enemies.get_child(0)
+			skeleton.get_node("EquipmentComponent").LootTable.entries[0].chance = 100.0
+			skeleton.get_node("HealthComponent").TakeDamage(10000, 0)
+		await create_timer(1.0).timeout
+		var potions := get_nodes_in_group("pickups").filter(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/regeneration_potion.tres"))
+		assert(potions.size() == 1 and potions[0].Slot.ItemCount == 1)
+		print("PEER LOOT OK: ", args[0])
 	print("PEER OK: ", args[0])
 	if host:
 		await create_timer(2.0).timeout
@@ -182,13 +207,36 @@ func _check_respawn(world, players, host: bool) -> void:
 	var rest_y := model.position.y
 	if host:
 		await create_timer(1).timeout
-		other.get_node("HealthComponent").TakeDamage(10000, 0)
+		for actor in [local, other]:
+			assert(actor.get_node("EquipmentComponent").Add(preload("res://inventory/items/wood.tres"), 1) == 0)
+		world.get_node("InventoryService").Publish(true)
+		var generator = world.get_node("TerrainGenerator")
+		var sea: float = generator.sea_level
+		var ocean := Vector3.ZERO
+		for x in range(-3800, 3800, 32):
+			var sample := Vector3(x, sea, 0)
+			if generator.get_mob_floor(sample) < sea - 3.0:
+				ocean = sample
+				break
+		assert(ocean != Vector3.ZERO)
+		# The capsule bottom is 1 m below the origin. Test the remote body on the host.
+		other.global_position = ocean + Vector3.UP * 0.01
+		world._PhysicsProcess(0.016)
+		assert(not other.AwaitingRespawn)
+		other.global_position.y = generator.get_mob_floor(ocean) - 5.0
+		world._PhysicsProcess(0.016)
+		assert(not other.AwaitingRespawn, "Below the seabed is not water")
+		other.global_position = ocean
+		world._PhysicsProcess(0.016)
 		await create_timer(0.6).timeout
 		assert(not local.AwaitingRespawn and other.AwaitingRespawn)
 		assert(not camera.top_level and not other.has_node("DeathScreen"))
 		var save = JSON.parse_string(FileAccess.get_file_as_string("user://worlds/slot_1/world.json"))
 		assert(save.PlayerPositions.size() == 2 and save.Entities.any(func(e): return e.ParentPath == "LootChests"))
-		hp.TakeDamage(10000, 0)
+		local.global_position.y = -249.99
+		world._PhysicsProcess(0.016)
+		assert(not local.AwaitingRespawn)
+		local.global_position.y = -250.0
 	while not local.AwaitingRespawn:
 		await process_frame
 	var veil = local.get_node("DeathScreen/Veil")

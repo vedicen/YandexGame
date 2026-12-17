@@ -20,7 +20,7 @@ const STREAM_CHECK_INTERVAL := 0.25
 const REGION_RETRY_DELAY_MSEC := 5000
 const TEMPERATURE_NOISE_SEED_OFFSET := 104729
 const REGION_WORKER_COUNT := 3
-@export var biome_resources: Array[BiomeRes] = []
+@export var biome_resources: Array[TerrainBiome] = []
 ## Texture transition distance on each side of a biome border (metres).
 @export_range(0, 16, 1) var biome_blend_radius := 6
 ## Merge smaller land patches into the biome sharing the longest border. 0 disables filtering.
@@ -489,8 +489,8 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 					continue
 				var scale := rng.randf_range(0.85, 1.15)
 				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
-				if ((biome.zone == BiomeRes.Zone.LAND or definition.dry_land_only) and ground <= sea_level) or \
-						(biome.zone == BiomeRes.Zone.OCEAN and ground > sea_level):
+				if ((biome.zone == TerrainBiome.Zone.LAND or definition.dry_land_only) and ground <= sea_level) or \
+						(biome.zone == TerrainBiome.Zone.OCEAN and ground > sea_level):
 					continue
 				if entrance.is_finite() and candidate_position.distance_squared_to(entrance) < 121.0:
 					continue
@@ -517,27 +517,28 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 			if multi_mesh.mesh == null:
 				source.free()
 				continue
-			var harvest := source as HarvestSource
-			if harvest != null and (harvest.AlignToTerrain or harvest.transform != Transform3D.IDENTITY):
-				_apply_harvest_pose(multi_mesh, transforms, region_origin, harvest.transform, harvest.AlignToTerrain)
-			var collision_shapes: Array[StructureShape] = []
-			if definition.spawn_collisions and not source is PickupTemplate:
-				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
 			var batch := MultiMeshInstance3D.new()
+			# The editor may not know C# inheritance while reloading the .NET assembly.
+			var is_pickup := is_instance_of(source, PickupTemplate)
+			if is_instance_of(source, HarvestSource):
+				batch.material_override = source.material_override
+				if source.AlignToTerrain or source.transform != Transform3D.IDENTITY:
+					_apply_harvest_pose(multi_mesh, transforms, region_origin, source.transform, source.AlignToTerrain)
+			var collision_shapes: Array[StructureShape] = []
+			if definition.spawn_collisions and not is_pickup:
+				_collect_collision_shapes(source, Transform3D.IDENTITY, collision_shapes)
 			batch.name = "StructureBatch_%d_%d" % [biome_index, structure_index]
 			batch.multimesh = multi_mesh
-			if harvest != null:
-				batch.material_override = harvest.material_override
 			batch.custom_aabb = multi_mesh.custom_aabb
 			if _is_biome_root_current(region_location, biome_root):
 				var key := "%d:%d:%d:%d" % [region_location.x, region_location.y, biome_index, structure_index]
-				if source is PickupTemplate:
+				if is_pickup:
 					var pickups := PickupBatch.new()
 					pickups.name = "PickupHarvestBatch"
 					pickups.Configure(get_node("../HarvestSystem"), key, source, attempts, transforms)
 					batch.add_child(pickups)
 				elif not collision_shapes.is_empty():
-					_add_structure_collisions(batch, collision_shapes, transforms, source as HarvestTemplate, key, attempts)
+					_add_structure_collisions(batch, collision_shapes, transforms, source, key, attempts)
 				source.free()
 				biome_root.add_child(batch)
 			else:
@@ -631,10 +632,11 @@ func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
 	if placements.is_empty():
 		return
 	var source := scene.instantiate()
-	if not source is HarvestSource or not source.mesh:
+	if not is_instance_of(source, HarvestSource) or not source.mesh:
 		push_warning("Invalid cave harvest: " + scene.resource_path)
 		source.free()
 		return
+	var is_pickup := is_instance_of(source, PickupTemplate)
 	var shapes: Array[StructureShape] = []
 	_collect_collision_shapes(source, Transform3D.IDENTITY, shapes)
 	var batch := MultiMeshInstance3D.new()
@@ -649,29 +651,29 @@ func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
 		var pose := Transform3D(Basis(Vector3.UP, attempts[i] * 2.399963), placements[i])
 		if source.AlignToTerrain:
 			pose.basis = Basis(Quaternion(Vector3.UP, normals[i])) * pose.basis
-		if source is PickupTemplate:
+		if is_pickup:
 			pose = pose * source.transform
 		else:
 			pose.basis = pose.basis * source.transform.basis
 		multi.set_instance_transform(i, pose)
 		transforms.append(pose)
 	batch.multimesh = multi
-	if source is PickupTemplate:
+	if is_pickup:
 		var pickups := PickupBatch.new()
 		pickups.name = "PickupHarvestBatch"
 		pickups.Configure(get_node("../HarvestSystem"), key, source, attempts, transforms)
 		batch.add_child(pickups)
-	elif source is HarvestTemplate:
+	elif is_instance_of(source, HarvestTemplate):
 		_add_structure_collisions(batch, shapes, transforms, source, key, attempts)
 	source.free()
 	cave.add_child(batch)
 
 
 func _add_structure_collisions(batch: MultiMeshInstance3D, shapes: Array[StructureShape],
-		transforms: Array[Transform3D], source: HarvestTemplate, key: String, attempts: PackedInt32Array) -> void:
+		transforms: Array[Transform3D], source: Node, key: String, attempts: PackedInt32Array) -> void:
 	# One static body per region batch, not one Jolt body per tree.
 	var body: StaticBody3D
-	if source != null:
+	if is_instance_of(source, HarvestTemplate):
 		body = source.BatchScript.new()
 		body.call("Configure", get_node("../HarvestSystem"), key, source, attempts, transforms, shapes.size())
 	else:
@@ -876,11 +878,14 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 	for texture_id in range(mini(biome_resources.size(), 32)):
 		var biome := biome_resources[texture_id]
 		if biome != null:
-			assets.set_texture_asset(texture_id, _create_texture_asset("%s Surface" % biome.resource_name, biome.surface_texture))
+			var surface := _create_texture_asset("%s Surface" % biome.resource_name, biome.surface_texture)
+			surface.albedo_color = biome.tint
+			surface.uv_scale *= biome.texture_scale
+			assets.set_texture_asset(texture_id, surface)
 	if _caves and not _caves.CaveBiomes.is_empty() and _caves.EntranceBlendRadius > 0:
-		var mouth = null
-		for candidate in _caves.CaveBiomes:
-			if candidate and candidate.SurfaceTexture and candidate.AllowedLevels & 1:
+		var mouth: CaveBiom
+		for candidate: CaveBiom in _caves.CaveBiomes:
+			if candidate and candidate.surface_texture and candidate.allowed_levels & 1:
 				mouth = candidate
 				break
 		if not mouth:
@@ -888,10 +893,10 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 		if biome_resources.size() >= 32:
 			push_warning("No free Terrain3D texture slot for cave entrances.")
 			return
-		var rock := _create_texture_asset("Cave Entrance", mouth.SurfaceTexture)
-		rock.albedo_color = mouth.Tint
+		var rock := _create_texture_asset("Cave Entrance", mouth.surface_texture)
+		rock.albedo_color = mouth.tint
 		# Terrain3D decodes the default control scale (bits 7..9 = 0) as 0.5.
-		rock.uv_scale = mouth.TextureScale * 2.0
+		rock.uv_scale = mouth.texture_scale * 2.0
 		rock.detiling_rotation = 0.0
 		rock.detiling_shift = 0.0
 		_caves.EntranceTextureId = biome_resources.size()
@@ -961,10 +966,10 @@ func get_spawn_surface(point: Vector3) -> Vector2:
 		var z := roundi(point.z)
 		index = _biomes.BiomeAt(x, z, _surface.ZoneAt(x, z))
 	else:
-		return Vector2(NAN, BiomeRes.Biome.NONE) # Terrain hole
+		return Vector2(NAN, TerrainBiome.Biome.NONE) # Terrain hole
 	if height <= sea_level:
-		return Vector2(NAN, BiomeRes.Biome.NONE)
-	var biome := BiomeRes.Biome.NONE
+		return Vector2(NAN, TerrainBiome.Biome.NONE)
+	var biome := TerrainBiome.Biome.NONE
 	if index >= 0 and index < biome_resources.size() and biome_resources[index] != null:
 		biome = biome_resources[index].biome
 	return Vector2(height, biome)

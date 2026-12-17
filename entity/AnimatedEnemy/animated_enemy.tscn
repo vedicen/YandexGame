@@ -22,6 +22,7 @@ script = ExtResource("8_ai")
 DetectionArea = NodePath("../DetectionArea")
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
+DropOnDeath = 4
 EquippedWeapon = ExtResource("4_nlck5")
 
 [node name="CombatStatsComponent" parent="." index="4" unique_id=850477259]

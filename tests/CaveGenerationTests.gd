@@ -18,15 +18,16 @@ func _run() -> void:
 	generator.set_view_distance_chunks(1)
 	var noise: FastNoiseLite = generator.create_seeded_noise(SEED, generator.terrain_noise_scale)
 	var surface = generator.create_surface(noise)
+	assert(not manager.DebugGraph)
+	var default_density: float = manager.Km2PerCave
 	manager.PlanCaves(SEED, 256, surface)
 	var sites: PackedVector3Array = manager.GetEntrances()
 	print("Sites: ", sites)
-	assert(sites.size() == 17 and not sites.has(Vector3.ZERO))
+	assert(sites.size() == 84 and not sites.has(Vector3.ZERO))
 	manager.Km2PerCave = 2
 	manager.PlanCaves(SEED, 256, surface)
 	assert(manager.GetEntrances().size() == 34)
-	manager.Km2PerCave = 4
-	manager.DebugGraph = false
+	manager.Km2PerCave = default_density
 	manager.PlanCaves(SEED + 1, 256, surface)
 	assert(manager.GetEntrances() != sites)
 	manager.RoomChance = 1

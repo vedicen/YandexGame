@@ -26,7 +26,7 @@ func _click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
 
 
 func _run() -> void:
-	assert(HAMMER.Blueprints.size() == 4)
+	assert(HAMMER.Blueprints.size() == 6)
 	for blueprint in HAMMER.Blueprints:
 		assert(blueprint.BuildingScene and not blueprint.Costs.is_empty())
 	var world := preload("res://scenes/base_scene.tscn").instantiate()
@@ -56,7 +56,7 @@ func _run() -> void:
 	tabs.current_tab = 1
 	await process_frame
 	await process_frame
-	assert(grid.is_visible_in_tree() and grid.get_child_count() >= 4)
+	assert(grid.is_visible_in_tree() and grid.get_child_count() == 4)
 	var first := grid.get_child(0) as Control
 	assert(first.tooltip_text.is_empty() and first.get_node("Content/NameLabel").text == "Кирка")
 	var locked := grid.get_children().filter(func(cell): return cell.get_node("Content/NameLabel").text == HAMMER.DisplayName).front() as Control
@@ -82,10 +82,10 @@ func _run() -> void:
 	bag.Add(WOOD, 3)
 	bag.Add(STICK, 4)
 	bag.Add(FLINT, 2)
-	service.Send("craft", player, "res://inventory/recipes/axe.tres", 1, "", -1, -1)
+	service.Send("craft", player, "res://inventory/recipes/pocket/axe.tres", 1, "", -1, -1)
 	assert(player.CountInInventory(preload("res://inventory/items/equips/axe.tres")) == 1)
 	assert(player.CountInInventory(STICK) == 2 and player.CountInInventory(FLINT) == 0)
-	service.Send("craft", player, "res://inventory/recipes/hammer.tres", 1, "", -1, -1)
+	service.Send("craft", player, "res://inventory/recipes/pocket/hammer.tres", 1, "", -1, -1)
 	assert(player.CountInInventory(HAMMER) == 1 and player.CountInInventory(WOOD) == 0 and player.CountInInventory(STICK) == 0)
 	# A full backpack must allow exactly the craft that empties a stack.
 	for i in range(1, end):
@@ -99,10 +99,10 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	assert(panel.get_node("Reason").text.contains("Нет места"))
-	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 1, "", -1, -1)
+	service.Send("craft", player, "res://inventory/recipes/pocket/pickaxe.tres", 1, "", -1, -1)
 	assert(player.CountInInventory(STICK) == 3 and player.CountInInventory(PICK) == 0)
 	bag.Slots[1].ItemCount = 2
-	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 1, "", -1, -1)
+	service.Send("craft", player, "res://inventory/recipes/pocket/pickaxe.tres", 1, "", -1, -1)
 	assert(bag.Slots[1].Item == PICK and player.CountInInventory(STICK) == 0)
 	bag.Slots[1].Item = STICK
 	bag.Slots[1].ItemCount = 21
@@ -114,10 +114,83 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	assert(amount.max_value == 2 and amount.editable)
-	service.Send("craft", player, "res://inventory/recipes/pickaxe.tres", 3, "", -1, -1)
+	service.Send("craft", player, "res://inventory/recipes/pocket/pickaxe.tres", 3, "", -1, -1)
 	assert(player.CountInInventory(STICK) == 21 and player.CountInInventory(PICK) == PICK.MaxStackSize - 2)
 	ui.Close()
 	ui.Open(null)
 	assert(tabs.current_tab == 0 and not grid.is_visible_in_tree())
+	ui.Close()
+	for i in range(1, end):
+		bag.Slots[i] = null
+	const ORE := preload("res://inventory/items/iron_ore.tres")
+	const INGOT := preload("res://inventory/items/iron_ingot.tres")
+	const SWORD := preload("res://inventory/items/equips/iron_sword.tres")
+	const SMELT := "res://inventory/recipes/smelting/iron_ingot.tres"
+	const FORGE := "res://inventory/recipes/advanced/iron_sword.tres"
+	bag.Add(ORE, 6)
+	bag.Add(WOOD, 1)
+	bag.Add(STICK, 2)
+	assert(world.SpawnBuilding(HAMMER.Blueprints[5].BuildingScene, Vector3.RIGHT, 0))
+	var oven = world.get_node("Buildings").get_child(0)
+	assert(oven.zone_using and oven.interaction_name == "Печь")
+	oven.interact(player)
+	await process_frame
+	await process_frame
+	assert(grid.is_visible_in_tree() and grid.get_child_count() == 1)
+	_click(grid.get_child(0))
+	assert(amount.max_value == 3)
+	amount.value = 2
+	await process_frame
+	await process_frame
+	_click(create)
+	await process_frame
+	await process_frame
+	assert(create.disabled and panel.get_node("Progress").visible)
+	service.Send("craft", player, SMELT, 1, str(oven.get_path()), -1, -1)
+	assert(player.CountInInventory(ORE) == 2 and player.CountInInventory(WOOD) == 0)
+	oven._Process(10.0)
+	await process_frame
+	await process_frame
+	assert(create.text == "Забрать × 1" and not create.disabled)
+	_click(create)
+	await process_frame
+	await process_frame
+	assert(player.CountInInventory(INGOT) == 1 and create.disabled and oven.is_processing())
+	service.Send("collect_smelt", player, SMELT, 1, str(oven.get_path()), -1, -1)
+	service.Send("craft", player, SMELT, 1, str(oven.get_path()), -1, -1)
+	assert(player.CountInInventory(INGOT) == 1 and player.CountInInventory(ORE) == 2)
+	player.CloseInventory()
+	player.position = Vector3.RIGHT * 10
+	oven._Process(10.0)
+	service.Send("collect_smelt", player, SMELT, 1, str(oven.get_path()), -1, -1)
+	assert(player.CountInInventory(INGOT) == 1)
+	player.position = Vector3.ZERO
+	oven.interact(player)
+	await process_frame
+	await process_frame
+	assert(create.text.contains("Забрать") and not create.disabled)
+	_click(create)
+	await process_frame
+	await process_frame
+	assert(player.CountInInventory(INGOT) == 2 and amount.max_value == 1)
+	service.Send("craft", player, SMELT, 1, str(oven.get_path()), -1, -1)
+	oven._Process(10.0)
+	service.Send("collect_smelt", player, SMELT, 1, str(oven.get_path()), -1, -1)
+	assert(player.CountInInventory(INGOT) == 3)
+	player.CloseInventory()
+	service.Send("craft", player, FORGE, 1, "", -1, -1)
+	assert(player.CountInInventory(INGOT) == 3)
+	assert(world.SpawnBuilding(HAMMER.Blueprints[4].BuildingScene, Vector3.LEFT, 0))
+	var bench = world.get_node("Buildings").get_child(1)
+	bench.interact(player)
+	await process_frame
+	await process_frame
+	assert(grid.get_child_count() == 5)
+	_click(grid.get_child(0))
+	await process_frame
+	await process_frame
+	_click(create)
+	assert(player.CountInInventory(SWORD) == 1 and player.CountInInventory(INGOT) == 0)
+	player.CloseInventory()
 	print("CraftingTests: all checks passed.")
 	quit()

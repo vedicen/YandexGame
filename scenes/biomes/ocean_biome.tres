@@ -1,7 +1,8 @@
-[gd_resource type="Resource" script_class="BiomeRes" format=3]
+[gd_resource type="Resource" script_class="TerrainBiome" format=3 uid="uid://dh6tlf7gdsjsy"]
 
-[ext_resource type="Script" path="res://scenes/biomes/biome_res.gd" id="1"]
-[ext_resource type="Texture2D" path="res://textures/dirt.jpeg" id="2"]
+[ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biomes/terrain_biome.gd" id="1"]
+[ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biomes/biome_structure_res.gd" id="1_vl5u8"]
+[ext_resource type="Texture2D" uid="uid://cbvy5kfkhh4ed" path="res://textures/dirt.jpeg" id="2"]
 
 [resource]
 resource_name = "Ocean"

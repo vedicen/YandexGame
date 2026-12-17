@@ -52,7 +52,7 @@ func _run() -> void:
 			if absf(y - paths[0][-1].y) < 3 and color.r > 0.1 and color.g > 0.1:
 				mixed += 1
 			if color.b > 0.1:
-				assert(y < paths[starts[1]][-1].y - 10)
+				assert(y < paths[starts[1]][-1].y - manager.LevelDepth * 0.35)
 				deep += 1
 	print("Mixed first-level vertices: ", mixed, " deep vertices: ", deep)
 	assert(mixed > 0 and deep > 0)
@@ -60,10 +60,31 @@ func _run() -> void:
 	assert(preload("res://inventory/items/iron_ore.tres").Model.can_instantiate())
 	manager.UnloadRegion(Vector2i.ZERO)
 	manager.NextLevelChance = 0
+	# Only the test cave gets ceiling flint. Keep the saved biome assets intact.
+	var ceiling := CaveHarvest.new()
+	ceiling.Structure = preload("res://scenes/harvest/Flint.tscn")
+	ceiling.Surface = 2 # Placement.Ceiling
+	ceiling.Chance = 1.0
+	for i in manager.CaveBiomes.size():
+		var biome: CaveBiom = manager.CaveBiomes[i].duplicate()
+		biome.generated_structures = [ceiling]
+		manager.CaveBiomes[i] = biome
 	var single = manager.CreateCave(Vector2i.ZERO, Vector3.ZERO, SEED, 0)
 	while manager.HasPendingCaves():
 		await process_frame
 	assert(single.GetLevelStarts().size() == 1)
 	assert(single.GetPaths() == paths.slice(0, starts[1]))
+	await physics_frame
+	await RenderingServer.frame_post_draw
+	var flint := single.get_node("Flint") as MultiMeshInstance3D
+	assert(flint.multimesh.instance_count > 0)
+	for i in flint.multimesh.instance_count:
+		var pose := flint.multimesh.get_instance_transform(i)
+		assert(pose.basis.y.normalized().y < -0.55)
+		var p := flint.to_global(pose.origin)
+		var ray := PhysicsRayQueryParameters3D.create(p + Vector3.DOWN * 0.3, p + Vector3.UP * 0.3, 1)
+		var hit: Dictionary = world.get_world_3d().direct_space_state.intersect_ray(ray)
+		assert(not hit.is_empty() and hit.collider.name == "CaveCollision")
+	print("Ceiling harvests: ", flint.multimesh.instance_count)
 	print("CaveLevelTests: all checks passed.")
 	quit()

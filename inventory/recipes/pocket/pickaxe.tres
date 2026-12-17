@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="PocketCraft" format=3 uid="uid://0es5351hfvdi"]
+
+[ext_resource type="Script" uid="uid://bvavp582ukgoo" path="res://inventory/recipes/pocket_craft.gd" id="1"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2"]
+[ext_resource type="Resource" uid="uid://uk32fbpnsp11" path="res://inventory/items/equips/pickaxe.tres" id="3"]
+[ext_resource type="Resource" path="res://inventory/items/stick.tres" id="4"]
+[ext_resource type="Resource" path="res://inventory/items/flint.tres" id="5"]
+
+[sub_resource type="Resource" id="Stick"]
+script = ExtResource("2")
+Item = ExtResource("4")
+ItemCount = 2
+
+[sub_resource type="Resource" id="Flint"]
+script = ExtResource("2")
+Item = ExtResource("5")
+ItemCount = 3
+
+[resource]
+script = ExtResource("1")
+result = ExtResource("3")
+ingredients = [SubResource("Stick"), SubResource("Flint")]

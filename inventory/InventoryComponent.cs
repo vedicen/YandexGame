@@ -6,6 +6,9 @@ public enum InventoryDeathDropMode
 {
     AllInventory = 0,
     None = 1,
+    LootTable = 2,
+    LootTableAndInventory = 3,
+    LootTableAndCollected = 4,
 }
 
 [GlobalClass]
@@ -20,6 +23,7 @@ public partial class InventoryComponent : Node
     [Export(PropertyHint.Range, "1,100")] public int MaxSlots { get; set; } = 20;
     [Export] public Godot.Collections.Array<Stack> Slots { get; set; } = new();
     [Export] public InventoryDeathDropMode DropOnDeath { get; set; } = InventoryDeathDropMode.AllInventory;
+    [Export(PropertyHint.ResourceType, "LootTable")] public Resource LootTable { get; set; }
     [Export(PropertyHint.Range, "1,100")] public int MinSlotsForDeathChest { get; set; } = 4;
     public virtual int FirstItemSlot => 0;
 
@@ -63,7 +67,7 @@ public partial class InventoryComponent : Node
 
     private void DropOnOwnerDeath()
     {
-        if (_deathDropHandled || DropOnDeath != InventoryDeathDropMode.AllInventory)
+        if (_deathDropHandled || DropOnDeath == InventoryDeathDropMode.None)
             return;
 
         // Players keep the same node across lives; each Died signal transfers its slots.
@@ -71,14 +75,7 @@ public partial class InventoryComponent : Node
         if (Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer())
             return;
 
-        List<Stack> loot = new();
-        if (Slots != null)
-        {
-            foreach (Stack stack in Slots)
-                if (stack?.Item != null && stack.ItemCount > 0)
-                    loot.Add(stack.Copy());
-        }
-
+        List<Stack> loot = RollDeathLoot();
         if (loot.Count == 0)
             return;
 
@@ -86,6 +83,42 @@ public partial class InventoryComponent : Node
             SpawnLootPickups(loot);
         else
             SpawnLootChest(loot);
+    }
+
+    internal List<Stack> RollDeathLoot()
+    {
+        List<Stack> loot = new();
+        if (DropOnDeath is InventoryDeathDropMode.AllInventory or InventoryDeathDropMode.LootTableAndInventory
+            or InventoryDeathDropMode.LootTableAndCollected)
+        {
+            foreach (Stack stack in Slots)
+            {
+                if (stack?.Item == null) continue;
+                int count = DropOnDeath == InventoryDeathDropMode.LootTableAndCollected
+                    ? Math.Min(stack.Collected, stack.ItemCount) : stack.ItemCount;
+                if (count > 0) loot.Add(new Stack { Item = stack.Item, ItemCount = count });
+            }
+        }
+
+        if (LootTable == null || DropOnDeath is InventoryDeathDropMode.None or InventoryDeathDropMode.AllInventory)
+            return loot;
+
+        foreach (Resource entry in LootTable.Get("entries").AsGodotArray<Resource>())
+        {
+            if (entry == null || entry.Get("item").As<Item>() is not Item item) continue;
+            double chance = entry.Get("chance").AsDouble();
+            if (chance <= 0 || (chance < 100 && Random.Shared.NextDouble() * 100 >= chance)) continue;
+            int min = Math.Clamp(entry.Get("min_count").AsInt32(), 1, 999);
+            int max = Math.Clamp(entry.Get("max_count").AsInt32(), min, 999);
+            int remaining = Random.Shared.Next(min, max + 1);
+            while (remaining > 0)
+            {
+                int count = Math.Min(remaining, Math.Max(1, item.MaxStackSize));
+                loot.Add(new Stack { Item = item, ItemCount = count });
+                remaining -= count;
+            }
+        }
+        return loot;
     }
 
     private void ClearDroppedPlayerSlots()
@@ -185,9 +218,10 @@ public partial class InventoryComponent : Node
             PickUpObj pickup = pickupScene.Instantiate<PickUpObj>();
             pickup.Name = $"DeathLoot_{++_nextLootPickupId}";
             pickup.Slot = loot[i].Copy();
-            parent.AddChild(pickup);
+            parent.AddChild(pickup, true);
             pickup.GlobalPosition = _owner.GlobalPosition +
                 new Vector3((i % 3 - 1) * 0.5f, 0, (i / 3) * 0.5f);
+            if (parent is NetworkManager world) world.PublishPickup(pickup);
         }
 
         ClearDroppedPlayerSlots();
@@ -209,7 +243,11 @@ public partial class InventoryComponent : Node
         return capacity >= count;
     }
 
-    public int Add(Item item, int count)
+    public int Add(Item item, int count) => AddUnits(item, count, 0);
+
+    internal int AddCollected(Item item, int count) => AddUnits(item, count, count);
+
+    internal int AddUnits(Item item, int count, int collected)
     {
         if (item == null || count <= 0) return count;
         Slots ??= new();
@@ -222,6 +260,9 @@ public partial class InventoryComponent : Node
                 if (amount <= 0) continue;
                 Slots[i] ??= new Stack { Item = item, ItemCount = 0 };
                 Slots[i].ItemCount += amount;
+                int moved = Math.Min(amount, collected);
+                Slots[i].Collected += moved;
+                collected -= moved;
                 count -= amount;
             }
         NotifyChanged();
@@ -237,6 +278,9 @@ public partial class InventoryComponent : Node
             int amount = Math.Min(source.ItemCount, source.Item.MaxStackSize - dest.ItemCount);
             if (amount <= 0) return false;
             dest.ItemCount += amount;
+            int moved = Math.Min(amount, source.Collected);
+            dest.Collected += moved;
+            source.Collected -= moved;
             source.ItemCount -= amount;
             if (source.ItemCount == 0) Slots[from] = null;
         }

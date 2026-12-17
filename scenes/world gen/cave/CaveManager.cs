@@ -8,9 +8,11 @@ public partial class CaveManager : Node3D
 {
 	[Export(PropertyHint.Range, "1,3,1")] public int MaxLevels { get; set; } = 3;
 	[Export(PropertyHint.Range, "0,1,0.01")] public float NextLevelChance { get; set; } = 0.8f;
-	[Export(PropertyHint.Range, "24,60,1,suffix:m")] public float LevelDepth { get; set; } = 30;
+	[Export(PropertyHint.Range, "24,60,1,suffix:m")] public float LevelDepth { get; set; } = 24;
 	[Export(PropertyHint.Range, "0.001,0.1,0.001")] public float MagmaticityScale { get; set; } = 0.015f;
-	[Export] public Godot.Collections.Array<CaveBiom> CaveBiomes { get; set; } = new();
+	// CaveBiom is a GDScript Resource. Keep the inspector's element type.
+	[Export(PropertyHint.TypeString, "24/17:CaveBiom")]
+	public Godot.Collections.Array CaveBiomes { get; set; } = new();
 	[Export(PropertyHint.Range, "0,12,0.5,suffix:m")]
 	public float EntranceBlendRadius { get; set; } = 4f;
 	public int EntranceTextureId { get; set; } = -1;
@@ -21,6 +23,11 @@ public partial class CaveManager : Node3D
 	[Export] public float InitialDescentLength { get; set; } = 10.0f;
 	// Уклон первого спуска от горизонтали (должен быть меньше FloorMaxAngle игрока)
 	[Export(PropertyHint.Range, "10,42,1")] public float DescentAngle { get; set; } = 40.0f;
+	// Below the fine entrance grid, coarse voxel faces can be steeper than
+	// their centreline. Leave headroom below the player's 45 degree limit.
+	internal float RampAngle => Mathf.DegToRad(Math.Clamp(DescentAngle, 10, 32));
+	internal float LandingLength => TunnelRadius * (1 + Mathf.Clamp(MaxWidthScale, 1, 2)) + TunnelCellSize + 2;
+	internal float LeadLength => Math.Max(LandingLength, RoomSize.Length() * 0.5f + TunnelRadius + TunnelCellSize + 1);
 	// Радиус дыры в земле вокруг точки входа
 	[Export] public float HoleRadius { get; set; } = 2.5f;
 	// Куда ведёт вход (поворот вокруг Y), 0 = в сторону -Z
@@ -29,7 +36,7 @@ public partial class CaveManager : Node3D
 	[Export] public int BranchesPerJunction { get; set; } = 2;
 	[Export] public float MinEdgeLength { get; set; } = 16.0f;
 	[Export] public float MaxEdgeLength { get; set; } = 30.0f;
-	[Export(PropertyHint.Range, "0,64,0.25")] public float Km2PerCave { get; set; } = 4;
+	[Export(PropertyHint.Range, "0,64,0.05")] public float Km2PerCave { get; set; } = 0.3f;
 	[Export(PropertyHint.Range, "0,1,0.01")] public float RoomChance { get; set; } = 0.3f;
 	[Export] public Vector3 RoomSize { get; set; } = new(10, 5, 10);
 	[Export(PropertyHint.Range, "8,64,1")] public int ChunkSize { get; set; } = 16;
@@ -46,7 +53,7 @@ public partial class CaveManager : Node3D
 	// Угол между ветками (радианы)
 	[Export] public float BranchSpread { get; set; } = 1.6f;
 	// Рисует осевые линии графа красным сквозь стены
-	[Export] public bool DebugGraph { get; set; } = OS.IsDebugBuild();
+	[Export] public bool DebugGraph { get; set; }
 
 	// Насколько широко скруглён край входа (метры)
 	[Export(PropertyHint.Range, "0.2,2.5,0.1")] public float EntranceRoundness { get; set; } = 1.4f;
@@ -148,11 +155,12 @@ public partial class CaveManager : Node3D
 	public Godot.Collections.Array<Vector2I> NearbyRegions(Vector3 position)
 	{
 		var result = new Godot.Collections.Array<Vector2I>();
-		float reach = InitialDescentLength / Mathf.Tan(Mathf.DegToRad(Math.Max(10, DescentAngle)))
+		float run = 1f / Mathf.Tan(RampAngle);
+		float reach = InitialDescentLength * run + LandingLength
 			+ BranchDepth * MaxEdgeLength + CurveAmount + RoomSize.Length() + 16;
 		if (LargeCaves) reach = Math.Max(reach, LargeReach + RoomSize.Length() + 16);
-		reach += (MaxLevels - 1) * (BranchDepth * MaxEdgeLength + LevelDepth /
-			Mathf.Tan(Mathf.DegToRad(Math.Max(10, DescentAngle))) + CurveAmount);
+		reach += (MaxLevels - 1) * (BranchDepth * MaxEdgeLength + LevelDepth * 1.22f * run
+			+ CurveAmount + LandingLength + LeadLength);
 		foreach (var (key, point) in _sites)
 			if ((point - position).Slide(Vector3.Up).LengthSquared() <= reach * reach)
 				result.Add(key);
@@ -310,21 +318,33 @@ public partial class CaveInstance : Node3D
 		Vector3 knee = mouth + slope * (TunnelRadius * 4.0f);
 
 		float drop = Mathf.Max(1.0f, knee.Y - (entrance.Y - settings.InitialDescentLength));
-		Vector3 first = knee + forward * (drop / Mathf.Tan(angle)) + Vector3.Down * drop;
+		Vector3 first = knee + forward * (drop / Mathf.Tan(settings.RampAngle)) + Vector3.Down * drop;
 		// Изгиб только вбок, поэтому уклон нигде не превышает DescentAngle
 		Vector3 control = knee.Lerp(first, 0.5f) + side * rng.RandfRange(-settings.CurveAmount, settings.CurveAmount);
 
 		var descent = new List<Vector3> { top, mouth };
 		int samples = Math.Max(18, Mathf.CeilToInt(knee.DistanceTo(first) / 2.0f));
 		descent.AddRange(SampleCurve(knee, control, first, samples));
-		_edges.Add(descent.ToArray());
 		_entranceSegments = new CaveSegment[descent.Count - 1];
 		for (int i = 0; i < _entranceSegments.Length; i++)
 			_entranceSegments[i] = new CaveSegment(descent[i], descent[i + 1]);
+		// The horizontal exit belongs to the underground mesh, not the terrain cut.
+		for (int attempt = 0; attempt < 9; attempt++)
+		{
+			float turn = (attempt % 2 == 0 ? 1 : -1) * ((attempt + 1) / 2) * 0.35f;
+			var heading = forward.Rotated(Vector3.Up, turn);
+			var landing = first + heading * settings.LandingLength;
+			if (!Underground(new[] { first, landing })) continue;
+			descent.Add(landing);
+			first = landing;
+			forward = heading;
+			break;
+		}
+		_edges.Add(descent.ToArray());
 
 		_meshOrigin = GlobalPosition;
 		yield return true;
-		foreach (var step in BuildLevels(first, forward, seed, angle, rng)) yield return step;
+		foreach (var step in BuildLevels(first, forward, seed, settings.RampAngle, rng)) yield return step;
 		foreach (var step in BuildWidths(seed)) yield return step;
 		_roofHeights.Clear();
 		_roofHeights.TrimExcess();
@@ -366,7 +386,7 @@ public partial class CaveInstance : Node3D
 					+ Vector3.Up * (length * rng.RandfRange(-grade, grade * 0.4f));
 				end.Y = Mathf.Clamp(end.Y, _levelY - _band, _levelY + _band);
 				var path = WindingPath(origin, end, rng);
-				if (!Underground(path) || _edges.Exists(edge => edge[^1].DistanceSquaredTo(end) < 64)) continue;
+				if (!ClearsDescents(path) || !Underground(path) || _edges.Exists(edge => edge[^1].DistanceSquaredTo(end) < 64)) continue;
 				_edges.Add(path);
 				if (depth == _settings.BranchDepth || rng.Randf() > 0.25f)
 					GrowGraph(end, direction, depth - 1, rng);
@@ -375,11 +395,14 @@ public partial class CaveInstance : Node3D
 		}
 	}
 
-	private bool Underground(Vector3[] path)
+	private bool Underground(Vector3[] path, float[] widths = null)
 	{
-		var pad = Vector3.One * TunnelRadius;
 		for (int i = 1; i < path.Length; i++)
+		{
+			float scale = widths == null ? 1 : Math.Max(1, Math.Max(widths[i - 1], widths[i]));
+			var pad = new Vector3(scale, 1, scale) * TunnelRadius;
 			if (!HasCover(path[i - 1].Min(path[i]) - pad, path[i - 1].Max(path[i]) + pad)) return false;
+		}
 		return true;
 	}
 
@@ -422,7 +445,7 @@ public partial class CaveInstance : Node3D
 				if (_edges[i][0] == b || span < 12 || span > _settings.MaxEdgeLength * 1.3f ||
 					Math.Abs(a.Y - b.Y) > span * _settings.MaxGrade) continue;
 				var path = WindingPath(a, b, rng);
-				if (!Underground(path)) continue;
+				if (!ClearsDescents(path) || !Underground(path)) continue;
 				_edges.Add(path);
 				break;
 			}
@@ -580,8 +603,9 @@ public partial class CaveInstance : Node3D
 	{
 		Vector3 min = _edges[0][0];
 		Vector3 max = min;
-		foreach (Vector3 point in _edges[0])
+		foreach (var segment in _entranceSegments)
 		{
+			Vector3 point = segment.End;
 			min = new Vector3(Mathf.Min(min.X, point.X), 0, Mathf.Min(min.Z, point.Z));
 			max = new Vector3(Mathf.Max(max.X, point.X), 0, Mathf.Max(max.Z, point.Z));
 		}
