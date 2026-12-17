@@ -36,7 +36,7 @@ public partial class CaveManager : Node3D
 	[Export] public int BranchesPerJunction { get; set; } = 2;
 	[Export] public float MinEdgeLength { get; set; } = 16.0f;
 	[Export] public float MaxEdgeLength { get; set; } = 30.0f;
-	[Export(PropertyHint.Range, "0,64,0.05")] public float Km2PerCave { get; set; } = 0.3f;
+	[Export(PropertyHint.Range, "0,64,0.05")] public float Km2PerCave { get; set; } = 0.8f;
 	[Export(PropertyHint.Range, "0,1,0.01")] public float RoomChance { get; set; } = 0.3f;
 	[Export] public Vector3 RoomSize { get; set; } = new(10, 5, 10);
 	[Export(PropertyHint.Range, "8,64,1")] public int ChunkSize { get; set; } = 16;
