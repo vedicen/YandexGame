@@ -8,6 +8,10 @@
 [ext_resource type="Resource" uid="uid://dww5bi2xkx47n" path="res://scenes/biomes/forest_biome.tres" id="8_7hj75"]
 [ext_resource type="Resource" uid="uid://cqux7x81khbuw" path="res://scenes/biomes/meadow_biome.tres" id="9_de42d"]
 [ext_resource type="Script" uid="uid://brylfr0djfx22" path="res://scenes/world gen/cave/CaveManager.cs" id="10_yfdfb"]
+[ext_resource type="Script" path="res://scenes/world gen/cave/CaveBiom.cs" id="cave_biom"]
+[ext_resource type="Resource" path="res://scenes/biomes/caves/earth.tres" id="earth"]
+[ext_resource type="Resource" path="res://scenes/biomes/caves/iron.tres" id="iron"]
+[ext_resource type="Resource" path="res://scenes/biomes/caves/deep.tres" id="deep"]
 [ext_resource type="PackedScene" uid="uid://cq43dirugvrfm" path="res://scenes/WorldLoading.tscn" id="12_world_loading"]
 [ext_resource type="Script" uid="uid://cycuijil7qfij" path="res://scenes/world gen/TerrainWorldGenerator.gd" id="13_terrain_generator"]
 [ext_resource type="Script" uid="uid://d3u2esu4b878g" path="res://scenes/EnviromentManager.cs" id="14_clock"]
@@ -98,3 +102,4 @@ script = ExtResource("17_nav")
 
 [node name="CaveManager" type="Node3D" parent="." unique_id=533632496]
 script = ExtResource("10_yfdfb")
+CaveBiomes = Array[ExtResource("cave_biom")]([ExtResource("earth"), ExtResource("iron"), ExtResource("deep")])

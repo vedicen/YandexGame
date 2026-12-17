@@ -5,17 +5,24 @@ using System.Collections.Generic;
 public partial class CaveInstance
 {
     private int _oreSeed;
-    private float _oreChance;
-    private readonly List<Vector3> _orePositions = new();
-    private readonly List<int> _oreIds = new();
+    private sealed class Deposits
+    {
+        public readonly List<Vector3> Positions = new();
+        public readonly List<Vector3> Normals = new();
+        public readonly List<int> Ids = new();
+    }
+    private readonly Dictionary<int, Deposits> _deposits = new();
 
     // Worker: project from the centreline onto the finished collision triangles.
     // No physics queries against partially loaded chunks, other deposits or players.
-    private void PlanGranite(Queue<Chunk> chunks)
+    private void PlanHarvest(Queue<Chunk> chunks)
     {
+        if (_rules.Count == 0) return;
         var rng = new Random(_oreSeed ^ 0x47A631);
+        var occupied = new List<Vector3>();
         for (int i = 1; i < _edges.Count; i++)
         {
+            if (_levelStarts.Contains(i)) continue;
             var path = _edges[i];
             int j = rng.Next(path.Length / 4, path.Length * 3 / 4);
             var side = (path[j + 1] - path[j - 1]).Cross(Vector3.Up).Normalized();
@@ -31,17 +38,41 @@ public partial class CaveInstance
         void TryPlace(int id, Vector3 start, Vector3 side)
         {
             _cancel.Token.ThrowIfCancellationRequested();
-            if (rng.NextSingle() >= _oreChance) return;
+            float roll = rng.NextSingle();
             if (!Trace(chunks, start, Vector3.Down, Math.Max(_roomHalf.Y, TunnelRadius) + 1,
-                    out var floor, out _)) return;
+                    out var floor, out var floorNormal)) return;
+            Place(id, floor, floorNormal, true, roll);
             var origin = floor + Vector3.Up * 1.15f;
             if (!Trace(chunks, origin, side, _roomHalf.Length() + TunnelRadius,
                     out var wall, out var normal) || Math.Abs(normal.Y) > 0.55f) return;
-            var center = wall + normal * 0.1f;
-            if (_orePositions.Exists(p => p.DistanceSquaredTo(center) < 4)) return;
-            // IDs refer to the attempt, not the ordinal in the filtered MultiMesh.
-            _oreIds.Add(id);
-            _orePositions.Add(center);
+            Place(id, wall + normal * 0.1f, normal, false, roll);
+        }
+
+        void Place(int id, Vector3 center, Vector3 normal, bool floor, float roll)
+        {
+            var p = center + _meshOrigin;
+            int level = Math.Clamp(Mathf.RoundToInt((_firstY - p.Y) / _levelDepth), 0, _levelStarts.Count - 1);
+            int biome = SelectBiome(level, MagmaAt(p));
+            if (biome < 0 || occupied.Exists(v => v.DistanceSquaredTo(center) < 4)) return;
+            // Separate RNG so adding harvest rules cannot move later attempts.
+            var extra = new Random(_oreSeed ^ (id * 83492791) ^ (floor ? 179 : 937));
+            int selected = -1, matches = 0;
+            foreach (var entry in _rules[biome].Harvest)
+            {
+                if (entry.Floor != floor) continue;
+                if (roll < entry.Chance && extra.Next(++matches) == 0) selected = entry.Scene;
+                roll = extra.NextSingle();
+            }
+            if (selected < 0) return;
+            if (!_deposits.TryGetValue(selected, out var batch)) _deposits[selected] = batch = new();
+            // Both types of harvest batch binary-search attempt IDs. A scene
+            // may appear on both the floor and walls of the same cave.
+            int attempt = floor ? 20000 + id : id;
+            int index = ~batch.Ids.BinarySearch(attempt);
+            batch.Ids.Insert(index, attempt);
+            batch.Positions.Insert(index, center);
+            batch.Normals.Insert(index, normal);
+            occupied.Add(center);
         }
     }
 
@@ -81,11 +112,15 @@ public partial class CaveInstance
     }
 
     // Main thread, only after every chunk and the entrance are installed.
-    private void SpawnGranite()
+    private void SpawnHarvest()
     {
-        if (_orePositions.Count == 0) return;
-        string key = $"granite:{(int)_meshOrigin.X}:{(int)_meshOrigin.Z}";
-        _settings.GetNode("../TerrainGenerator").Call("spawn_cave_harvest",
-            this, _settings.GraniteScene, key, _orePositions.ToArray(), _oreIds.ToArray());
+        foreach (var (index, batch) in _deposits)
+        {
+            var scene = _scenes[index];
+            string prefix = scene.ResourcePath == "res://scenes/harvest/Granite.tscn" ? "granite" : scene.ResourcePath;
+            string key = $"{prefix}:{(int)_meshOrigin.X}:{(int)_meshOrigin.Z}";
+            _settings.GetNode("../TerrainGenerator").Call("spawn_cave_harvest",
+                this, scene, key, batch.Positions.ToArray(), batch.Ids.ToArray(), batch.Normals.ToArray());
+        }
     }
 }

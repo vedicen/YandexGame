@@ -6,9 +6,11 @@ using System.Threading.Tasks;
 
 public partial class CaveManager : Node3D
 {
-	[Export] public Texture2D CaveTexture { get; set; } = GD.Load<Texture2D>("res://textures/dirt.jpeg");
-	[Export(PropertyHint.Range, "0.01,10,0.01")]
-	public float TextureScale { get; set; } = 0.05f;
+	[Export(PropertyHint.Range, "1,3,1")] public int MaxLevels { get; set; } = 3;
+	[Export(PropertyHint.Range, "0,1,0.01")] public float NextLevelChance { get; set; } = 0.8f;
+	[Export(PropertyHint.Range, "24,60,1,suffix:m")] public float LevelDepth { get; set; } = 30;
+	[Export(PropertyHint.Range, "0.001,0.1,0.001")] public float MagmaticityScale { get; set; } = 0.015f;
+	[Export] public Godot.Collections.Array<CaveBiom> CaveBiomes { get; set; } = new();
 	[Export(PropertyHint.Range, "0,12,0.5,suffix:m")]
 	public float EntranceBlendRadius { get; set; } = 4f;
 	public int EntranceTextureId { get; set; } = -1;
@@ -45,9 +47,6 @@ public partial class CaveManager : Node3D
 	[Export] public float BranchSpread { get; set; } = 1.6f;
 	// Рисует осевые линии графа красным сквозь стены
 	[Export] public bool DebugGraph { get; set; } = OS.IsDebugBuild();
-	[Export] public PackedScene GraniteScene { get; set; } = GD.Load<PackedScene>("res://scenes/harvest/Granite.tscn");
-	// One roll per underground edge and two per room.
-	[Export(PropertyHint.Range, "0,1,0.01")] public float GraniteChance { get; set; } = 0.65f;
 
 	// Насколько широко скруглён край входа (метры)
 	[Export(PropertyHint.Range, "0.2,2.5,0.1")] public float EntranceRoundness { get; set; } = 1.4f;
@@ -56,10 +55,13 @@ public partial class CaveManager : Node3D
 	private readonly Dictionary<Vector2I, CaveInstance> _loaded = new();
 	private int _seed;
 	internal ContinentalMap Surface;
+	internal FastNoiseLite Magma;
 
 	public void PlanCaves(int seed, int regionSize, ContinentalMap surface)
 	{
 		_seed = seed;
+		Magma = new FastNoiseLite { Seed = seed ^ 0x5C0AD913, Frequency = MagmaticityScale,
+			FractalOctaves = 2 };
 		Surface = surface;
 		_sites.Clear();
 		if (Km2PerCave <= 0) return;
@@ -149,6 +151,8 @@ public partial class CaveManager : Node3D
 		float reach = InitialDescentLength / Mathf.Tan(Mathf.DegToRad(Math.Max(10, DescentAngle)))
 			+ BranchDepth * MaxEdgeLength + CurveAmount + RoomSize.Length() + 16;
 		if (LargeCaves) reach = Math.Max(reach, LargeReach + RoomSize.Length() + 16);
+		reach += (MaxLevels - 1) * (BranchDepth * MaxEdgeLength + LevelDepth /
+			Mathf.Tan(Mathf.DegToRad(Math.Max(10, DescentAngle))) + CurveAmount);
 		foreach (var (key, point) in _sites)
 			if ((point - position).Slide(Vector3.Up).LengthSquared() <= reach * reach)
 				result.Add(key);
@@ -216,7 +220,7 @@ public partial class CaveInstance : Node3D
 	private readonly CancellationTokenSource _cancel = new();
 	private IEnumerator<bool> _preparation;
 	private Queue<Chunk> _chunks;
-	private StandardMaterial3D _material;
+	private ShaderMaterial _material;
 	internal bool Pending => _preparation != null || _work != null || _chunks != null;
 
 	public override void _ExitTree()
@@ -224,7 +228,6 @@ public partial class CaveInstance : Node3D
 		_preparation?.Dispose();
 		_cancel.Cancel();
 	}
-	private float TextureScale => _settings.TextureScale;
 	private readonly List<Vector3> _rooms = new();
 	private Vector3 _roomHalf;
 	private GodotObject _terrain;
@@ -267,7 +270,7 @@ public partial class CaveInstance : Node3D
 	{
 		_settings = settings;
 		_oreSeed = seed;
-		_oreChance = settings.GraniteScene == null ? 0 : settings.GraniteChance;
+		PrepareBiomes(settings);
 		TunnelRadius = settings.TunnelRadius;
 		EntranceRoundness = settings.EntranceRoundness;
 		TunnelCellSize = settings.TunnelCellSize;
@@ -321,17 +324,7 @@ public partial class CaveInstance : Node3D
 
 		_meshOrigin = GlobalPosition;
 		yield return true;
-		GrowGraph(first, forward, settings.BranchDepth, rng);
-		int nodeCount = _edges.Count;
-		ConnectBranches(rng);
-		int baseCount = _edges.Count;
-		if (settings.LargeCaves)
-		{
-			using var expansion = new RandomNumberGenerator { Seed = (uint)seed ^ 0xD750EF53u };
-			foreach (var step in ExtendGraph(nodeCount, baseCount * 3, expansion)) yield return step;
-		}
-		PlaceRooms(1, nodeCount, rng);
-		PlaceRooms(baseCount, _edges.Count, rng);
+		foreach (var step in BuildLevels(first, forward, seed, angle, rng)) yield return step;
 		foreach (var step in BuildWidths(seed)) yield return step;
 		_roofHeights.Clear();
 		_roofHeights.TrimExcess();
@@ -351,12 +344,12 @@ public partial class CaveInstance : Node3D
 		}
 		_snapshotReady = true;
 		_work = Task.Run(BuildCaveMesh, _cancel.Token);
-		GD.Print($"Cave {entrance}: seed={seed}, edges={_edges.Count}, rooms={_rooms.Count}.");
+		GD.Print($"Cave {entrance}: seed={seed}, levels={_levelStarts.Count}, edges={_edges.Count}, rooms={_rooms.Count}.");
 	}
 
 	private void GrowGraph(Vector3 origin, Vector3 incoming, int depth, RandomNumberGenerator rng)
 	{
-		if (depth <= 0 || _edges.Count >= 96) return;
+		if (depth <= 0 || _edges.Count - _levelStart >= 96) return;
 		int max = Math.Clamp(_settings.BranchesPerJunction, 1, 5);
 		int branches = depth == _settings.BranchDepth ? max : rng.RandiRange(1, max);
 		float spread = _settings.BranchSpread * rng.RandfRange(0.65f, 1.15f);
@@ -371,6 +364,7 @@ public partial class CaveInstance : Node3D
 				float grade = Math.Min(0.09f, _settings.MaxGrade);
 				Vector3 end = origin + direction * length
 					+ Vector3.Up * (length * rng.RandfRange(-grade, grade * 0.4f));
+				end.Y = Mathf.Clamp(end.Y, _levelY - _band, _levelY + _band);
 				var path = WindingPath(origin, end, rng);
 				if (!Underground(path) || _edges.Exists(edge => edge[^1].DistanceSquaredTo(end) < 64)) continue;
 				_edges.Add(path);
@@ -417,11 +411,11 @@ public partial class CaveInstance : Node3D
 	private void ConnectBranches(RandomNumberGenerator rng)
 	{
 		int count = _edges.Count;
-		for (int i = 2; i < count; i++)
+		for (int i = _levelStart + 2; i < count; i++)
 		{
 			if (rng.Randf() >= _settings.LoopChance) continue;
 			var a = _edges[i][^1];
-			for (int j = 1; j < i; j++)
+			for (int j = _levelStart + 1; j < i; j++)
 			{
 				var b = _edges[j][^1];
 				float span = (a - b).Slide(Vector3.Up).Length();
@@ -846,19 +840,6 @@ public partial class CaveInstance : Node3D
 		}
 	}
 
-	private StandardMaterial3D RockMaterial(Texture2D texture) => new()
-	{
-		AlbedoTexture = texture,
-		// Трипланар: UV не нужны, швов на стыках нет
-		Uv1Triplanar = true,
-		Uv1WorldTriplanar = true,
-		Uv1Scale = Vector3.One * TextureScale,
-		// Terrain3D centres its tiles half a repeat from the world origin.
-		Uv1Offset = _settings.EntranceTextureId >= 0 ? Vector3.One * 0.5f : Vector3.Zero,
-		TextureFilter = BaseMaterial3D.TextureFilterEnum.LinearWithMipmapsAnisotropic,
-		CullMode = BaseMaterial3D.CullModeEnum.Disabled
-	};
-
 	// Поле расстояний: < 0 внутри туннеля, > 0 в породе.
 	// Минимум по всем отрезкам объединяет туннели в одну полость.
 	private void BuildField()
@@ -941,7 +922,7 @@ public partial class CaveInstance : Node3D
 		BuildEntranceMesh(tunnel, EntranceCellSize, GetEntranceSegments());
 		// Jolt needs full coverage at hole vertices; only rendering clips the outer rim.
 		var chunks = BuildChunks(tunnel);
-		if (_oreChance > 0) PlanGranite(chunks);
+		PlanHarvest(chunks);
 		_rimCollision.Clear();
 		_rimVisual.Clear();
 
@@ -958,6 +939,8 @@ public partial class CaveInstance : Node3D
 		public readonly List<Vector3> Visual = new();
 		public readonly List<Vector3> Physics = new();
 		public Vector3[] Vertices, Normals;
+		public Color[] Weights;
+		public Vector2[] Weights45, Weights67;
 		public int[] Indices;
 
 		public void Index(Dictionary<Vector3, Vector3> normals)
@@ -1058,6 +1041,7 @@ public partial class CaveInstance : Node3D
 		{
 			_cancel.Token.ThrowIfCancellationRequested();
 			chunk.Index(normals);
+			PaintBiomes(chunk);
 		}
 		return result;
 	}
@@ -1078,7 +1062,7 @@ public partial class CaveInstance : Node3D
 			var result = _work;
 			_work = null;
 			_chunks = result.GetAwaiter().GetResult();
-			_material = RockMaterial(_settings.CaveTexture);
+			_material = RockMaterial();
 		}
 		while (_chunks.TryDequeue(out var chunk))
 		{
@@ -1090,6 +1074,9 @@ public partial class CaveInstance : Node3D
 				arrays.Resize((int)Mesh.ArrayType.Max);
 				arrays[(int)Mesh.ArrayType.Vertex] = chunk.Vertices;
 				arrays[(int)Mesh.ArrayType.Normal] = chunk.Normals;
+				arrays[(int)Mesh.ArrayType.Color] = chunk.Weights;
+				arrays[(int)Mesh.ArrayType.TexUV] = chunk.Weights45;
+				arrays[(int)Mesh.ArrayType.TexUV2] = chunk.Weights67;
 				arrays[(int)Mesh.ArrayType.Index] = chunk.Indices;
 				var mesh = new ArrayMesh();
 				mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
@@ -1109,7 +1096,7 @@ public partial class CaveInstance : Node3D
 			if (Time.GetTicksUsec() >= deadline) return;
 		}
 		UpdateTerrainCollision();
-		SpawnGranite();
+		SpawnHarvest();
 		_chunks = null;
 	}
 

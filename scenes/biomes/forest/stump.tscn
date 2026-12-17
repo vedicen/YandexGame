@@ -1,10 +1,13 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://ufca43ecvb8o"]
 
 [ext_resource type="PackedScene" path="res://inventory/models/log.tscn" id="1_log"]
+[ext_resource type="Material" uid="uid://c36uny3p4n4k" path="res://matetials/wood_material.tres" id="2_nikvt"]
 
-[node name="Stump" instance=ExtResource("1_log")]
+[node name="Stump" unique_id=1511365657 instance=ExtResource("1_log")]
 
 [node name="Log" parent="." index="0"]
-position = Vector3(0, 0.14, 0)
-rotation = Vector3(0, 0, 0)
-scale = Vector3(3.2, 1.1, 3.2)
+transform = Transform3D(3.2, 0, 0, 0, 1.1, 0, 0, 0, 3.2, 0, -0.7937969, 0)
+material_override = ExtResource("2_nikvt")
+
+[node name="Cut" parent="Log" index="0"]
+transform = Transform3D(0.99999434, 0, 0, 0, 1, 0, 0, 0, 0.99999434, 0, 0.073238015, 0)

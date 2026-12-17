@@ -120,6 +120,12 @@ func _check_high_shore(generator) -> void:
 
 func _check_biomes(generator, coast: Vector3) -> void:
 	var data: Terrain3DData = generator.terrain.data
+	var reference: Image = generator.biome_resources[0].surface_texture.get_image()
+	for biome: BiomeRes in generator.biome_resources:
+		var image := biome.surface_texture.get_image()
+		assert(image.get_size() == reference.get_size())
+		assert(image.get_format() == reference.get_format())
+		assert(image.has_mipmaps() == reference.has_mipmaps(), biome.resource_name)
 	var crossing := coast
 	while data.get_height(crossing) < 0:
 		crossing.x += 1
@@ -139,8 +145,6 @@ func _check_biomes(generator, coast: Vector3) -> void:
 					assert(blend <= 0.5 and data.get_control_overlay_id(p) != data.get_control_base_id(p))
 					blended += 1
 				totals[biome.zone] += 1
-				if biome.zone != BiomeRes.Zone.LAND:
-					assert(biome.surface_texture == preload("res://textures/dirt.jpeg"))
 				if biome.zone != BiomeRes.Zone.BEACH:
 					assert((data.get_height(p) < 0) == (biome.zone == BiomeRes.Zone.OCEAN))
 				if x == 0 and z % 64 == 0:

@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://0tuvyhaf1y1f"]
+
+[ext_resource type="PackedScene" path="res://scenes/harvest/BaseHarvest.tscn" id="1_vqioq"]
+[ext_resource type="ArrayMesh" uid="uid://um8gmmek7ied" path="res://models/enviroment/trees/tall_tree.fbx" id="2_f7k24"]
+[ext_resource type="Resource" uid="uid://8sv2s0abe1lg" path="res://inventory/items/wood.tres" id="2_ik7wx"]
+[ext_resource type="PackedScene" path="res://scenes/biomes/forest/stump.tscn" id="3_f7k24"]
+[ext_resource type="Texture2D" uid="uid://bq2dtn3cjtpai" path="res://textures/wood_chip.svg" id="4_rbkol"]
+[ext_resource type="Script" uid="uid://cbwihyc8dojvu" path="res://scenes/harvest/TreeHarvestBatch.cs" id="5_p1x08"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
+size = Vector3(2.0820313, 21.323822, 2.5185547)
+
+[node name="TallTree" unique_id=1360827164 instance=ExtResource("1_vqioq")]
+mesh = ExtResource("2_f7k24")
+RequiredTool = 1
+Health = 50.0
+Stump = ExtResource("3_f7k24")
+BreakParticleTexture = ExtResource("4_rbkol")
+BatchScript = ExtResource("5_p1x08")
+Drop = ExtResource("2_ik7wx")
+RegrowthDays = 3.0
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=496449254]
+transform = Transform3D(0.990668, 0.13629782, 0, -0.13531895, 0.9835531, 0.11963379, 0.016305825, -0.11851736, 0.9928181, 0.9146867, 9.001272, -1.0618057)
+shape = SubResource("BoxShape3D_eg6r0")

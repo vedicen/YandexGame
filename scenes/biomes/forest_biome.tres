@@ -3,13 +3,20 @@
 [ext_resource type="Script" uid="uid://bw5nb85qh2ov0" path="res://scenes/biomes/biome_structure_res.gd" id="1_24kb3"]
 [ext_resource type="PackedScene" uid="uid://i41jvuadmodh" path="res://scenes/biomes/forest/forest_tree.tscn" id="2_ceydi"]
 [ext_resource type="Script" uid="uid://ccpighh01sj2g" path="res://scenes/biomes/biome_res.gd" id="3_7vll7"]
+[ext_resource type="PackedScene" uid="uid://0tuvyhaf1y1f" path="res://scenes/biomes/forest/tall_tree.tscn" id="4_7vll7"]
 [ext_resource type="Texture2D" uid="uid://da2usmy4tjlj1" path="res://textures/grass.jpeg" id="4_fdk5m"]
-[ext_resource type="Resource" path="res://scenes/biomes/fallen_branch.tres" id="5_branch"]
+[ext_resource type="Resource" uid="uid://dhtomjasms64l" path="res://scenes/biomes/fallen_branch.tres" id="5_branch"]
 
 [sub_resource type="Resource" id="BiomeStructureRes_forest_tree"]
 script = ExtResource("1_24kb3")
-density = 1000.0
+density = 500.0
 structure = ExtResource("2_ceydi")
+
+[sub_resource type="Resource" id="Resource_ceydi"]
+script = ExtResource("1_24kb3")
+density = 400.0
+structure = ExtResource("4_7vll7")
+metadata/_custom_type_script = "uid://bw5nb85qh2ov0"
 
 [resource]
 script = ExtResource("3_7vll7")
@@ -17,4 +24,4 @@ biome = 1
 temperature_range = Vector2(0.2, 0.8)
 humidity_range = Vector2(0.6, 1)
 surface_texture = ExtResource("4_fdk5m")
-generated_structures = Array[ExtResource("1_24kb3")]([SubResource("BiomeStructureRes_forest_tree"), ExtResource("5_branch")])
+generated_structures = Array[ExtResource("1_24kb3")]([SubResource("BiomeStructureRes_forest_tree"), ExtResource("5_branch"), SubResource("Resource_ceydi")])

@@ -85,6 +85,11 @@ func _process(delta: float) -> void:
 # The server needs trunk colliders around remote players even beyond its camera.
 func _refresh_peer_regions() -> void:
 	_peer_regions.clear()
+	if _caves and is_instance_valid(_collision_target):
+		var point := _collision_target.global_position
+		if point.y < _surface.HeightAt(point.x, point.z) - 2.0:
+			for region in _caves.NearbyRegions(point):
+				_peer_regions[region] = true
 	if not multiplayer.is_server() or multiplayer.get_peers().is_empty():
 		return
 	for player: Node3D in get_node("../Players").get_children():
@@ -173,6 +178,11 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	_log("Biome map ready in %d ms; merged %d patches." % [Time.get_ticks_msec() - started, merged])
 	var spawn_region := terrain.data.get_region_location(spawn_position)
 	var initial_regions := _get_regions_in_radius(spawn_region, INITIAL_REGION_RADIUS)
+	# A deep save can be more than one terrain region from its cave's mouth.
+	if _caves and spawn_position != Vector3.ZERO and spawn_position.y < _surface.HeightAt(spawn_position.x, spawn_position.z) - 2.0:
+		for owner_region in _caves.NearbyRegions(spawn_position):
+			if not initial_regions.has(owner_region):
+				initial_regions.append(owner_region)
 	_log("Preparing spawn region %s." % spawn_region)
 	var initial_failures: Array[Vector2i] = await _generate_region_batch(initial_regions, false)
 	# Only startup must wait for underground saves. Streaming continues while
@@ -617,10 +627,14 @@ func _collect_collision_shapes(current: Node, local: Transform3D, output: Array[
 
 
 func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
-		placements: PackedVector3Array, attempts: PackedInt32Array) -> void:
+		placements: PackedVector3Array, attempts: PackedInt32Array, normals: PackedVector3Array) -> void:
 	if placements.is_empty():
 		return
-	var source := scene.instantiate() as HarvestTemplate
+	var source := scene.instantiate()
+	if not source is HarvestSource or not source.mesh:
+		push_warning("Invalid cave harvest: " + scene.resource_path)
+		source.free()
+		return
 	var shapes: Array[StructureShape] = []
 	_collect_collision_shapes(source, Transform3D.IDENTITY, shapes)
 	var batch := MultiMeshInstance3D.new()
@@ -633,10 +647,22 @@ func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
 	var transforms: Array[Transform3D] = []
 	for i in placements.size():
 		var pose := Transform3D(Basis(Vector3.UP, attempts[i] * 2.399963), placements[i])
+		if source.AlignToTerrain:
+			pose.basis = Basis(Quaternion(Vector3.UP, normals[i])) * pose.basis
+		if source is PickupTemplate:
+			pose = pose * source.transform
+		else:
+			pose.basis = pose.basis * source.transform.basis
 		multi.set_instance_transform(i, pose)
 		transforms.append(pose)
 	batch.multimesh = multi
-	_add_structure_collisions(batch, shapes, transforms, source, key, attempts)
+	if source is PickupTemplate:
+		var pickups := PickupBatch.new()
+		pickups.name = "PickupHarvestBatch"
+		pickups.Configure(get_node("../HarvestSystem"), key, source, attempts, transforms)
+		batch.add_child(pickups)
+	elif source is HarvestTemplate:
+		_add_structure_collisions(batch, shapes, transforms, source, key, attempts)
 	source.free()
 	cave.add_child(batch)
 
@@ -851,13 +877,21 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 		var biome := biome_resources[texture_id]
 		if biome != null:
 			assets.set_texture_asset(texture_id, _create_texture_asset("%s Surface" % biome.resource_name, biome.surface_texture))
-	if _caves and _caves.CaveTexture and _caves.EntranceBlendRadius > 0:
+	if _caves and not _caves.CaveBiomes.is_empty() and _caves.EntranceBlendRadius > 0:
+		var mouth = null
+		for candidate in _caves.CaveBiomes:
+			if candidate and candidate.SurfaceTexture and candidate.AllowedLevels & 1:
+				mouth = candidate
+				break
+		if not mouth:
+			return
 		if biome_resources.size() >= 32:
 			push_warning("No free Terrain3D texture slot for cave entrances.")
 			return
-		var rock := _create_texture_asset("Cave Entrance", _caves.CaveTexture)
+		var rock := _create_texture_asset("Cave Entrance", mouth.SurfaceTexture)
+		rock.albedo_color = mouth.Tint
 		# Terrain3D decodes the default control scale (bits 7..9 = 0) as 0.5.
-		rock.uv_scale = _caves.TextureScale * 2.0
+		rock.uv_scale = mouth.TextureScale * 2.0
 		rock.detiling_rotation = 0.0
 		rock.detiling_shift = 0.0
 		_caves.EntranceTextureId = biome_resources.size()

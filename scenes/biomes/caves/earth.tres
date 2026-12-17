@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="CaveBiom" format=3]
+
+[ext_resource type="Script" path="res://scenes/world gen/cave/CaveBiom.cs" id="1"]
+[ext_resource type="Script" path="res://scenes/world gen/cave/CaveHarvest.cs" id="2"]
+[ext_resource type="Texture2D" path="res://textures/dirt.jpeg" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/harvest/Granite.tscn" id="4"]
+
+[sub_resource type="Resource" id="Granite"]
+script = ExtResource("2")
+Structure = ExtResource("4")
+Chance = 0.65
+
+[resource]
+resource_name = "Земляная"
+script = ExtResource("1")
+SurfaceTexture = ExtResource("3")
+MagmaticityRange = Vector2(0, 0.55)
+AllowedLevels = 3
+GeneratedStructures = Array[ExtResource("2")]([SubResource("Granite")])

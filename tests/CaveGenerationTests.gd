@@ -12,6 +12,8 @@ func _run() -> void:
 	root.add_child(world)
 	current_scene = world
 	var manager = world.get_node("CaveManager")
+	# This suite compares the original single-level graph and its expansion.
+	manager.MaxLevels = 1
 	var generator = world.get_node("TerrainGenerator")
 	generator.set_view_distance_chunks(1)
 	var noise: FastNoiseLite = generator.create_seeded_noise(SEED, generator.terrain_noise_scale)

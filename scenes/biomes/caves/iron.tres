@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="CaveBiom" format=3]
+
+[ext_resource type="Script" path="res://scenes/world gen/cave/CaveBiom.cs" id="1"]
+[ext_resource type="Script" path="res://scenes/world gen/cave/CaveHarvest.cs" id="2"]
+[ext_resource type="Texture2D" path="res://textures/sand_texture.jpeg" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/harvest/Iron_ore.tscn" id="4"]
+
+[sub_resource type="Resource" id="Iron"]
+script = ExtResource("2")
+Structure = ExtResource("4")
+Chance = 0.75
+
+[resource]
+resource_name = "Железистая"
+script = ExtResource("1")
+SurfaceTexture = ExtResource("3")
+Tint = Color(0.82, 0.48, 0.31, 1)
+TextureScale = 0.08
+MagmaticityRange = Vector2(0.55, 1)
+AllowedLevels = 7
+GeneratedStructures = Array[ExtResource("2")]([SubResource("Iron")])

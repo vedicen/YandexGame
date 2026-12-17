@@ -4,6 +4,7 @@
 [ext_resource type="Resource" uid="uid://cl7qv65oqp1xq" path="res://inventory/items/stone.tres" id="3_item"]
 [ext_resource type="Texture2D" uid="uid://ceejbao6oydyd" path="res://textures/granite.tres" id="4_chip"]
 [ext_resource type="ArrayMesh" uid="uid://bpewc71xw0ia7" path="res://inventory/models/granite.obj" id="5_mesh"]
+[ext_resource type="Script" uid="uid://dndhfdft220g5" path="res://scenes/harvest/HarvestBatch.cs" id="5_twgd0"]
 [ext_resource type="Material" path="res://matetials/GraniteMaterial.tres" id="6_material"]
 
 [sub_resource type="SphereShape3D" id="Rock"]
@@ -14,8 +15,11 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3182379, 0)
 material_override = ExtResource("6_material")
 mesh = ExtResource("5_mesh")
 RequiredTool = 2
-Drop = ExtResource("3_item")
+Health = 40.0
+Stump = null
 BreakParticleTexture = ExtResource("4_chip")
+BatchScript = ExtResource("5_twgd0")
+Drop = ExtResource("3_item")
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=496449254]
 shape = SubResource("Rock")

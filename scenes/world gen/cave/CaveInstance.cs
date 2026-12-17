@@ -9,6 +9,76 @@ public partial class CaveInstance
     public Godot.Collections.Array<Vector3[]> GetPaths() => new(_edges);
 
     private readonly Dictionary<Vector2I, float> _roofHeights = new();
+    private readonly List<int> _levelStarts = new();
+    private int _levelStart;
+    private float _levelY, _band, _levelDepth, _firstY;
+    public int[] GetLevelStarts() => _levelStarts.ToArray();
+
+    private IEnumerable<bool> BuildLevels(Vector3 first, Vector3 forward, int seed, float angle,
+        RandomNumberGenerator rng)
+    {
+        _firstY = first.Y;
+        _levelDepth = Math.Max(_settings.LevelDepth, Math.Max(TunnelRadius, _roomHalf.Y) * 4 + 12);
+        _band = _levelDepth * 0.22f;
+        // Isolate progression rolls from branch, room and loot RNG.
+        using var rolls = new RandomNumberGenerator { Seed = (uint)seed ^ 0x915BEC42u };
+        int limit = Math.Clamp(_settings.MaxLevels, 1, 3);
+        for (int level = 0; level < limit; level++)
+        {
+            _levelStart = _edges.Count - 1; // entrance or the one connector from above
+            _levelStarts.Add(_levelStart);
+            _levelY = _firstY - level * _levelDepth;
+            GrowGraph(first, forward, _settings.BranchDepth, rng);
+            int nodeCount = _edges.Count;
+            ConnectBranches(rng);
+            int baseCount = _edges.Count;
+            if (_settings.LargeCaves)
+            {
+                using var expansion = new RandomNumberGenerator { Seed = (uint)(seed + level) ^ 0xD750EF53u };
+                int target = _levelStart + (baseCount - _levelStart) * 3;
+                foreach (var step in ExtendGraph(nodeCount, target, expansion)) yield return step;
+            }
+            PlaceRooms(_levelStart + 1, nodeCount, rng);
+            PlaceRooms(baseCount, _edges.Count, rng);
+            yield return true;
+            if (level + 1 == limit || rolls.Randf() >= _settings.NextLevelChance) yield break;
+
+            // Prefer a dead end, then other existing junctions if a cliff blocks
+            // the descent. Retrying a route never rolls another level.
+            var degree = new Dictionary<Vector3, int>();
+            for (int i = _levelStart; i < _edges.Count; i++)
+            {
+                var path = _edges[i];
+                degree[path[^1]] = degree.GetValueOrDefault(path[^1]) + 1;
+                if (i != _levelStart) degree[path[0]] = degree.GetValueOrDefault(path[0]) + 1;
+            }
+            var tips = new List<Vector3>(degree.Keys);
+            tips.Sort((a, b) => degree[a] != degree[b] ? degree[a].CompareTo(degree[b]) :
+                b.DistanceSquaredTo(first).CompareTo(a.DistanceSquaredTo(first)));
+            bool connected = false;
+            foreach (var tip in tips)
+            {
+                var direction = (tip - first).Slide(Vector3.Up).Normalized();
+                if (direction == Vector3.Zero) direction = forward;
+                float drop = tip.Y - (_levelY - _levelDepth);
+                for (int attempt = 0; attempt < 12; attempt++)
+                {
+                    var heading = direction.Rotated(Vector3.Up, attempt * 2.399963f);
+                    var end = tip + heading * (drop / Mathf.Tan(angle)) + Vector3.Down * drop;
+                    var slope = SampleCurve(tip, tip.Lerp(end, 0.5f), end, Mathf.CeilToInt(tip.DistanceTo(end)));
+                    if (!Underground(slope)) continue;
+                    _edges.Add(slope);
+                    first = end;
+                    forward = heading;
+                    connected = true;
+                    break;
+                }
+                if (connected) break;
+                yield return true;
+            }
+            if (!connected) yield break;
+        }
+    }
 
     private IEnumerable<bool> BuildWidths(int seed)
     {
@@ -75,7 +145,7 @@ public partial class CaveInstance
     private IEnumerable<bool> ExtendGraph(int nodeCount, int target, RandomNumberGenerator rng)
     {
         var tips = new List<Vector3>();
-        for (int i = 0; i < nodeCount; i++) tips.Add(_edges[i][^1]);
+        for (int i = _levelStart; i < nodeCount; i++) tips.Add(_edges[i][^1]);
         int attempts = 0;
         while (_edges.Count < target && attempts++ < target * 40)
         {
@@ -85,6 +155,7 @@ public partial class CaveInstance
             var direction = Vector3.Forward.Rotated(Vector3.Up, rng.RandfRange(0, Mathf.Tau));
             float grade = Math.Min(0.09f, _settings.MaxGrade);
             var end = start + length * (direction + Vector3.Up * rng.RandfRange(-grade, grade * 0.4f));
+            end.Y = Mathf.Clamp(end.Y, _levelY - _band, _levelY + _band);
             if ((end - _meshOrigin).Slide(Vector3.Up).Length() > CaveManager.LargeReach ||
                 tips.Exists(p => (p - end).Slide(Vector3.Up).LengthSquared() < 100)) continue;
             var path = WindingPath(start, end, rng);
@@ -112,7 +183,7 @@ public partial class CaveInstance
         foreach (var other in _rooms)
         {
             var separation = (center - other).Abs();
-            if (separation.X < _roomHalf.X * 2 + 2 && separation.Z < _roomHalf.Z * 2 + 2)
+            if (separation.Y < _roomHalf.Y * 2 + 2 && separation.X < _roomHalf.X * 2 + 2 && separation.Z < _roomHalf.Z * 2 + 2)
                 return false;
         }
         foreach (var path in _edges)

@@ -2,10 +2,10 @@
 
 [ext_resource type="ArrayMesh" uid="uid://b1lrjqksx248u" path="res://models/enviroment/trees/first_tree.fbx" id="1_8lden"]
 [ext_resource type="PackedScene" path="res://scenes/harvest/BaseHarvest.tscn" id="2_base"]
-[ext_resource type="Resource" path="res://inventory/items/wood.tres" id="4_wood"]
-[ext_resource type="PackedScene" path="res://scenes/biomes/forest/stump.tscn" id="5_stump"]
-[ext_resource type="Texture2D" path="res://textures/wood_chip.svg" id="6_chip"]
-[ext_resource type="Script" path="res://scenes/harvest/TreeHarvestBatch.cs" id="7_tree"]
+[ext_resource type="Resource" uid="uid://8sv2s0abe1lg" path="res://inventory/items/wood.tres" id="4_wood"]
+[ext_resource type="PackedScene" uid="uid://ufca43ecvb8o" path="res://scenes/biomes/forest/stump.tscn" id="5_stump"]
+[ext_resource type="Texture2D" uid="uid://bq2dtn3cjtpai" path="res://textures/wood_chip.svg" id="6_chip"]
+[ext_resource type="Script" uid="uid://cbwihyc8dojvu" path="res://scenes/harvest/TreeHarvestBatch.cs" id="7_tree"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
 size = Vector3(2.7617188, 9.184509, 2.5185547)
@@ -13,11 +13,12 @@ size = Vector3(2.7617188, 9.184509, 2.5185547)
 [node name="ForestTree" unique_id=1360827164 instance=ExtResource("2_base")]
 mesh = ExtResource("1_8lden")
 RequiredTool = 1
-Drop = ExtResource("4_wood")
+Health = 40.0
 Stump = ExtResource("5_stump")
-RegrowthDays = 3.0
 BreakParticleTexture = ExtResource("6_chip")
 BatchScript = ExtResource("7_tree")
+Drop = ExtResource("4_wood")
+RegrowthDays = 3.0
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=496449254]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.07080078, 2.9779358, -0.03845215)

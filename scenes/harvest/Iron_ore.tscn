@@ -1,0 +1,25 @@
+[gd_scene format=3 uid="uid://dpl0v5b3fnlb1"]
+
+[ext_resource type="PackedScene" path="res://scenes/harvest/BaseHarvest.tscn" id="1_utjq8"]
+[ext_resource type="Material" uid="uid://csqxamghg5e6v" path="res://matetials/iron_material.tres" id="2_xvr28"]
+[ext_resource type="ArrayMesh" uid="uid://bpewc71xw0ia7" path="res://inventory/models/granite.obj" id="3_pn03p"]
+[ext_resource type="Resource" path="res://inventory/items/iron_ore.tres" id="4_1e4i2"]
+[ext_resource type="Texture2D" uid="uid://ceejbao6oydyd" path="res://textures/granite.tres" id="5_di0en"]
+[ext_resource type="Script" uid="uid://dndhfdft220g5" path="res://scenes/harvest/HarvestBatch.cs" id="5_xvr28"]
+
+[sub_resource type="SphereShape3D" id="Rock"]
+radius = 0.63
+
+[node name="IronOre" unique_id=1360827164 instance=ExtResource("1_utjq8")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3182379, 0)
+material_override = ExtResource("2_xvr28")
+mesh = ExtResource("3_pn03p")
+RequiredTool = 2
+Health = 40.0
+Stump = null
+BreakParticleTexture = ExtResource("5_di0en")
+BatchScript = ExtResource("5_xvr28")
+Drop = ExtResource("4_1e4i2")
+
+[node name="CollisionShape3D" parent="." index="0" unique_id=496449254]
+shape = SubResource("Rock")
