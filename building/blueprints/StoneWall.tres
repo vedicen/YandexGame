@@ -7,11 +7,11 @@
 
 [sub_resource type="Resource" id="StoneCost"]
 script = ExtResource("2_761dr")
-ItemCount = null
 Item = ExtResource("3_e60tp")
 
 [resource]
 script = ExtResource("4_gmnt8")
-DisplayName = "Каменная Стена"
+Category = null
+DisplayName = "Каменная стена"
 BuildingScene = ExtResource("1_e8amp")
-Costs = Array[ExtResource("2_761dr")]([SubResource("StoneCost")])
+Costs = [SubResource("StoneCost")]

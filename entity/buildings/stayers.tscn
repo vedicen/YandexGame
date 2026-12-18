@@ -98,8 +98,3 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, -0.75)
 operation = 2
 size = Vector3(2, 2, 2)
 material = ExtResource("2_1xx0u")
-
-[node name="Pivot" type="Node3D" parent="." index="6" unique_id=1641156263]
-
-[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1039650940]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.1268921)

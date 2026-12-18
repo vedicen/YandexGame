@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="BuildPage" type="ScrollContainer"]
+horizontal_scroll_mode = 0
+follow_focus = true
+
+[node name="Grid" type="HFlowContainer" parent="."]
+layout_mode = 2
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10

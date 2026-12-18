@@ -9,15 +9,20 @@ public static class GraphicsSettings
     private const string ConfigPath = "user://settings.cfg";
     private const string Section = "graphics";
     private const string DrawDistanceKey = "draw_distance_chunks";
+    private const string FogKey = "fog_enabled";
     private const string RenderingMethodKey = "rendering_method";
+    private const string RendererPath = "user://renderer_override.cfg";
     public static event Action<int> DrawDistanceChanged;
+    public static event Action<bool> FogChanged;
 
     public enum RenderingMethod
     {
-        Vulkan,
-        Direct3D12,
-        Mobile,
-        Compatibility
+        Auto = 4,
+        Vulkan = 0,
+        Direct3D12 = 1,
+        Mobile = 2,
+        Compatibility = 3,
+        Direct3D11 = 5
     }
 
     public static int DrawDistanceChunks
@@ -40,38 +45,69 @@ public static class GraphicsSettings
         }
     }
 
-    public static RenderingMethod Renderer
+    public static bool FogEnabled
     {
         get
         {
             var config = new ConfigFile();
             config.Load(ConfigPath);
-            int value = (int)config.GetValue(Section, RenderingMethodKey, (int)RenderingMethod.Vulkan);
-            return System.Enum.IsDefined(typeof(RenderingMethod), value)
-                ? (RenderingMethod)value
-                : RenderingMethod.Vulkan;
+            return (bool)config.GetValue(Section, FogKey, true);
         }
         set
         {
-            if (Renderer == value) return;
             var config = new ConfigFile();
             config.Load(ConfigPath);
-            config.SetValue(Section, RenderingMethodKey, (int)value);
+            config.SetValue(Section, FogKey, value);
             config.Save(ConfigPath);
+            FogChanged?.Invoke(value);
         }
     }
 
-    public static string GetRenderingMethodArgument(RenderingMethod method) => method switch
+    public static bool IsAvailable(RenderingMethod method) =>
+        method is not (RenderingMethod.Direct3D11 or RenderingMethod.Direct3D12) || OS.HasFeature("windows");
+
+    public static RenderingMethod StartupRenderer { get; } = FileAccess.FileExists(RendererPath)
+        ? Renderer : RenderingMethod.Auto;
+
+    public static RenderingMethod Renderer
+    {
+        get
+        {
+            var config = new ConfigFile();
+            if (config.Load(RendererPath) != Error.Ok)
+                config.Load(ConfigPath);
+            var method = (RenderingMethod)(int)config.GetValue(Section, RenderingMethodKey, (int)RenderingMethod.Auto);
+            return Enum.IsDefined(method) && IsAvailable(method) ? method : RenderingMethod.Auto;
+        }
+    }
+
+    public static Error SaveRenderer(RenderingMethod value)
+    {
+        // Godot reads this file before creating the rendering device.
+        var config = new ConfigFile();
+        config.SetValue(Section, RenderingMethodKey, (int)value);
+        if (value != RenderingMethod.Auto)
+        {
+            string method = GetRenderingMethodArgument(value);
+            config.SetValue("rendering", "renderer/rendering_method", method);
+            string backend = method == "gl_compatibility" ? "gl_compatibility" : "rendering_device";
+            config.SetValue("rendering", $"{backend}/driver.windows", GetRenderingDriverArgument(value));
+        }
+        return config.Save(RendererPath);
+    }
+
+    private static string GetRenderingMethodArgument(RenderingMethod method) => method switch
     {
         RenderingMethod.Mobile => "mobile",
-        RenderingMethod.Compatibility => "gl_compatibility",
+        RenderingMethod.Compatibility or RenderingMethod.Direct3D11 => "gl_compatibility",
         _ => "forward_plus"
     };
 
-    public static string GetRenderingDriverArgument(RenderingMethod method) => method switch
+    private static string GetRenderingDriverArgument(RenderingMethod method) => method switch
     {
         RenderingMethod.Vulkan or RenderingMethod.Mobile => "vulkan",
         RenderingMethod.Direct3D12 => "d3d12",
+        RenderingMethod.Direct3D11 => "opengl3_angle",
         _ => "opengl3"
     };
 
@@ -81,27 +117,31 @@ public static class GraphicsSettings
         RenderingMethod.Direct3D12 => "Direct3D 12 (Forward+)",
         RenderingMethod.Mobile => "Mobile (Vulkan)",
         RenderingMethod.Compatibility => "Compatibility (OpenGL)",
-        _ => "Vulkan (Forward+)"
+        RenderingMethod.Direct3D11 => "DirectX 11 (ANGLE)",
+        _ => "Автоматически"
+    };
+
+    public static string ActiveRendererName => RenderingServer.GetCurrentRenderingDriverName() switch
+    {
+        "opengl3_angle" => GetRendererName(RenderingMethod.Direct3D11),
+        "opengl3" => GetRendererName(RenderingMethod.Compatibility),
+        "d3d12" => GetRendererName(RenderingMethod.Direct3D12),
+        "vulkan" => GetRendererName(RenderingServer.GetCurrentRenderingMethod() == "mobile"
+            ? RenderingMethod.Mobile : RenderingMethod.Vulkan),
+        var driver => driver
     };
 
     public static long RestartGame(SceneTree tree)
     {
         string executable = OS.GetExecutablePath();
-        string[] currentArgs = OS.GetCmdlineUserArgs();
         var args = new List<string>();
-        for (int i = 0; i < currentArgs.Length; i++)
+        if (OS.HasFeature("editor"))
         {
-            if (currentArgs[i] == "--rendering-method" || currentArgs[i] == "--rendering-driver")
-            {
-                i++;
-                continue;
-            }
-            args.Add(currentArgs[i]);
+            args.Add("--path");
+            args.Add(ProjectSettings.GlobalizePath("res://"));
         }
-        args.Add("--rendering-method");
-        args.Add(GetRenderingMethodArgument(Renderer));
-        args.Add("--rendering-driver");
-        args.Add(GetRenderingDriverArgument(Renderer));
+        args.Add("--");
+        args.AddRange(OS.GetCmdlineUserArgs());
         long processId = OS.CreateProcess(executable, args.ToArray());
         if (processId > 0)
             tree.Quit();

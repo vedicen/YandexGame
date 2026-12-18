@@ -26,7 +26,7 @@ func _click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
 
 
 func _run() -> void:
-	assert(HAMMER.Blueprints.size() == 6)
+	assert(HAMMER.Blueprints.size() == 7)
 	for blueprint in HAMMER.Blueprints:
 		assert(blueprint.BuildingScene and not blueprint.Costs.is_empty())
 	var world := preload("res://scenes/base_scene.tscn").instantiate()
@@ -47,12 +47,12 @@ func _run() -> void:
 	var ui = player.find_child("InventoryUI", true, false)
 	ui.Open(null)
 	var layout := ui.get_node("Root/Panel/Margin/VBox") as VBoxContainer
-	var tabs := layout.get_node("Tabs") as TabBar
-	var grid := layout.get_node("CraftScroll/Body/Recipes") as GridContainer
-	var panel := layout.get_node("CraftScroll/Body/Details/Info") as VBoxContainer
+	var tabs := layout.get_node("Tabs") as TabContainer
+	var grid := tabs.get_node("Крафт/CraftScroll/Body/Recipes") as GridContainer
+	var panel := tabs.get_node("Крафт/CraftScroll/Body/Details/Info") as VBoxContainer
 	var create := panel.get_node("Create") as Button
 	var amount := panel.get_node("Amount") as HSlider
-	assert(tabs.current_tab == 0 and layout.get_node("MainArea").visible)
+	assert(tabs.current_tab == 0 and tabs.get_node("Инвентарь/MainArea").is_visible_in_tree())
 	tabs.current_tab = 1
 	await process_frame
 	await process_frame
@@ -68,8 +68,8 @@ func _run() -> void:
 	assert(panel.get_node("Preview/View/Pivot").get_child_count() == 1)
 	assert(player.CountInInventory(FLINT) == 9)
 	amount.value = 3
-	assert(panel.get_node("Costs").get_parsed_text().contains("6 / 6"))
-	assert(panel.get_node("Costs").get_parsed_text().contains("9 / 9"))
+	assert(panel.get_node("Costs").get_parsed_text().contains("6/6"))
+	assert(panel.get_node("Costs").get_parsed_text().contains("9/9"))
 	await process_frame
 	await process_frame
 	_click(create)
@@ -77,7 +77,7 @@ func _run() -> void:
 	await process_frame
 	assert(player.CountInInventory(STICK) == 0 and player.CountInInventory(FLINT) == 0 and player.CountInInventory(PICK) == 3)
 	assert(create.disabled and not amount.editable)
-	assert(panel.get_node("Costs").get_parsed_text().contains("3 / 0") and first.modulate.r < 1)
+	assert(panel.get_node("Costs").get_parsed_text().contains("0/3") and first.modulate.r < 1)
 	var service = world.get_node("InventoryService")
 	bag.Add(WOOD, 3)
 	bag.Add(STICK, 4)

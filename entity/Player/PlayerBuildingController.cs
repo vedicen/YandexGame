@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Godot;
 
 public sealed class PlayerBuildingController
@@ -12,6 +11,8 @@ public sealed class PlayerBuildingController
     private Camera3D _camera;
     private Blueprint _selectedBuilding;
     private Node3D _ghost;
+    private Node3D _pivot;
+    private Node3D _startPoint;
     private float _rotation;
     private float _snapLockRemaining;
     private bool _snapLocked;
@@ -88,40 +89,49 @@ public sealed class PlayerBuildingController
             _snapLocked = false;
         }
 
-        Vector3 origin = _camera.GlobalPosition;
-        Vector3 direction = -_camera.GlobalTransform.Basis.Z;
-        Vector3 target = origin + direction * 5.0f;
-        var query = PhysicsRayQueryParameters3D.Create(origin, target);
-        query.Exclude = new Godot.Collections.Array<Rid> { _player.GetRid() };
-        var hit = _player.GetWorld3D().DirectSpaceState.IntersectRay(query);
-        if (hit.Count > 0)
-            target = (Vector3)hit["position"];
-        else
-            target = origin + direction * 5.0f;
-        Vector3 offset = target - origin;
-        if (offset.Length() < 0.6f)
-            target = origin + direction * 0.6f;
-
-        var groundQuery = PhysicsRayQueryParameters3D.Create(target + Vector3.Up * 8f, target - Vector3.Up * 30f);
-        groundQuery.Exclude = new Godot.Collections.Array<Rid> { _player.GetRid() };
-        var groundHit = _player.GetWorld3D().DirectSpaceState.IntersectRay(groundQuery);
-        if (groundHit.Count > 0)
-            target = (Vector3)groundHit["position"];
-        else
-            target.Y = _player.GlobalPosition.Y - 1.0f;
+        Vector3 target = FindPlacementTarget();
 
         _ghost.GlobalRotation = new Vector3(0, _rotation, 0);
-        Node3D pivot = _ghost.GetNode<Node3D>("Pivot");
-        pivot.Rotation = new Vector3(
-            pivot.Rotation.X,
-            Mathf.Wrap(_player.BuildViewYaw - _rotation, -Mathf.Pi, Mathf.Pi),
-            pivot.Rotation.Z);
-        Node3D startPoint = _ghost.GetNodeOrNull<Node3D>("Pivot/StartPoint");
-        Vector3 startPointOffset = startPoint != null
-            ? startPoint.GlobalPosition - _ghost.GlobalPosition
+        if (GodotObject.IsInstanceValid(_pivot))
+        {
+            Vector3 rotation = _pivot.Rotation;
+            rotation.Y = Mathf.Wrap(_player.BuildViewYaw - _rotation, -Mathf.Pi, Mathf.Pi);
+            _pivot.Rotation = rotation;
+        }
+        Vector3 startPointOffset = GodotObject.IsInstanceValid(_startPoint)
+            ? _startPoint.GlobalPosition - _ghost.GlobalPosition
             : Vector3.Zero;
         _ghost.GlobalPosition = target - startPointOffset;
         TrySnap();
+    }
+
+    private Vector3 FindPlacementTarget()
+    {
+        Vector3 origin = _camera.GlobalPosition;
+        Vector3 direction = -_camera.GlobalTransform.Basis.Z;
+        Vector3 target = origin + direction * 5f;
+        var space = _player.GetWorld3D().DirectSpaceState;
+        var query = PhysicsRayQueryParameters3D.Create(origin, target);
+        query.Exclude = new Godot.Collections.Array<Rid> { _player.GetRid() };
+        var hit = space.IntersectRay(query);
+        if (hit.Count > 0)
+        {
+            target = (Vector3)hit["position"];
+            if (((Vector3)hit["normal"]).Y > 0.5f)
+                return target;
+
+            // Stay on the visible side of a wall or ceiling when looking for the floor.
+            target = target.MoveToward(origin, 0.02f);
+        }
+
+        query.From = target;
+        query.To = target + Vector3.Down * 30f;
+        var ground = space.IntersectRay(query);
+        if (ground.Count > 0)
+            return (Vector3)ground["position"];
+
+        target.Y = _player.GlobalPosition.Y - 1f;
+        return target;
     }
 
     public void NotifyMouseMotion(Vector2 motion)
@@ -151,10 +161,7 @@ public sealed class PlayerBuildingController
         Clear();
     }
 
-    public bool CanAfford(Blueprint recipe) => recipe?.Costs?.All(cost =>
-        cost?.Item != null && cost.ItemCount > 0 &&
-        _player.Inventory?.Slots?.Where(stack => stack?.Item != null && Player.SameItem(stack.Item, cost.Item))
-            .Sum(stack => stack.ItemCount) >= cost.ItemCount) == true;
+    public bool CanAfford(Blueprint recipe) => recipe?.CanAfford(_player.Inventory) == true;
 
     public void Clear()
     {
@@ -167,6 +174,8 @@ public sealed class PlayerBuildingController
         if (GodotObject.IsInstanceValid(_ghost))
             _ghost.QueueFree();
         _ghost = null;
+        _pivot = null;
+        _startPoint = null;
         _snapLocked = false;
         _snapInputMoved = false;
         _snapLockRemaining = 0;
@@ -221,6 +230,8 @@ public sealed class PlayerBuildingController
         }
 
         worldParent.AddChild(_ghost);
+        _pivot = _ghost.GetNodeOrNull<Node3D>("Pivot");
+        _startPoint = _pivot?.GetNodeOrNull<Node3D>("StartPoint");
         _ghost.GlobalPosition = _player.GlobalPosition + (-_camera.GlobalTransform.Basis.Z * 2.0f);
         return true;
     }

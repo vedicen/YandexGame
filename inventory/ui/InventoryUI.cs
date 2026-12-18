@@ -11,9 +11,8 @@ public partial class InventoryUI : CanvasLayer
     public bool IsOpen => _root?.Visible == true;
 
     private Control _root;
-    private TabBar _tabs;
-    private Control _mainArea;
-    private ScrollContainer _craftScroll;
+    private TabContainer _tabs;
+    private Label _craftTitle;
     private GridContainer _recipes;
     private CraftDetails _details;
     private CraftStation _station;
@@ -39,30 +38,30 @@ public partial class InventoryUI : CanvasLayer
         Layer = 10;
         _root = GetNode<Control>("Root");
         var layout = GetNode<VBoxContainer>("Root/Panel/Margin/VBox");
-        _title = layout.GetNode<Label>("TitleLabel");
-        _mainArea = layout.GetNode<Control>("MainArea");
-        _craftScroll = layout.GetNode<ScrollContainer>("CraftScroll");
-        _recipes = _craftScroll.GetNode<GridContainer>("Body/Recipes");
-        _details = _craftScroll.GetNode<CraftDetails>("Body/Details");
-        _tabs = layout.GetNode<TabBar>("Tabs");
-        _tabs.AddTab("Инвентарь");
-        _tabs.AddTab("Крафт");
-        _tabs.TabChanged += SelectTab;
-        _grids = GetNode<HBoxContainer>("Root/Panel/Margin/VBox/MainArea/Scroll/Content/Grids");
-        _equipmentColumn = GetNode<Control>("Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn");
-        _equipmentSlot = GetNode<ItemUI>("Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn/EquipmentItem");
-        _armorSlots[0] = GetNode<ItemUI>("Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn/HelmetSlot");
-        _armorSlots[1] = GetNode<ItemUI>("Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn/ChestSlot");
-        _armorSlots[2] = GetNode<ItemUI>("Root/Panel/Margin/VBox/MainArea/Scroll/Content/EquipmentColumn/BootsSlot");
-        _moneyLabel = GetNode<Label>("Root/Panel/Margin/VBox/MoneyLabel");
+        _tabs = layout.GetNode<TabContainer>("Tabs");
+        _tabs.TabChanged += _ => MarkDirty();
+        _craftTitle = _tabs.GetNode<Label>("Крафт/TitleLabel");
+        _recipes = _tabs.GetNode<GridContainer>("Крафт/CraftScroll/Body/Recipes");
+        _details = _tabs.GetNode<CraftDetails>("Крафт/CraftScroll/Body/Details");
+        var inventory = _tabs.GetNode<VBoxContainer>("Инвентарь");
+        _title = inventory.GetNode<Label>("TitleLabel");
+        var content = inventory.GetNode<HBoxContainer>("MainArea/Scroll/Content");
+        _grids = content.GetNode<HBoxContainer>("Grids");
+        _equipmentColumn = content.GetNode<Control>("EquipmentColumn");
+        _equipmentSlot = _equipmentColumn.GetNode<ItemUI>("EquipmentItem");
+        _armorSlots[0] = _equipmentColumn.GetNode<ItemUI>("HelmetSlot");
+        _armorSlots[1] = _equipmentColumn.GetNode<ItemUI>("ChestSlot");
+        _armorSlots[2] = _equipmentColumn.GetNode<ItemUI>("BootsSlot");
+        _moneyLabel = inventory.GetNode<Label>("MoneyLabel");
         _dropZone = GetNode<DropZone>("Root");
-        _tradeSidePanel = GetNode<Control>("Root/Panel/Margin/VBox/MainArea/TradeSidePanel");
-        _saleGridContainer = GetNode<VBoxContainer>("Root/Panel/Margin/VBox/MainArea/TradeSidePanel/SideVBox/SaleGridContainer");
-        _saleTotalLabel = GetNode<Label>("Root/Panel/Margin/VBox/MainArea/TradeSidePanel/SideVBox/SaleFooter/SaleTotal");
-        _sellButton = GetNode<Button>("Root/Panel/Margin/VBox/MainArea/TradeSidePanel/SideVBox/SaleFooter/SellButton");
-        _tradeGoodsGrid = GetNode<GridContainer>("Root/Panel/Margin/VBox/MainArea/TradeSidePanel/SideVBox/TradeGoodsScroll/TradeGoodsGrid");
+        _tradeSidePanel = inventory.GetNode<Control>("MainArea/TradeSidePanel");
+        var trade = _tradeSidePanel.GetNode<VBoxContainer>("SideVBox");
+        _saleGridContainer = trade.GetNode<VBoxContainer>("SaleGridContainer");
+        _saleTotalLabel = trade.GetNode<Label>("SaleFooter/SaleTotal");
+        _sellButton = trade.GetNode<Button>("SaleFooter/SellButton");
+        _tradeGoodsGrid = trade.GetNode<GridContainer>("TradeGoodsScroll/TradeGoodsGrid");
 
-        HBoxContainer hotbar = GetNode<HBoxContainer>("Root/Panel/Margin/VBox/Hotbar");
+        HBoxContainer hotbar = inventory.GetNode<HBoxContainer>("Hotbar");
         for (int i = 0; i < 4; i++)
         {
             HotbarSlot slot = HotbarSlotScene.Instantiate<HotbarSlot>();
@@ -84,18 +83,6 @@ public partial class InventoryUI : CanvasLayer
     }
 
     private void MarkDirty() => _dirty = true;
-
-    private void SelectTab(long index)
-    {
-        bool crafting = index == 1;
-        _mainArea.Visible = !crafting;
-        _craftScroll.Visible = crafting;
-        _moneyLabel.Visible = !crafting;
-        GetNode<Control>("Root/Panel/Margin/VBox/Hotbar").Visible = !crafting;
-        _title.HorizontalAlignment = crafting ? HorizontalAlignment.Center : HorizontalAlignment.Left;
-        if (!crafting) _title.Text = "ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть";
-        MarkDirty();
-    }
 
     private void RefreshRecipes()
     {
@@ -119,7 +106,7 @@ public partial class InventoryUI : CanvasLayer
         }
         _details.RefreshSelection();
         string title = _station == null ? "" : $"{_station.interaction_name} • ";
-        _title.Text = _station is Furnace { Occupied: true } furnace
+        _craftTitle.Text = _station is Furnace { Occupied: true } furnace
             ? title + (furnace.State.Remaining <= 0 ? "Партия готова" : "Идёт плавка • можно закрыть окно")
             : title + $"Доступно: {ready} из {_recipes.GetChildCount()}   •   ЛКМ / ПКМ — выбрать рецепт";
     }
@@ -129,7 +116,7 @@ public partial class InventoryUI : CanvasLayer
         Open(null);
         SetStation(station);
         _tabs.CurrentTab = 1;
-        _tabs.Hide();
+        _tabs.TabsVisible = false;
     }
 
     private void SetStation(CraftStation station)
@@ -165,7 +152,7 @@ public partial class InventoryUI : CanvasLayer
         _chest = null;
         _tradingStand = stand;
         _tabs.CurrentTab = 0;
-        _tabs.Hide();
+        _tabs.TabsVisible = false;
         _tradingStand.SaleStorage.Changed += MarkDirty;
         _layoutDirty = true;
         _equipmentColumn.Hide();
@@ -191,9 +178,9 @@ public partial class InventoryUI : CanvasLayer
         _dropZone.Show();
         _tradeSidePanel.Hide();
         GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "Закрыть";
-        _tabs.Show();
+        _tabs.TabsVisible = true;
         _tabs.CurrentTab = 0;
-        SelectTab(0);
+        _title.Text = "ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть";
         MarkDirty();
     }
 
@@ -234,7 +221,7 @@ public partial class InventoryUI : CanvasLayer
         }
         if (!_dirty || !_root.Visible || GetViewport().GuiIsDragging()) return;
         _dirty = false;
-        if (_craftScroll.Visible) RefreshRecipes();
+        if (_tabs.CurrentTab == 1) RefreshRecipes();
         if (!_layoutDirty)
         {
             if (_tradingStand != null && GodotObject.IsInstanceValid(_tradingStand))

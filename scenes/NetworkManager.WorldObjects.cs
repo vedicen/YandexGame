@@ -9,6 +9,7 @@ public partial class NetworkManager
 	{
 		["pickaxe"] = "res://inventory/items/equips/pickaxe.tres",
 		["axe"] = "res://inventory/items/equips/axe.tres",
+		["hammer"] = "res://inventory/items/equips/hammer.tres",
 		["sword"] = "res://inventory/items/equips/iron_sword.tres",
 		["wood"] = "res://inventory/items/wood.tres"
 	};

@@ -8,16 +8,17 @@
 
 [sub_resource type="Resource" id="Logs"]
 script = ExtResource("2")
-Item = ExtResource("4")
 ItemCount = 5
+Item = ExtResource("4")
 
 [sub_resource type="Resource" id="Sticks"]
 script = ExtResource("2")
-Item = ExtResource("5")
 ItemCount = 4
+Item = ExtResource("5")
 
 [resource]
 script = ExtResource("1")
+Category = 1
 DisplayName = "Верстак"
 BuildingScene = ExtResource("3")
 Costs = [SubResource("Logs"), SubResource("Sticks")]

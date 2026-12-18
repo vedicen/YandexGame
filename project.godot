@@ -12,6 +12,7 @@ config_version=5
 
 config/name="TheRPGGame"
 run/main_scene="uid://rsc5onvbim31"
+config/project_settings_override="user://renderer_override.cfg"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 config/icon="res://icon.svg"
 

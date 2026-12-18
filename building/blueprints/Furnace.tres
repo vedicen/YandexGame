@@ -7,11 +7,12 @@
 
 [sub_resource type="Resource" id="Granite"]
 script = ExtResource("2")
-Item = ExtResource("4")
 ItemCount = 10
+Item = ExtResource("4")
 
 [resource]
 script = ExtResource("1")
+Category = 1
 DisplayName = "Печь"
 BuildingScene = ExtResource("3")
 Costs = [SubResource("Granite")]

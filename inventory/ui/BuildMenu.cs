@@ -1,53 +1,67 @@
 using Godot;
+using System.Collections.Generic;
 using System.Linq;
 
 public partial class BuildMenu : PanelContainer
 {
     [Export] public PackedScene CellScene { get; set; }
-    private GridContainer _grid;
-    private Player _player;
+    private TabContainer _tabs;
+    private HFlowContainer _all;
+    private HFlowContainer _construction;
+    private HFlowContainer _crafting;
+    private readonly List<BuildCell> _cells = new();
+
     public override void _Ready()
     {
-        _grid = GetNode<GridContainer>("Margin/VBox/Grid");
+        _tabs = GetNode<TabContainer>("Margin/VBox/Tabs");
+        _all = _tabs.GetNode<HFlowContainer>("Все/Grid");
+        _construction = _tabs.GetNode<HFlowContainer>("Строительство/Grid");
+        _crafting = _tabs.GetNode<HFlowContainer>("Создание/Grid");
+        _tabs.TabChanged += ArrangeCards;
         Hide();
+    }
+
+    private void ArrangeCards(long tab)
+    {
+        // Share each 3D preview between the overview and its category.
+        bool showAll = _tabs.GetTabControl((int)tab) == _all.GetParent();
+        foreach (BuildCell cell in _cells)
+        {
+            var category = cell.Blueprint.Category == Blueprint.BuildCategory.Crafting ? _crafting : _construction;
+            var grid = showAll ? _all : category;
+            if (cell.GetParent() != grid)
+                cell.Reparent(grid, false);
+        }
     }
 
     public void Open(Player player, Hammer hammer)
     {
-        _player = player;
-        GameLogger.Info("BuildMenu", $"[BuildDebug][Menu] open; hammer={hammer?.DisplayName ?? "<null>"}, " +
-            $"blueprints={hammer?.Blueprints?.Count ?? 0}, player={player?.Name}.");
-        foreach (Node child in _grid.GetChildren()) child.QueueFree();
-        var recipes = hammer?.Blueprints?.Where(r => r?.BuildingScene != null)
-            .OrderByDescending(r => r.Costs.All(cost => Count(player.Inventory, cost.Item) >= cost.ItemCount))
-            .ThenBy(r => r.DisplayName).ToArray() ?? System.Array.Empty<Blueprint>();
-        foreach (Blueprint recipe in recipes)
+        foreach (BuildCell cell in _cells)
         {
-            bool available = recipe.Costs.All(cost => Count(player.Inventory, cost.Item) >= cost.ItemCount);
+            cell.GetParent().RemoveChild(cell);
+            cell.QueueFree();
+        }
+        _cells.Clear();
+        _tabs.CurrentTab = 0;
+        foreach (ScrollContainer page in _tabs.GetChildren())
+            page.ScrollVertical = 0;
+        var recipes = hammer?.Blueprints?.Where(r => r?.BuildingScene != null)
+            .Select(r => (Recipe: r, Available: r.CanAfford(player.Inventory)))
+            .OrderByDescending(entry => entry.Available)
+            .ThenBy(entry => entry.Recipe.DisplayName).ToArray() ?? System.Array.Empty<(Blueprint, bool)>();
+        foreach (var (recipe, available) in recipes)
+        {
             if (CellScene == null)
             {
                 GameLogger.Error("BuildMenu", "BuildMenu requires a BuildCell scene.");
                 return;
             }
             BuildCell cell = CellScene.Instantiate<BuildCell>();
-            _grid.AddChild(cell);
+            _all.AddChild(cell);
+            _cells.Add(cell);
             cell.Bind(recipe, available);
-            cell.Pressed += () =>
-            {
-                GameLogger.Info("BuildMenu", $"[BuildDebug][Cell] pressed='{recipe.DisplayName}', disabled={cell.Disabled}, " +
-                    $"playerState={_player?.States?.Current}, inputEnabled={_player?.playerInputComponent?.IsInputEnabled}.");
-                _player.SelectBuilding(recipe);
-            };
+            cell.Pressed += () => player.SelectBuilding(recipe);
         }
         Show();
-    }
-
-    private static int Count(InventoryComponent inventory, Item item)
-    {
-        if (inventory?.Slots == null) return 0;
-        return inventory.Slots.Skip(inventory.FirstItemSlot).Take(inventory.ItemSlotEnd - inventory.FirstItemSlot)
-            .Where(stack => stack?.Item != null &&
-                (stack.Item == item || stack.Item.ResourcePath == item?.ResourcePath))
-            .Sum(stack => stack.ItemCount);
     }
 }

@@ -17,6 +17,24 @@ public partial class EnviromentManager : Node
 		_sky = GetNode<WorldEnvironment>("../WorldEnvironment").Environment;
 		_sky.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
 		_sky.AmbientLightColor = NightAmbientColor;
+		_sky.FogMode = Godot.Environment.FogModeEnum.Depth;
+		_sky.FogDensity = 1f;
+		_sky.FogSkyAffect = 0f;
+		if (_sky.Sky?.SkyMaterial is ProceduralSkyMaterial material)
+			_sky.FogLightColor = material.SkyHorizonColor;
+		SetFogEnabled(GraphicsSettings.FogEnabled);
+		GraphicsSettings.FogChanged += SetFogEnabled;
+	}
+
+	public override void _ExitTree() => GraphicsSettings.FogChanged -= SetFogEnabled;
+
+	private void SetFogEnabled(bool enabled) => _sky.FogEnabled = enabled;
+
+	public void SetFogDistance(float distance)
+	{
+		// Leave room for camera offset and streaming across region boundaries.
+		_sky.FogDepthEnd = distance * 0.9f;
+		_sky.FogDepthBegin = distance * 0.55f;
 	}
 
 	public void Start(double seconds, bool dayNightCycle = true)
@@ -60,6 +78,7 @@ public partial class EnviromentManager : Node
 		_sun.Rotation = new Vector3(-angle, -0.5f, 0);
 		_sun.LightEnergy = light;
 		_sky.BackgroundEnergyMultiplier = Mathf.Lerp(0.06f, 1f, light);
+		_sky.FogLightEnergy = _sky.BackgroundEnergyMultiplier;
 		_sky.AmbientLightSkyContribution = light;
 		_sky.AmbientLightEnergy = Mathf.Lerp(NightAmbientEnergy, 1f, light);
 	}

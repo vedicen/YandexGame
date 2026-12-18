@@ -204,6 +204,13 @@ public partial class NetworkManager : Node3D
 		Multiplayer.ServerDisconnected -= OnServerDisconnected;
 	}
 
+	private void ApplyDrawDistance(int chunks)
+	{
+		if (TerrainGenerator == null) return;
+		TerrainGenerator.Call("set_view_distance_chunks", chunks);
+		Clock.SetFogDistance(chunks * TerrainGenerator.Get("REGION_SIZE").AsInt32());
+	}
+
 	private void OnDrawDistancePreferenceChanged(int chunks)
 	{
 		if (TerrainGenerator == null) return;
@@ -212,7 +219,7 @@ public partial class NetworkManager : Node3D
 		{
 			_serverDrawDistanceChunks = chunks;
 			effectiveChunks = chunks;
-			TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+			ApplyDrawDistance(effectiveChunks);
 			foreach (long peerId in _worldReadyPeers)
 				RpcId(peerId, nameof(ReceiveServerDrawDistance), _serverDrawDistanceChunks);
 			return;
@@ -221,7 +228,7 @@ public partial class NetworkManager : Node3D
 		effectiveChunks = Multiplayer.HasMultiplayerPeer()
 			? Mathf.Min(chunks, _serverDrawDistanceChunks)
 			: chunks;
-		TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+		ApplyDrawDistance(effectiveChunks);
 	}
 
 	private void RegisterExistingEntities()
@@ -536,7 +543,7 @@ public partial class NetworkManager : Node3D
 		int effectiveChunks = Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer()
 			? Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks)
 			: GraphicsSettings.DrawDistanceChunks;
-		TerrainGenerator.Call("set_view_distance_chunks", effectiveChunks);
+		ApplyDrawDistance(effectiveChunks);
 		GetNode<CaveManager>("CaveManager").LargeCaves = largeCaves;
 		TerrainGenerator.Call("generate_terrain", seed, start);
 		Variant[] result = await ToSignal(TerrainGenerator, "terrain_generated");
@@ -912,7 +919,7 @@ public partial class NetworkManager : Node3D
 		if (Multiplayer.IsServer()) return;
 		_serverDrawDistanceChunks = Mathf.Clamp(chunks, GraphicsSettings.MinChunks, GraphicsSettings.MaxChunks);
 		int effectiveChunks = Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks);
-		TerrainGenerator?.Call("set_view_distance_chunks", effectiveChunks);
+		ApplyDrawDistance(effectiveChunks);
 		TerrainGenerator?.Call("set_host_chunk_streaming_enabled", true);
 	}
 

@@ -26,7 +26,6 @@ text = "Выберите рецепт"
 horizontal_alignment = 1
 
 [node name="Info" type="VBoxContainer" parent="." unique_id=1578997231]
-visible = false
 layout_mode = 2
 theme_override_constants/separation = 7
 
@@ -47,7 +46,7 @@ transparent_bg = true
 handle_input_locally = false
 gui_disable_input = true
 size = Vector2i(314, 170)
-render_target_update_mode = 0
+render_target_update_mode = 4
 
 [node name="Pivot" type="Node3D" parent="Info/Preview/View" unique_id=643398056]
 
@@ -89,7 +88,7 @@ layout_mode = 2
 min_value = 1.0
 value = 1.0
 
-[node name="Progress" type="ProgressBar" parent="Info"]
+[node name="Progress" type="ProgressBar" parent="Info" unique_id=1807820890]
 visible = false
 layout_mode = 2
 max_value = 1.0

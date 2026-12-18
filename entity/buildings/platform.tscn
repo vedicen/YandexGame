@@ -42,5 +42,5 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06161499, 0)
 size = Vector3(2, 0.109313965, 2)
 material = ExtResource("3_b4eqh")
 
-[node name="Pivot" parent="." index="6" unique_id=1432032460]
+[node name="StartPoint" parent="Pivot" parent_id_path=PackedInt32Array(1432032460) index="0" unique_id=1635688995]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.0012207)

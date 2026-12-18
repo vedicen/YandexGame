@@ -20,9 +20,14 @@ public partial class SettingsMenu : Control
         _rendererStatus = GetNode<Label>("Center/Panel/Margin/Content/Tabs/Графика/RendererStatus");
         _restartButton = GetNode<Button>("Center/Panel/Margin/Content/Tabs/Графика/RestartButton");
 
-        foreach (GraphicsSettings.RenderingMethod method in System.Enum.GetValues(typeof(GraphicsSettings.RenderingMethod)))
-            _rendererOption.AddItem(GraphicsSettings.GetRendererName(method), (int)method);
-        _rendererOption.Select((int)GraphicsSettings.Renderer);
+        var auto = GraphicsSettings.RenderingMethod.Auto;
+        _rendererOption.AddItem(GraphicsSettings.GetRendererName(auto), (int)auto);
+        foreach (var method in System.Enum.GetValues<GraphicsSettings.RenderingMethod>())
+            if (method != GraphicsSettings.RenderingMethod.Auto && GraphicsSettings.IsAvailable(method))
+                _rendererOption.AddItem(GraphicsSettings.GetRendererName(method), (int)method);
+        var renderer = GraphicsSettings.Renderer;
+        _rendererOption.Select(_rendererOption.GetItemIndex((int)renderer));
+        _rendererChanged = renderer != GraphicsSettings.StartupRenderer;
         _rendererOption.ItemSelected += OnRendererSelected;
         UpdateRendererStatus();
         _restartButton.Pressed += RestartGame;
@@ -33,6 +38,9 @@ public partial class SettingsMenu : Control
         _drawDistance.DragStarted += OnDrawDistanceDragStarted;
         _drawDistance.DragEnded += OnDrawDistanceDragEnded;
         OnDrawDistanceChanged(_drawDistance.Value);
+        var fog = GetNode<CheckButton>("Center/Panel/Margin/Content/Tabs/Графика/Fog");
+        fog.ButtonPressed = GraphicsSettings.FogEnabled;
+        fog.Toggled += enabled => GraphicsSettings.FogEnabled = enabled;
 
         var game = GetNode<Control>("Center/Panel/Margin/Content/Tabs/Игра");
         var autosave = game.GetNode<CheckButton>("Autosave");
@@ -89,17 +97,24 @@ public partial class SettingsMenu : Control
     private void OnRendererSelected(long index)
     {
         var method = (GraphicsSettings.RenderingMethod)_rendererOption.GetItemId((int)index);
-        _rendererChanged = method != GraphicsSettings.Renderer;
-        GraphicsSettings.Renderer = method;
+        if (GraphicsSettings.SaveRenderer(method) != Error.Ok)
+        {
+            _rendererOption.Select(_rendererOption.GetItemIndex((int)GraphicsSettings.Renderer));
+            _rendererStatus.Text = "Не удалось сохранить графический API.";
+            return;
+        }
+        _rendererChanged = method != GraphicsSettings.StartupRenderer;
         UpdateRendererStatus();
     }
 
     private void UpdateRendererStatus()
     {
         if (_rendererStatus == null) return;
-        _rendererStatus.Text = _rendererChanged
-            ? "Графический API сохранён. Нажмите «Перезапустить игру», чтобы применить выбор."
-            : "Для старых видеокарт попробуйте Vulkan или Compatibility (OpenGL). При перезапуске текущая сессия завершится; мир хоста будет сохранён.";
+        _rendererStatus.Text = $"Сейчас: {GraphicsSettings.ActiveRendererName}.";
+        if (_rendererChanged)
+            _rendererStatus.Text += " Для применения перезапустите игру. Мир хоста будет сохранён.";
+        else if (GraphicsSettings.StartupRenderer == GraphicsSettings.RenderingMethod.Auto)
+            _rendererStatus.Text += " Игра выбирает совместимый API при запуске.";
         _restartButton?.SetDisabled(!_rendererChanged);
     }
 

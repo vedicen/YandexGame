@@ -150,7 +150,7 @@ public partial class InventoryService : Node
         GameLogger.Info("InventoryService", $"[BuildDebug][Service] built '{recipe.DisplayName}' and spent materials; inventory published.");
     }
 
-    private static int CountItem(InventoryComponent inventory, Item item)
+    internal static int CountItem(InventoryComponent inventory, Item item)
     {
         int count = 0;
         if (inventory?.Slots == null) return count;
