@@ -881,6 +881,9 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 			var surface := _create_texture_asset("%s Surface" % biome.resource_name, biome.surface_texture)
 			surface.albedo_color = biome.tint
 			surface.uv_scale *= biome.texture_scale
+			# Terrain3D hashes the tile position, so variation stays stable across reloads.
+			surface.detiling_rotation = 0.5
+			surface.detiling_shift = 0.08
 			assets.set_texture_asset(texture_id, surface)
 	if _caves and not _caves.CaveBiomes.is_empty() and _caves.EntranceBlendRadius > 0:
 		var mouth: CaveBiom
