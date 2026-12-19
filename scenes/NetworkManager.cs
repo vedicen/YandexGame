@@ -432,34 +432,6 @@ public partial class NetworkManager : Node3D
 		await SaveActiveWorld();
 	}
 
-    private void AutoStartNetwork()
-    {
-        // Получаем аргументы командной строки через OS
-        string[] args = OS.GetCmdlineArgs();
-
-        // Проверяем, передан ли флаг --join или -j
-        bool isClient = false;
-        foreach (string arg in args)
-        {
-            if (arg == "--join" || arg == "-j")
-            {
-                isClient = true;
-                break;
-            }
-        }
-
-        if (isClient)
-        {
-            GameLogger.Info("NetworkManager", "[AutoStart] Запуск в режиме КЛИЕНТА...");
-            JoinGame(DefaultIp);
-        }
-        else
-        {
-            GameLogger.Info("NetworkManager", "[AutoStart] Запуск в режиме ХОСТА...");
-            HostGame();
-        }
-    }
-
 	public void HostGame()
 	{
 		var peer = new ENetMultiplayerPeer();
@@ -764,32 +736,6 @@ public partial class NetworkManager : Node3D
 				entity.RequestHealthSync();
 	}
 
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveNicknameRejected(string reason)
-	{
-		GD.PrintErr($"Подключение отклонено сервером: {reason}");
-		Callable.From(ReturnToMainMenu).CallDeferred();
-	}
-
-	private void ReturnToMainMenu()
-	{
-		Multiplayer.MultiplayerPeer = null;
-		PackedScene mainMenu = GD.Load<PackedScene>("res://scenes/MainMenu.tscn");
-		Node scene = mainMenu?.Instantiate();
-		if (scene == null)
-		{
-			GD.PushError("Не удалось загрузить главное меню после отклонения никнейма.");
-			return;
-		}
-		GetTree().ChangeSceneToPacked(mainMenu);
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveNicknameAccepted(string nickname)
-	{
-		GD.Print($"Сервер подтвердил никнейм: {nickname}");
-	}
-
 	private void OnConnectionFailed()
 	{
 		LogWorldFlow("Client connection failed before world initialization.");
@@ -1011,53 +957,6 @@ public partial class NetworkManager : Node3D
 			enemy.OnDied();
 		else if (entity != null && !entity.IsQueuedForDeletion())
 			entity.QueueFree();
-	}
-
-	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void RegisterDisplayName(string requestedName)
-	{
-		if (!Multiplayer.IsServer())
-			return;
-
-		long senderId = Multiplayer.GetRemoteSenderId();
-		if (senderId < 1)
-			return;
-
-		string nickname = NicknameService.NormalizeNickname(requestedName);
-		if (!NicknameService.IsValidNickname(nickname))
-			nickname = $"Player_{senderId.ToString("D6")}";
-
-		foreach (KeyValuePair<long, string> entry in _playerNicknames)
-		{
-			if (entry.Key != senderId && entry.Value.Equals(nickname, System.StringComparison.OrdinalIgnoreCase))
-			{
-				GD.PrintErr($"Nick '{nickname}' is already used by peer {entry.Key}");
-				RpcId(senderId, nameof(ReceiveNicknameRejected), $"Nick '{nickname}' is already in use");
-				Callable.From(() => Multiplayer.MultiplayerPeer?.DisconnectPeer((int)senderId)).CallDeferred();
-				return;
-			}
-		}
-
-		_playerNicknames[senderId] = nickname;
-		RpcId(senderId, nameof(ReceiveNicknameAccepted), nickname);
-		Rpc(nameof(ReceiveDisplayName), senderId, nickname);
-		SpawnPlayer(senderId);
-
-		foreach (KeyValuePair<long, string> entry in _playerNicknames)
-			RpcId(senderId, nameof(ReceiveDisplayName), entry.Key, entry.Value);
-	}
-	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveDisplayName(long peerId, string nickname)
-	{
-		if (Multiplayer.GetRemoteSenderId() != 1)
-			return;
-
-		string normalized = NicknameService.NormalizeNickname(nickname);
-		if (!NicknameService.IsValidNickname(normalized))
-			return;
-
-		if (PlayersContainer?.GetNodeOrNull(peerId.ToString()) is Entity entity)
-			entity.DisplayName = normalized;
 	}
 
 	private void SpawnPlayer(long id)

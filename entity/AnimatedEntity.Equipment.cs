@@ -44,12 +44,6 @@ public partial class AnimatedEntity : Entity
 		RefreshWeaponAttackAnimations();
 	}
 
-	private static bool IsSameWeaponResource(Weapon current, Weapon next) =>
-		ReferenceEquals(current, next) ||
-		(current != null && next != null &&
-			!string.IsNullOrEmpty(current.ResourcePath) &&
-			current.ResourcePath == next.ResourcePath);
-
 	protected void RefreshWeaponAttackAnimations()
 	{
 		if (_runtimeAnimationLibrary == null)

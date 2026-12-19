@@ -857,17 +857,6 @@ func _update_behind_camera_regions() -> void:
 		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
 
 
-func _restore_all_hidden_regions() -> void:
-	if _hidden_behind_regions.is_empty():
-		return
-	for location in _hidden_behind_regions.keys():
-		terrain.data.set_region_deleted(location, false)
-		if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):
-			_biome_nodes[location].show()
-	_hidden_behind_regions.clear()
-	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
-
-
 func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAssets) -> void:
 	_log("Configuring terrain material.")
 	material.world_background = Terrain3DMaterial.NONE
