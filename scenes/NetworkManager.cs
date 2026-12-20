@@ -1162,6 +1162,11 @@ public partial class NetworkManager : Node3D
 		}
 
 		var enemy = EnemyScene.Instantiate<Node3D>();
+		if (enemy is Entity entity && !entity.can_spawn(this, EnemiesContainer.ToGlobal(position)))
+		{
+			enemy.Free();
+			return;
+		}
 		enemy.Name = $"Enemy_{EnemiesContainer.GetChildCount()}";
 		enemy.SetMultiplayerAuthority(1);
 		enemy.Position = position;

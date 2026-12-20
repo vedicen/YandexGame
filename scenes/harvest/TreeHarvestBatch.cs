@@ -8,6 +8,9 @@ public partial class TreeHarvestBatch : HarvestBatch
 	private readonly Dictionary<int, StaticBody3D> _stumps = new();
 	private readonly Dictionary<int, Tween> _shakes = new();
 
+	internal bool FellOnImpact(int shape, Vector3 attacker) =>
+		HitStanding(shape, ToolType.Axe, Health, attacker);
+
 	public override void _Ready()
 	{
 		AddToGroup("navigation_trunks");

@@ -20,7 +20,10 @@ public partial class Entity : CharacterBody3D
 
     [ExportGroup("AI")]
     [Export] public TaskData Task { get; set; } = null;
-    public Node3D CurrentTaskOwner;
+	public Node3D CurrentTaskOwner;
+
+	// Spawn candidates are not in the scene tree yet.
+	public virtual bool can_spawn(NetworkManager world, Vector3 position) => true;
 	
 
 	public TaskData GetTask()

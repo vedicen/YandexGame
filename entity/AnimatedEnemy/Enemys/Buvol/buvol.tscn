@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://dq2lah44pfx1o"]
 
 [ext_resource type="PackedScene" uid="uid://b3qj4v0jgak45" path="res://entity/AnimatedEnemy/animated_enemy.tscn" id="1_328yt"]
+[ext_resource type="Script" path="res://entity/AnimatedEnemy/Enemys/Buvol/Buvol.cs" id="1_buvol"]
 [ext_resource type="Script" uid="uid://dosu6hvg4nhfj" path="res://entity/AnimatedEnemy/Enemys/Buvol/BuvolCombatAI.cs" id="2_combat"]
 [ext_resource type="PackedScene" uid="uid://docvn1pjke85g" path="res://animations/buvol/BuvolModel.fbx" id="3_model"]
 [ext_resource type="PackedScene" uid="uid://ciawgbah37k6r" path="res://animations/buvol/BuvolSleep.fbx" id="4_idle"]
@@ -8,8 +9,18 @@
 [ext_resource type="PackedScene" uid="uid://tqu6xu6q1b8d" path="res://animations/buvol/BuvolCrounchRun.fbx" id="6_run"]
 [ext_resource type="PackedScene" uid="uid://dg4vftpn34r2o" path="res://animations/buvol/buvol_attack.fbx" id="7_attack"]
 [ext_resource type="PackedScene" uid="uid://daa0n23ixbmc1" path="res://animations/buvol/Dead_buvol.fbx" id="8_death"]
+[ext_resource type="Resource" uid="uid://c3t2qaw38k5xi" path="res://inventory/loot/tables/buvol_drop.tres" id="8_fqt6h"]
+
+[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_horns"]
+properties/0/path = NodePath("EnemyCombatAIComponent:HornGlow")
+properties/0/spawn = true
+properties/0/replication_mode = 2
+properties/1/path = NodePath("EnemyCombatAIComponent:IsCharging")
+properties/1/spawn = true
+properties/1/replication_mode = 2
 
 [node name="Buvol" unique_id=757652966 instance=ExtResource("1_328yt")]
+script = ExtResource("1_buvol")
 Race = 5
 Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
@@ -18,12 +29,39 @@ DeathAnimationScene = ExtResource("8_death")
 WalkAnimationScene = ExtResource("5_walk")
 RunAnimationScene = ExtResource("6_run")
 Attack1AnimationScene = ExtResource("7_attack")
+BlendDuration = 1.0
 DeathSinkDepth = 2.0
+
+[node name="EnemyAIComponent" parent="." index="1" unique_id=1704726324]
+KillPriority = null
+CollectPriority = null
+LootPriority = null
+RepairPriority = null
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
 EquippedWeapon = null
+VisualHandItemPosition = null
+VisualHandItemRotationDegrees = null
+VisualHandItemScale = null
+VisualUseItemPosition = null
+VisualUseItemRotationDegrees = null
+VisualUseItemScale = null
+LootTable = ExtResource("8_fqt6h")
+
+[node name="AttributesComponent" parent="." index="4" unique_id=850477259]
+BaseStrength = 10.0
+BaseMoveSpeed = 6.0
+
+[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
+MaxHealth = 200.0
 
 [node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
 script = ExtResource("2_combat")
+HornGlow = 1.0
+IsCharging = false
 Aggression = 2
 TargetRaces = Array[int]([1, 4])
+
+[node name="HornSynchronizer" type="MultiplayerSynchronizer" parent="." index="12" unique_id=910675541]
+delta_interval = 0.05
+replication_config = SubResource("SceneReplicationConfig_horns")

@@ -3,7 +3,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-public enum Stat { Strength, Constitution, MoveSpeed, MaxHealth, HealthRegen, Defense, FallDamageMultiplier }
+// ID 3 is retired. Keep the remaining IDs stable for saves and effect resources.
+public enum Stat { Strength, Constitution, MoveSpeed, HealthRegen = 4, Defense, FallDamageMultiplier }
 public enum ModifierOperation { Flat, Percent, Multiply }
 
 public partial class AttributesComponent : Node
@@ -11,7 +12,6 @@ public partial class AttributesComponent : Node
     [Export] public float BaseStrength { get; set; } = 10;
     [Export] public float BaseConstitution { get; set; } = 2;
     [Export] public float BaseMoveSpeed { get; set; } = 5;
-    [Export] public float BaseMaxHealth { get; set; } = 100;
     [Export] public float BaseHealthRegen { get; set; }
     [Export] public float BaseDefense { get; set; }
     [Export(PropertyHint.Range, "0,2,0.01,or_greater")] public float BaseFallDamageMultiplier { get; set; } = 0.7f;
@@ -20,7 +20,7 @@ public partial class AttributesComponent : Node
     private readonly Dictionary<(string, Stat), Modifier> _persistent = new();
     private readonly Dictionary<ArmorSlot, float> _armor = new();
     private readonly List<Modifier> _effects = new();
-    private readonly float[] _values = new float[Enum.GetValues<Stat>().Length];
+    private readonly float[] _values = new float[(int)Stat.FallDamageMultiplier + 1];
     private HealthComponent _health;
     private double _regenTime;
     internal event Action Changed;
@@ -28,7 +28,6 @@ public partial class AttributesComponent : Node
     public float Strength => GetValue(Stat.Strength);
     public float Constitution => GetValue(Stat.Constitution);
     public float MoveSpeed => GetValue(Stat.MoveSpeed);
-    public float MaxHealth => GetValue(Stat.MaxHealth);
     public float HealthRegen => GetValue(Stat.HealthRegen);
     public float Defense => GetValue(Stat.Defense);
     public float FallDamageMultiplier => GetValue(Stat.FallDamageMultiplier);
@@ -38,14 +37,13 @@ public partial class AttributesComponent : Node
     {
         _health = health;
         Recalculate();
-        _health.SetMaximum(MaxHealth, true);
         _health.Died += () => _regenTime = 0;
     }
 
     // A source owns only its own contribution, e.g. "level", "quest:1" or "command".
     public void SetModifier(string source, Stat stat, ModifierOperation operation, float value)
     {
-        if (!Multiplayer.IsServer() || string.IsNullOrEmpty(source) || !float.IsFinite(value)) return;
+        if (!Multiplayer.IsServer() || !Enum.IsDefined(stat) || string.IsNullOrEmpty(source) || !float.IsFinite(value)) return;
         _persistent[(source, stat)] = new Modifier(source, stat, operation, value);
         Recalculate();
     }
@@ -84,7 +82,7 @@ public partial class AttributesComponent : Node
     private void Recalculate()
     {
         Span<double> flat = stackalloc double[] { BaseStrength, BaseConstitution, BaseMoveSpeed,
-            BaseMaxHealth, BaseHealthRegen, BaseDefense + _armor.Values.Sum(), BaseFallDamageMultiplier };
+            0, BaseHealthRegen, BaseDefense + _armor.Values.Sum(), BaseFallDamageMultiplier };
         Span<double> percent = stackalloc double[flat.Length];
         Span<double> factor = stackalloc double[flat.Length];
         percent.Clear();
@@ -102,9 +100,8 @@ public partial class AttributesComponent : Node
         for (int i = 0; i < flat.Length; i++)
         {
             double value = flat[i] * Math.Max(0, 1 + percent[i] / 100) * factor[i];
-            _values[i] = (float)Math.Clamp(value, i == (int)Stat.MaxHealth ? 1 : 0, float.MaxValue);
+            _values[i] = (float)Math.Clamp(value, 0, float.MaxValue);
         }
-        _health.SetMaximum(MaxHealth);
         if (HealthRegen <= 0) _regenTime = 0;
         SetPhysicsProcess(HealthRegen > 0 && Multiplayer.IsServer());
         Changed?.Invoke();
@@ -115,7 +112,6 @@ public partial class AttributesComponent : Node
     internal void ApplySnapshot(float[] values)
     {
         values.CopyTo(_values, 0);
-        _health.SetMaximum(MaxHealth);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -125,7 +121,7 @@ public partial class AttributesComponent : Node
         while (_regenTime + 1e-8 >= 5)
         {
             _regenTime -= 5;
-            if (_health.CurrentHealth < MaxHealth) _health.Heal(HealthRegen);
+            if (_health.CurrentHealth < _health.MaxHealth) _health.Heal(HealthRegen);
         }
     }
 }

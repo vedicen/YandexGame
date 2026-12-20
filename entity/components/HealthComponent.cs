@@ -27,14 +27,6 @@ public partial class HealthComponent : Node
         CurrentHealth = MaxHealth;
     }
 
-    internal void SetMaximum(float maximum, bool initialize = false)
-    {
-        if (!initialize && MaxHealth == maximum) return;
-        MaxHealth = maximum;
-        CurrentHealth = initialize ? maximum : Mathf.Min(CurrentHealth, maximum);
-        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
-    }
-
     public bool TakeDamageFrom(AnimatedEntity attacker, float amount, ToolType sourceToolType = ToolType.None)
     {
         var victim = GetParent() as AnimatedEntity;

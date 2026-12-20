@@ -193,6 +193,11 @@ public partial class EntitySpawnerManager : Node
             node.Free();
             return;
         }
+        if (!entity.can_spawn(_world, point))
+        {
+            entity.Free();
+            return;
+        }
         entity.Name = $"Mob_{System.Guid.NewGuid():N}";
         point.Y += GroundOffset(entity);
         entity.Position = _enemies.ToLocal(point);

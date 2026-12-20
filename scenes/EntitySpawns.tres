@@ -10,11 +10,13 @@ resource_name = "Скелет — ночь"
 script = ExtResource("2_rule")
 Scene = ExtResource("4_skeleton")
 AllBiomes = true
+StartTime = 1900
+EndTime = 500
 
 [sub_resource type="Resource" id="Resource_3be46"]
 script = ExtResource("2_rule")
 Scene = ExtResource("3_cbp4v")
-AllBiomes = true
+Biomes = 1
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
 [resource]

@@ -2,12 +2,12 @@
 
 [ext_resource type="Script" uid="uid://ds3hcqwq21pmq" path="res://inventory/loot/loot_table.gd" id="1"]
 [ext_resource type="Script" uid="uid://uf6gqs5u5inq" path="res://inventory/loot/loot_entry.gd" id="2"]
-[ext_resource type="Resource" path="res://inventory/items/regeneration_potion.tres" id="3"]
+[ext_resource type="Resource" uid="uid://dsfneviu7f7nf" path="res://inventory/items/equips/bow.tres" id="2_x1uls"]
 
 [sub_resource type="Resource" id="Potion"]
 script = ExtResource("2")
-item = ExtResource("3")
-chance = 30.0
+item = ExtResource("2_x1uls")
+chance = 25.0
 
 [resource]
 script = ExtResource("1")

@@ -64,17 +64,23 @@ public partial class AttributesTests : Node
             Check(stats.Defense == 20 && stats.MoveSpeed == 21 && hp.CurrentHealth == 73, "Round trip");
             effects._PhysicsProcess(3);
             Check(Mathf.IsEqualApprox(stats.MoveSpeed, 16.8f), "Expire only speed after saved duration");
+            float strengthBeforePotion = stats.Strength;
             Check(GD.Load<UsableItem>("res://inventory/items/strength_potion.tres").Use(player) &&
-                stats.Strength == 20, "Strength potion");
+                stats.Strength == strengthBeforePotion + 10, "Strength potion");
             var poison = GD.Load<StatusEffect>("res://inventory/effects/poison.tres");
             for (int i = 0; i < 6; i++) effects.Apply(poison);
             effects._PhysicsProcess(1);
             Check(hp.CurrentHealth == 58, "Poison stacks up to five times and bypasses armor");
-            hp.Heal(15);
-            stats.SetModifier("command", Stat.MaxHealth, ModifierOperation.Flat, -40);
-            Check(hp.MaxHealth == 60 && hp.CurrentHealth == 60, "Clamp health when maximum drops");
-            hp.TakeDirectDamage(60);
+            hp.Heal(100);
+            Check(hp.CurrentHealth == hp.MaxHealth, "Healing respects the health component maximum");
+            hp.TakeDirectDamage(hp.MaxHealth);
             Check(hp.CurrentHealth == 0 && stats.Defense == 15, "Death clears only effects");
+            var buvol = GD.Load<PackedScene>("res://entity/AnimatedEnemy/Enemys/Buvol/buvol.tscn").Instantiate<AnimatedEntity>();
+            float sceneHealth = buvol.GetNode<HealthComponent>("HealthComponent").MaxHealth;
+            AddChild(buvol);
+            buvol.Attributes.SetModifier("level", Stat.Strength, ModifierOperation.Flat, 5);
+            Check(buvol.Health.MaxHealth == sceneHealth && buvol.Health.CurrentHealth == sceneHealth,
+                "Attribute initialization and recalculation must preserve the scene's health");
             GD.Print("AttributesTests: all checks passed.");
             GetTree().Quit();
         }

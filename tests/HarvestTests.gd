@@ -51,7 +51,10 @@ func _run() -> void:
 	axe.ConfigureCombat(actor, preload("res://inventory/items/equips/pickaxe.tres"))
 	await _swing(axe)
 	axe.ConfigureCombat(actor, tool)
-	for i in 3:
+	var source = preload("res://scenes/biomes/forest/forest_tree.tscn").instantiate()
+	var hits := ceili(source.Health / float(tool.Damage))
+	source.free()
+	for i in hits - 1:
 		await _swing(axe)
 	assert(not body.get_children().any(func(n): return n is StaticBody3D))
 	await _swing(axe)
@@ -79,7 +82,7 @@ func _run() -> void:
 	second.origin.y -= second.basis.y.length() * 2.98
 	axe.position = batch.to_global(second.origin)
 	actor.position = axe.position + Vector3.RIGHT * 2
-	for i in 4:
+	for i in hits:
 		await _swing(axe)
 	assert(body.is_shape_owner_disabled(body.shape_find_owner(1)))
 	clock._Process(7201)
@@ -101,14 +104,55 @@ func _run() -> void:
 	equipment.EquipWeapon(tool)
 	player.FaceMoveDirection(Vector3.FORWARD)
 	await create_timer(0.3).timeout
-	for i in 4:
+	for i in hits:
 		player.PlayAttack1()
 		await create_timer(1.3).timeout
 	assert(body.is_shape_owner_disabled(body.shape_find_owner(1)), "Equipped axe missed the trunk")
+	await _check_charge(world, player)
 	if DisplayServer.get_name() != "headless":
 		await _check_branch_capacity(generator, player, equipment)
 	print("HarvestTests: all checks passed.")
 	quit()
+
+
+func _check_charge(world, target: CharacterBody3D) -> void:
+	# Keep the approach clear of other generated trees and terrain.
+	var center := Vector3(100, 500, 100)
+	var source = preload("res://scenes/biomes/forest/forest_tree.tscn").instantiate()
+	var batch := MultiMeshInstance3D.new()
+	batch.position = center
+	batch.multimesh = MultiMesh.new()
+	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	batch.multimesh.mesh = source.mesh
+	batch.multimesh.instance_count = 1
+	var body = preload("res://scenes/harvest/TreeHarvestBatch.cs").new()
+	var poses: Array[Transform3D] = [Transform3D.IDENTITY]
+	body.Configure(world.Harvest, "charge_test", source, PackedInt32Array([0]), poses, 1)
+	body.add_child(source.get_node("CollisionShape3D").duplicate())
+	source.free()
+	batch.add_child(body)
+	world.add_child(batch)
+	var mob = preload("res://entity/AnimatedEnemy/Enemys/Buvol/buvol.tscn").instantiate()
+	mob.position = center + Vector3.RIGHT * 6
+	world.add_child(mob)
+	mob.set_physics_process(false)
+	mob.get_node("EnemyAIComponent").set_physics_process(false)
+	var combat = mob.get_node("EnemyCombatAIComponent")
+	# The target dodges during windup, exposing the tree behind it.
+	target.global_position = center + Vector3.RIGHT * 2
+	await physics_frame
+	var before := get_nodes_in_group("pickups").size()
+	combat.ProcessTarget(target, 0.016)
+	target.global_position += Vector3.FORWARD * 5
+	for tick in 55:
+		await physics_frame
+		mob.move_and_slide()
+		combat.ProcessTarget(target, 1.0 / 60)
+	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)), "Charge missed the tree")
+	assert(get_nodes_in_group("pickups").size() == before + 1, "Expected one wood drop")
+	assert(mob.position.x < center.x + 1, "Charge stopped at the fallen tree")
+	mob.queue_free()
+	batch.queue_free()
 
 
 func _check_branch_capacity(generator, player, inventory) -> void:

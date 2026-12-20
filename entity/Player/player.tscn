@@ -112,6 +112,9 @@ VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
 MinSlotsForDeathChest = 1
 
+[node name="AttributesComponent" parent="." index="6" unique_id=850477259]
+BaseStrength = 4.0
+
 [node name="HealthComponent" parent="." index="7" unique_id=1182051469]
 HideHealthBar = true
 ToDisplayName = true

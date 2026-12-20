@@ -51,10 +51,39 @@ func _run() -> void:
 		if rule != null and rule.Scene != null:
 			assert(rule.Scene.resource_path in registered)
 	_check_surface(world.get_node("TerrainGenerator"))
+	_check_buvol_spawn(world)
 	await _check_spawn(world, manager)
 	world.free()
 	print("WorldSimulationTests: all checks passed.")
 	quit()
+
+
+func _check_buvol_spawn(world) -> void:
+	var mob = preload("res://entity/AnimatedEnemy/Enemys/Buvol/buvol.tscn").instantiate()
+	var point := Vector3(1000, 500, 1000)
+	assert(not mob.can_spawn(world, point))
+	var source = preload("res://scenes/biomes/forest/forest_tree.tscn").instantiate()
+	var batches: Array[MultiMeshInstance3D] = []
+	for i in 2:
+		var batch := MultiMeshInstance3D.new()
+		batch.position = point + Vector3.RIGHT * (1 if i == 0 else 7)
+		batch.multimesh = MultiMesh.new()
+		batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		batch.multimesh.instance_count = 1
+		var trees = preload("res://scenes/harvest/TreeHarvestBatch.cs").new()
+		var poses: Array[Transform3D] = [Transform3D.IDENTITY]
+		trees.Configure(world.Harvest, "fixture:%d" % i, source, PackedInt32Array([0]), poses, 0)
+		batch.add_child(trees)
+		world.add_child(batch)
+		batches.append(batch)
+		assert(mob.can_spawn(world, point) == (i == 1))
+	assert(not mob.can_spawn(world, point - Vector3.RIGHT * 0.1))
+	world.Harvest.ReceiveSnapshot('[{"Batch":"fixture:1","Attempt":0,"Stage":1}]')
+	assert(not mob.can_spawn(world, point), "A stump must not count as a tree")
+	for batch in batches:
+		batch.free()
+	source.free()
+	mob.free()
 
 
 func _check_spawn(world, manager) -> void:

@@ -34,6 +34,20 @@ public partial class HarvestSystem : Node
         if (_loaded.GetValueOrDefault(batch.Key) == batch) _loaded.Remove(batch.Key);
     }
 
+    internal bool HasStandingTrees(Vector3 position, float radius, int required)
+    {
+        foreach (var batch in _loaded.Values)
+        {
+            if (batch is not TreeHarvestBatch trees || trees.IsQueuedForDeletion()) continue;
+            required -= trees.CountStandingNearby(position, radius * radius, required);
+            if (required <= 0) return true;
+        }
+        return false;
+    }
+
+    internal bool IsStanding(string key, int attempt) =>
+        !_changes.TryGetValue((key, attempt), out var change) || change.Stage == Stage.Standing;
+
     internal void FindPickups(Vector3 position, HashSet<(PickupHarvestBatch, int)> results)
     {
         foreach (var batch in _loaded.Values)
@@ -87,9 +101,9 @@ public partial class HarvestSystem : Node
         }
     }
 
-    internal bool Hit(HarvestBatch batch, int attempt, bool stump, Tool tool, Vector3 attacker)
+    internal bool Hit(HarvestBatch batch, int attempt, bool stump, ToolType toolKind, float hitDamage, Vector3 attacker)
     {
-        if (!Multiplayer.IsServer() || tool.ToolKind != batch.RequiredTool || tool.Damage <= 0 ||
+        if (!Multiplayer.IsServer() || toolKind != batch.RequiredTool || hitDamage <= 0 ||
             batch.Drop == null || _loaded.GetValueOrDefault(batch.Key) != batch) return false;
         var key = (batch.Key, attempt);
         var current = _changes.GetValueOrDefault(key) ?? new Change(batch.Key, attempt, Stage.Standing, 0, 0);
@@ -97,7 +111,7 @@ public partial class HarvestSystem : Node
         Vector3 position = batch.WorldPosition(attempt);
         Vector3 away = (position - attacker) with { Y = 0 };
         away = away.IsZeroApprox() ? Vector3.Forward : away.Normalized();
-        float damage = current.Damage + tool.Damage;
+        float damage = current.Damage + hitDamage;
         if (stump)
             Commit(current with { Stage = Stage.Removed, RegrowAt = 0 }, away);
         else if (damage < batch.Health)

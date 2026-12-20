@@ -12,6 +12,8 @@ func _run() -> void:
 	root.add_child(world)
 	current_scene = world
 	var manager = world.get_node("CaveManager")
+	assert(manager.Km2PerCave > 0 and manager.MaxLevels > 0 and manager.TunnelRadius > 0,
+		"CaveManager defaults were overridden with zero or null in base_scene.tscn")
 	# This suite compares the original single-level graph and its expansion.
 	manager.MaxLevels = 1
 	var generator = world.get_node("TerrainGenerator")

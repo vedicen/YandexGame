@@ -49,6 +49,20 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 	internal Vector3 WorldPosition(int attempt) =>
 		ToGlobal(_original[System.Array.BinarySearch(_attempts, attempt)].Origin);
 
+	internal int CountStandingNearby(Vector3 position, float radiusSquared, int limit)
+	{
+		var transform = GlobalTransform;
+		int count = 0;
+		for (int i = 0; i < _original.Length; i++)
+		{
+			var origin = transform * _original[i].Origin;
+			if (position.DistanceSquaredTo(origin) <= radiusSquared &&
+				_system.IsStanding(Key, _attempts[i]) && ++count >= limit)
+				break;
+		}
+		return count;
+	}
+
 	internal bool TryHit(long shape, StaticBody3D stump, Tool tool, Vector3 attacker)
 	{
 		int index = stump == null ? (int)shape / _parts : stump.GetMeta("index").AsInt32();
@@ -61,7 +75,15 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 	private void ResolveHit(int index, bool stump, Tool tool, Vector3 attacker)
 	{
 		if (IsInsideTree() && !IsQueuedForDeletion())
-			_system.Hit(this, _attempts[index], stump, tool, attacker);
+			_system.Hit(this, _attempts[index], stump, tool.ToolKind, tool.Damage, attacker);
+	}
+
+	protected bool HitStanding(int shape, ToolType toolKind, float damage, Vector3 attacker)
+	{
+		if (shape < 0 || _parts <= 0) return false;
+		int index = shape / _parts;
+		return index < _attempts.Length &&
+			_system.Hit(this, _attempts[index], false, toolKind, damage, attacker);
 	}
 
 	void IHarvestBatch.Apply(Change change, Vector3 direction)
