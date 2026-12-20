@@ -112,7 +112,7 @@ public partial class WeaponDamageZone : Area3D
             ? tool.ToolKind
             : ToolType.None;
 
-        if (!health.TakeDamage(damage, sourceToolType))
+        if (!health.TakeDamageFrom(_attacker, damage, sourceToolType))
             return;
 
         if (target is AnimatedEntity animatedTarget)

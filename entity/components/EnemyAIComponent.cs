@@ -42,6 +42,8 @@ public partial class EnemyAIComponent : Node
     private EnemyCombatAIComponent _combatAI;
     private double _rescanTimer;
     private AITask _activeTask;
+    private bool _wandering;
+    private double _idleTimer;
 
     private readonly List<AITask> _tasks = new();
     private readonly Dictionary<Entity, ulong> _ignoredUntilMsec = new();
@@ -81,6 +83,7 @@ public partial class EnemyAIComponent : Node
 
         DetectionArea.BodyEntered += OnBodyEntered;
         DetectionArea.BodyExited += OnBodyExited;
+        ResetWander();
     }
 
     public override void _ExitTree()
@@ -113,6 +116,12 @@ public partial class EnemyAIComponent : Node
             RescanTargets();
         }
 
+        if (_activeTask == null)
+        {
+            ProcessIdle(delta);
+            return;
+        }
+
         if (!IsTaskTargetValid(_activeTask))
         {
             ReleaseActiveTask(completed: false);
@@ -123,17 +132,91 @@ public partial class EnemyAIComponent : Node
         ProcessActiveTask(delta);
     }
 
+    private void ResetWander()
+    {
+        _wandering = false;
+        _idleTimer = GD.RandRange(5.0, 12.0);
+    }
+
+    private void ProcessIdle(double delta)
+    {
+        if (_navigationAgent == null || _owner is NPC { IsTrading: true } ||
+            !string.IsNullOrEmpty(_owner.ReplicatedAttack))
+        {
+            if (_wandering) ResetWander();
+            StopMoving();
+            return;
+        }
+
+        _idleTimer -= delta;
+        if (!_wandering && _idleTimer <= 0)
+        {
+            _wandering = TryStartWalk();
+            // Abandon a blocked route even if the navigation mesh still shows a path.
+            _idleTimer = _wandering ? 15.0 : GD.RandRange(1.0, 2.0);
+        }
+
+        if (_wandering)
+        {
+            Vector3 direction = PathDirection(_navigationAgent, _owner.GlobalPosition, _navigationAgent.TargetPosition);
+            if (_idleTimer > 0 && direction.LengthSquared() > 0.001f && _navigationAgent.IsTargetReachable())
+            {
+                direction = direction.Normalized();
+                _owner.Velocity = direction * (MoveSpeed * 0.5f) + Vector3.Up * _owner.Velocity.Y;
+                _owner.FaceMoveDirection(direction);
+                _owner.PlayWalk();
+                return;
+            }
+            ResetWander();
+        }
+        StopMoving();
+    }
+
+    private bool TryStartWalk()
+    {
+        Rid map = _navigationAgent.GetNavigationMap();
+        if (!map.IsValid || NavigationServer3D.MapGetIterationId(map) == 0) return false;
+
+        Vector3 origin = _owner.GlobalPosition;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            float angle = GD.Randf() * Mathf.Tau;
+            Vector3 offset = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * (5f + GD.Randf() * 5f);
+            Vector3 goal = NavigationServer3D.MapGetClosestPoint(map, origin + offset);
+            float distance = ((goal - origin) with { Y = 0 }).Length();
+            if (distance < 7f || distance > 15f) continue;
+
+            // GetFinalPosition includes the agent's height correction above the mesh.
+            _navigationAgent.TargetPosition = goal - Vector3.Up * _navigationAgent.PathHeightOffset;
+            return true;
+        }
+        return false;
+    }
+
     private void OnBodyEntered(Node3D body)
     {
         // Several bodies can enter during a single physics step.
         if (body is Entity) _rescanTimer = 0;
     }
 
+    internal void OnAttacked(AnimatedEntity attacker)
+    {
+        if (!IsServerAuthority() || attacker == _owner ||
+            _combatAI?.Aggression != EnemyCombatAIComponent.AggressionMode.Neutral)
+            return;
+
+        _combatAI.Provoke(attacker);
+        if (_activeTask?.Data.Type == TaskData.TaskTypes.Kill && _activeTask.Target != attacker)
+            ReleaseActiveTask(completed: false);
+        _rescanTimer = 0;
+    }
+
     private void OnBodyExited(Node3D body)
     {
-        if (body is not AnimatedEntity target ||
-            !IsServerAuthority() ||
-            _activeTask?.Data.Type != TaskData.TaskTypes.Kill ||
+        if (body is not AnimatedEntity target || !IsServerAuthority())
+            return;
+        _combatAI?.ForgetAttacker(target);
+        if (_activeTask?.Data.Type != TaskData.TaskTypes.Kill ||
             !ReferenceEquals(_activeTask.Target, target))
             return;
 
@@ -159,8 +242,7 @@ public partial class EnemyAIComponent : Node
             TaskData.TaskTypes type;
             if (target is AnimatedEntity actor)
             {
-                if (_owner.Race == TaskData.Races.None || actor.Race == TaskData.Races.None ||
-                    actor.Race == _owner.Race || !IsAlive(actor)) continue;
+                if (!IsAlive(actor) || _combatAI?.CanTarget(actor) != true) continue;
                 type = TaskData.TaskTypes.Kill;
             }
             else
@@ -218,6 +300,7 @@ public partial class EnemyAIComponent : Node
 
     private void SetActiveTask(AITask task)
     {
+        ResetWander();
         _activeTask = task;
         _tasks.Clear();
         _tasks.Add(task);
@@ -406,7 +489,7 @@ public partial class EnemyAIComponent : Node
             return false;
 
         if (task.Data.Type == TaskData.TaskTypes.Kill)
-            return task.Target is AnimatedEntity && IsAlive(task.Target);
+            return task.Target is AnimatedEntity actor && IsAlive(actor) && _combatAI?.CanTarget(actor) == true;
 
         return task.Data.State == TaskData.TaskStates.InProgress &&
             (task.Data.Type == TaskData.TaskTypes.Collect ||

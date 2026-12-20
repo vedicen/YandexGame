@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://cg3ovqknos0we"]
+[gd_resource type="Resource" script_class="Blueprint" format=3 uid="uid://cg3ovqknos0we"]
 
 [ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="1_bwt7r"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="1_f53ls"]
@@ -12,8 +12,7 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [resource]
 script = ExtResource("2_cgbb0")
-Category = 1
 DisplayName = "BUILD_CHEST"
 BuildingScene = ExtResource("1_bwt7r")
-Costs = [SubResource("Resource_t5nbs")]
+Costs = Array[ExtResource("1_f53ls")]([SubResource("Resource_t5nbs")])
 metadata/_custom_type_script = "uid://clna3bfjy7y7i"

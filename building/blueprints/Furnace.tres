@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://bygn3ig0alrrw"]
+[gd_resource type="Resource" script_class="Blueprint" format=3 uid="uid://bygn3ig0alrrw"]
 
 [ext_resource type="Script" uid="uid://clna3bfjy7y7i" path="res://inventory/Blueprint.cs" id="1"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2"]
@@ -12,7 +12,6 @@ Item = ExtResource("4")
 
 [resource]
 script = ExtResource("1")
-Category = 1
 DisplayName = "BUILD_FURNACE"
 BuildingScene = ExtResource("3")
-Costs = [SubResource("Granite")]
+Costs = Array[ExtResource("2")]([SubResource("Granite")])

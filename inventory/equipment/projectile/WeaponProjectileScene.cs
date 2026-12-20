@@ -288,7 +288,7 @@ public partial class WeaponProjectileScene : Entity
         if (_attacker is Player && target is Player && !WorldSaveStore.FriendlyFireEnabled)
             return;
 
-        target.Health.TakeDamage(_damage);
+        target.Health.TakeDamageFrom(_attacker, _damage);
         InventoryService.Instance?.Publish();
         RemoveFromPeers();
     }

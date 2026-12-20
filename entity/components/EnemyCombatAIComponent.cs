@@ -2,6 +2,25 @@ using Godot;
 
 public partial class EnemyCombatAIComponent : Node
 {
+    public enum AggressionMode
+    {
+        Peaceful,
+        Neutral,
+        KillRaces
+    }
+
+    [Export]
+    public AggressionMode Aggression
+    {
+        get => _aggression;
+        set
+        {
+            if (_aggression != value) _provokedBy = null;
+            _aggression = value;
+        }
+    }
+    [Export] public Godot.Collections.Array<TaskData.Races> TargetRaces { get; set; } = new();
+
     private const float MaxBowAimPitch = Mathf.Pi / 4.0f;
     private const float GravityEpsilon = 0.0001f;
     private const float BowTargetHeightOffset = -0.25f;
@@ -21,6 +40,8 @@ public partial class EnemyCombatAIComponent : Node
     [Export] public double AttackCooldown { get; set; } = 1.0;
 
     private AnimatedEntity _owner;
+    private AggressionMode _aggression;
+    private AnimatedEntity _provokedBy;
     private NavigationAgent3D _navigationAgent;
     private AnimatedEntity _target;
     private Weapon _chargingWeapon;
@@ -46,7 +67,33 @@ public partial class EnemyCombatAIComponent : Node
             GameLogger.Error("EnemyCombatAIComponent", $"EnemyCombatAIComponent on '{_owner.Name}' requires BowMaxRange to be greater than BowMinRange.");
     }
 
-    public void ProcessTarget(AnimatedEntity target, double delta)
+    public override void _ValidateProperty(Godot.Collections.Dictionary property)
+    {
+        if (property["name"].AsString() == nameof(Aggression))
+            property["hint_string"] = "Мирный,Нейтральный,Убивает расы";
+    }
+
+    internal void Provoke(AnimatedEntity attacker)
+    {
+        _provokedBy = attacker;
+    }
+
+    internal void ForgetAttacker(AnimatedEntity actor)
+    {
+        if (_provokedBy == actor)
+            _provokedBy = null;
+    }
+
+    public bool CanTarget(AnimatedEntity target) =>
+        IsInstanceValid(target) && target != _owner && Aggression switch
+        {
+            AggressionMode.Neutral => target == _provokedBy,
+            AggressionMode.KillRaces => target.Race != TaskData.Races.None &&
+                                        TargetRaces?.Contains(target.Race) == true,
+            _ => false
+        };
+
+    public virtual void ProcessTarget(AnimatedEntity target, double delta)
     {
         if (_owner == null || target == null)
             return;
@@ -81,7 +128,7 @@ public partial class EnemyCombatAIComponent : Node
         StopMoving();
     }
 
-    public void StopCombat()
+    public virtual void StopCombat()
     {
         CancelBowCharge();
         _target = null;
@@ -247,7 +294,7 @@ public partial class EnemyCombatAIComponent : Node
         _owner.ReplicatedBowAimPitch = Mathf.Clamp(pitch, -MaxBowAimPitch, MaxBowAimPitch);
     }
 
-    private void MoveToward(Vector3 targetPosition)
+    protected void MoveToward(Vector3 targetPosition)
     {
         MoveInDirection(EnemyAIComponent.PathDirection(_navigationAgent, _owner.GlobalPosition, targetPosition));
     }
@@ -282,7 +329,7 @@ public partial class EnemyCombatAIComponent : Node
             _owner.PlayRunForEquippedWeapon();
     }
 
-    private void StopMoving(bool updateAnimation = true)
+    protected void StopMoving(bool updateAnimation = true)
     {
         _owner.Velocity = new Vector3(0.0f, _owner.Velocity.Y, 0.0f);
         if (updateAnimation && string.IsNullOrEmpty(_owner.ReplicatedAttack))

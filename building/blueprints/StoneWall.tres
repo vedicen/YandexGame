@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://3abydmxacwow"]
+[gd_resource type="Resource" script_class="Blueprint" format=3 uid="uid://3abydmxacwow"]
 
 [ext_resource type="PackedScene" uid="uid://dlrdgx8dhcuyy" path="res://entity/buildings/StoneWall.tscn" id="1_e8amp"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_761dr"]
@@ -11,7 +11,6 @@ Item = ExtResource("3_e60tp")
 
 [resource]
 script = ExtResource("4_gmnt8")
-Category = null
 DisplayName = "BUILD_WALL"
 BuildingScene = ExtResource("1_e8amp")
-Costs = [SubResource("StoneCost")]
+Costs = Array[ExtResource("2_761dr")]([SubResource("StoneCost")])

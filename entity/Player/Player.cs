@@ -382,7 +382,7 @@ public partial class Player : AnimatedEntity
             closest = target;
             best = distance;
         }
-        if (closest?.Health.TakeDamage(5f) == true)
+        if (closest?.Health.TakeDamageFrom(this, 5f) == true)
             InventoryService.Instance?.Publish();
     }
 

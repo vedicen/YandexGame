@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://bro1mmbalweal"]
+[gd_resource type="Resource" script_class="Blueprint" format=3 uid="uid://bro1mmbalweal"]
 
 [ext_resource type="PackedScene" uid="uid://cax8jspv7r2uh" path="res://entity/buildings/stayers.tscn" id="1_itq5e"]
 [ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="2_pslpu"]
@@ -12,8 +12,7 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 
 [resource]
 script = ExtResource("4_x22q6")
-Category = null
 DisplayName = "BUILD_STAIRS"
 BuildingScene = ExtResource("1_itq5e")
-Costs = [SubResource("Resource_lleu5")]
+Costs = Array[ExtResource("2_pslpu")]([SubResource("Resource_lleu5")])
 metadata/_custom_type_script = "uid://clna3bfjy7y7i"

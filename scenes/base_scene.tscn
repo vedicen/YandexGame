@@ -90,8 +90,8 @@ NightAmbientColor = null
 [node name="EntitySpawnerManager" type="Node" parent="." unique_id=350234007]
 script = ExtResource("15_spawn")
 SpawnTable = ExtResource("16_table")
-SpawnInterval = null
-LocalLimit = null
+SpawnInterval = 10
+LocalLimit = 8
 
 [node name="LootChestSpawner" type="MultiplayerSpawner" parent="." unique_id=153940311]
 _spawnable_scenes = PackedStringArray("uid://cbelhyrwa5v86", "uid://dx4xdnijeow2k")
@@ -106,4 +106,32 @@ script = ExtResource("17_nav")
 
 [node name="CaveManager" type="Node3D" parent="." unique_id=533632496]
 script = ExtResource("10_yfdfb")
+MaxLevels = null
+NextLevelChance = null
+LevelDepth = null
+MagmaticityScale = null
 CaveBiomes = [ExtResource("earth"), ExtResource("iron"), ExtResource("deep")]
+EntranceBlendRadius = null
+TunnelRadius = null
+MinWidthScale = null
+MaxWidthScale = null
+InitialDescentLength = null
+DescentAngle = null
+HoleRadius = null
+EntranceYaw = null
+BranchDepth = null
+BranchesPerJunction = null
+MinEdgeLength = null
+MaxEdgeLength = null
+Km2PerCave = null
+RoomChance = null
+RoomSize = null
+ChunkSize = null
+LoopChance = null
+MaxGrade = null
+CurveAmount = null
+TunnelCellSize = null
+EntranceCellSize = null
+BranchSpread = null
+DebugGraph = null
+EntranceRoundness = null

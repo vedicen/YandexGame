@@ -7,7 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://b2l8tq8j1we0p" path="res://models/enemy models/Skeleton/Parts/teeth.fbx" id="4_0ph0k"]
 [ext_resource type="PackedScene" uid="uid://cduh8l3datuyr" path="res://models/enemy models/Skeleton/Parts/skull.fbx" id="5_w6ul1"]
 [ext_resource type="PackedScene" path="res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part.tscn" id="6_part"]
-[ext_resource type="Resource" path="res://inventory/loot/tables/skeleton.tres" id="7_loot"]
+[ext_resource type="Resource" uid="uid://cq71usmgponca" path="res://inventory/loot/tables/skeleton.tres" id="7_loot"]
 
 [node name="EnemySkeleton" unique_id=1051724412 instance=ExtResource("1_base")]
 script = ExtResource("2_script")
@@ -18,7 +18,7 @@ ArmDetachChance = 0.3
 JawDetachChance = 0.0
 SkullDetachChance = 1.0
 SkeletonPartScene = ExtResource("6_part")
-Race = 2
+Race = 4
 Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("3_model")
@@ -26,10 +26,14 @@ DeathSinkDepth = 2.0
 can_dispawn = true
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
-LootTable = ExtResource("7_loot")
 VisualHandItemPosition = null
 VisualHandItemRotationDegrees = null
 VisualHandItemScale = null
 VisualUseItemPosition = null
 VisualUseItemRotationDegrees = null
 VisualUseItemScale = null
+LootTable = ExtResource("7_loot")
+
+[node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
+Aggression = 1
+TargetRaces = Array[int]([1, 2, 3, 5])

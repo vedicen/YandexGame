@@ -18,6 +18,8 @@ func _run() -> void:
 	world.get_node("Players").add_child(player)
 	player.global_position = Vector3(0, 1, 6)
 	var enemy = preload("res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn").instantiate()
+	# This test needs a pursuing agent even when the scene defaults to neutral.
+	enemy.get_node("EnemyCombatAIComponent").Aggression = 2
 	enemy.position = Vector3(0, 1, -6)
 	world.get_node("Enemies").add_child(enemy)
 	var map: RID = world.get_world_3d().navigation_map

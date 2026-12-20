@@ -35,6 +35,20 @@ public partial class HealthComponent : Node
         EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
     }
 
+    public bool TakeDamageFrom(AnimatedEntity attacker, float amount, ToolType sourceToolType = ToolType.None)
+    {
+        var victim = GetParent() as AnimatedEntity;
+        if (IsInstanceValid(attacker) && victim != null &&
+            attacker.GetNodeOrNull<EnemyCombatAIComponent>("EnemyCombatAIComponent") is { } combat &&
+            !combat.CanTarget(victim))
+            return false;
+
+        if (!TakeDamage(amount, sourceToolType)) return false;
+        if (CurrentHealth > 0 && IsInstanceValid(attacker))
+            victim?.GetNodeOrNull<EnemyAIComponent>("EnemyAIComponent")?.OnAttacked(attacker);
+        return true;
+    }
+
     public bool TakeDamage(float amount, ToolType sourceToolType = ToolType.None)
     {
         if (RequiredToolType != ToolType.None && sourceToolType != RequiredToolType)

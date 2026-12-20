@@ -23,3 +23,7 @@ CrouchedWalkAnimationScene = null
 [node name="EquipmentComponent" parent="." index="1" unique_id=2078828129]
 MaxSlots = 24
 Slots = Array[ExtResource("3_6yg03")]([null, SubResource("Resource_ct6y0")])
+
+[node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
+Aggression = 2
+TargetRaces = Array[int]([1, 2, 4, 5])

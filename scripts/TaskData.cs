@@ -26,7 +26,8 @@ public partial class TaskData : Resource
         Human,
         Orc,
         Elf,
-        Undead
+        Undead,
+        Beast
     }
 
     public enum Skills

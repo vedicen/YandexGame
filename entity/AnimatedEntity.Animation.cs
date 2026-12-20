@@ -440,9 +440,10 @@ public partial class AnimatedEntity : Entity
 		{
 			if (EquippedWeapon is MeleeWeapon melee)
 				_meleeCooldown = melee.AttackTime;
-			if (this is Player player && EquippedHandItem == null && EquippedWeapon == null)
+			if (EquippedHandItem == null && EquippedWeapon == null)
 			{
-				player.StartUnarmedHit();
+				if (this is Player player)
+					player.StartUnarmedHit();
 				return;
 			}
 			WeaponDamageZone damageZone = GetWeaponDamageZone();
