@@ -1,0 +1,85 @@
+keys,ru,en
+MENU_PLAY,Создать игру,Create game
+JOIN,Присоединиться,Join
+SETTINGS,Настройки,Settings
+QUIT,Выход,Quit
+NICKNAME,Никнейм,Nickname
+BACK,Назад,Back
+CLOSE,Закрыть,Close
+CREATE,Создать,Create
+LANGUAGE,Язык,Language
+GRAPHICS,Графика,Graphics
+GAME,Игра,Game
+RENDER_API,Графический API,Graphics API
+RESTART,Перезапустить игру,Restart game
+DRAW_DISTANCE,Радиус прорисовки (чанки),Render distance (chunks)
+FOG,Туман,Fog
+AUTOSAVE,Автосохранение,Autosave
+INTERVAL,Интервал автосохранения,Autosave interval
+MINUTES,мин,min
+METERS,м,m
+PAUSE,Пауза,Paused
+RESUME,Продолжить,Resume
+SAVE,Сохранить,Save
+SAVE_EXIT,Сохранить и выйти,Save and exit
+EXIT_WORLD,Выйти,Leave game
+WORLD_SELECT,Выбор мира,Select world
+EMPTY_SLOT,Пустой слот,Empty slot
+WORLD,Мир,World
+SAVE_CORRUPT,Сохранение повреждено,Corrupted save
+RECREATE,Создать заново,Recreate
+WORLD_SETTINGS,Настройки мира,World settings
+WORLD_NAME,Название мира,World name
+WORLD_SEED,Сид мира,World seed
+SIM_DISTANCE,Дистанция симуляции,Simulation distance
+CAVE_SIZE,Размер пещер,Cave size
+CAVE_INFO,В больших пещерах втрое больше ходов. Ширина тоннелей и размеры комнат одинаковые.,Large caves have three times as many passages. Tunnel widths and room sizes stay the same.
+CAVE_NORMAL,Обычные,Normal
+CAVE_LARGE,Большие,Large
+SPAWNING,Разрешить появление существ,Allow creatures to spawn
+DAY_CYCLE,Смена дня и ночи,Day/night cycle
+PVP,Огонь по игрокам,Friendly fire
+DELETE_WORLD,Удалить мир,Delete world
+GAME_RULES,Игровые правила,Game rules
+MULTIPLAYER,Сетевая игра,Multiplayer
+REFRESH,Обновить,Refresh
+JOIN_LOCAL,Подключиться к localhost,Connect to localhost
+ADDRESS_HINT,"IP:порт, например 192.168.1.10:7000","IP:port, e.g. 192.168.1.10:7000"
+DIRECT_CONNECT,Прямое подключение,Direct connect
+LOADING_WORLD,Создание мира,Generating world
+PREPARING,Подготовка...,Preparing...
+DEATH,Вы обрели спокойствие,You are at peace
+RESPAWN,Возрождение через…,Respawning in…
+CONSOLE,Консоль,Console
+COMMAND_HINT,Введите команду…,Enter a command…
+SHOP,Торговая лавка,Trading post
+SHOP_HINT,Обсудите цену и товары с торговцем,Discuss goods and prices with the merchant
+NO_GOLD,Деньги: 0 золотых,Gold: 0
+BUY_PROMPT,Купить предмет?,Buy item?
+DECLINE,Отказаться,Decline
+BUY,Купить,Buy
+MESSAGE_HINT,Напишите сообщение торговцу…,Message the merchant…
+SEND,Отправить,Send
+SEND_HINT,Enter — отправить  ·  Shift+Enter — новая строка,Enter to send  ·  Shift+Enter for a new line
+INVENTORY,Инвентарь,Inventory
+CRAFTING,Крафт,Crafting
+INVENTORY_HINT,ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть,Left click: move • Right click: use • Tab / Esc: close
+EMPTY_BALANCE,Деньги: 0,Money: 0
+WEAPON,Оружие,Weapon
+ARMOR,Броня,Armor
+HELMET,Шлем,Helmet
+CHESTPLATE,Нагрудник,Chestplate
+BOOTS,Ботинки,Boots
+SALE_CHEST,Сундук на продажу,Sale chest
+SALE_EMPTY,К продаже: 0 золотых,Sale value: 0 gold
+SELL,Продать,Sell
+SHOP_GOODS,"Товары торговца • нажмите, чтобы купить",Merchant’s goods • Click to buy
+PICK_RECIPE,Выберите рецепт,Select a recipe
+ALL,Все,All
+CONSTRUCTION,Строительство,Construction
+PRODUCTION,Создание,Production
+INTERACT,Взаимодействовать,Interact
+TRADE,Торговля,Trade
+ITEM,Предмет,Item
+BUILDING,Строение,Building
+MATERIALS,Материалы,Materials

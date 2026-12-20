@@ -8,6 +8,7 @@ const WIDTH := TILE + 2 * BORDER
 const REACH := 18 # Enemy detection radius plus room to turn a corner.
 const REFRESH := 0.35
 const PARSE_LAYER := 1 << 31
+const NavigationOverlay := preload("res://scenes/world gen/NavigationOverlay.gd")
 
 class Tile:
 	var region: NavigationRegion3D
@@ -19,6 +20,8 @@ var _tiles: Dictionary[Vector2i, Tile] = {}
 var _time := 0.0
 var _next_refresh := 0.0
 var _pending := 0
+var _overlay: NavigationOverlay
+var _native_debug := false
 var _data: Terrain3DData
 var _query := PhysicsShapeQueryParameters3D.new()
 @onready var _geometry := StaticBody3D.new()
@@ -27,6 +30,7 @@ var _query := PhysicsShapeQueryParameters3D.new()
 
 
 func _ready() -> void:
+	_native_debug = NavigationServer3D.get_debug_enabled()
 	var box := BoxShape3D.new()
 	box.size = Vector3(WIDTH, 512, WIDTH)
 	_query.shape = box
@@ -37,6 +41,26 @@ func _ready() -> void:
 	_geometry.collision_layer = PARSE_LAYER
 	_geometry.collision_mask = 0
 	add_child(_geometry)
+
+
+func show_navigation(enabled: bool) -> void:
+	# The editor's navigation hint can already be on. Avoid two overlays.
+	if _native_debug:
+		NavigationServer3D.set_debug_enabled(false)
+	if enabled and not _overlay:
+		_overlay = NavigationOverlay.new()
+		_overlay.name = "NavigationOverlay"
+		add_child(_overlay)
+		for tile: Tile in _tiles.values():
+			_overlay.update_tile(tile.region)
+	elif not enabled and _overlay:
+		_overlay.free()
+		_overlay = null
+
+
+func _exit_tree() -> void:
+	if _native_debug:
+		NavigationServer3D.set_debug_enabled(true)
 
 
 func _physics_process(delta: float) -> void:
@@ -87,6 +111,7 @@ func _refresh_tiles() -> void:
 
 
 func _terrain_edited(area: AABB) -> void:
+	area.position -= _generator.map_point(Vector3.ZERO)
 	var edited := Rect2(area.position.x, area.position.z, area.size.x, area.size.z)
 	for coord in _tiles:
 		if edited.intersects(Rect2(Vector2(coord * TILE), Vector2.ONE * TILE).grow(BORDER), true):
@@ -145,7 +170,7 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 	if _data:
 		for offset: Vector3 in [Vector3.ZERO, Vector3.RIGHT, Vector3.BACK, Vector3(1, 0, 1)]:
 			var point := Vector3(corner.x, 0, corner.y) + offset * WIDTH
-			signature[point] = _data.has_regionp(point)
+			signature[point] = _generator.data_at(point).has_regionp(_generator.data_point(point))
 	for hit in _tile_hits():
 		var body := hit.collider as PhysicsBody3D
 		if not body or body == _geometry or body.is_queued_for_deletion():
@@ -207,9 +232,11 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 		var height := box.size.y * pose.basis.y.length()
 		source.add_projected_obstruction(footprint, pose.origin.y - height / 2, height, false)
 	if _data:
-		_add_ground(source, _data, corner)
+		_add_ground(source, corner)
 	if not source.has_data():
 		tile.region.navigation_mesh = null
+		if _overlay:
+			_overlay.update_tile(tile.region)
 		return
 	tile.baking = true
 	_pending += 1
@@ -231,9 +258,11 @@ func _baked(key: Vector2i, tile: Tile, mesh: NavigationMesh) -> void:
 	tile.baking = false
 	if _tiles.get(key) == tile:
 		tile.region.navigation_mesh = mesh
+		if _overlay:
+			_overlay.update_tile(tile.region)
 
 
-func _add_ground(source: NavigationMeshSourceGeometryData3D, data: Terrain3DData, corner: Vector2i) -> void:
+func _add_ground(source: NavigationMeshSourceGeometryData3D, corner: Vector2i) -> void:
 	# Same LOD0 diagonal as Terrain3D and CaveManager. A hole invalidates only
 	# triangles sharing that vertex, leaving room for the cave collision mesh.
 	var points := PackedVector3Array()
@@ -243,7 +272,9 @@ func _add_ground(source: NavigationMeshSourceGeometryData3D, data: Terrain3DData
 	for z in stride:
 		for x in stride:
 			var p := Vector3(corner.x + x, 0, corner.y + z)
-			p.y = NAN if data.get_control_hole(p) else data.get_height(p)
+			var data: Terrain3DData = _generator.data_at(p)
+			var sample: Vector3 = _generator.data_point(p)
+			p.y = NAN if data.get_control_hole(sample) else data.get_height(sample)
 			if p.y <= _generator.sea_level:
 				p.y = NAN
 			points[z * stride + x] = p

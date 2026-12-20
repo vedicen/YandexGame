@@ -54,5 +54,21 @@ func _run() -> void:
 	assert(animation.current_animation == "entity_runtime/Death")
 	await create_timer(skeleton.DeathDissolveDuration + 0.2).timeout
 	assert(not is_instance_valid(skeleton))
+	var equipment = player.get_node("EquipmentComponent")
+	var sword = preload("res://inventory/items/equips/iron_sword.tres").duplicate()
+	assert(sword.AttackTime == 1.0)
+	sword.AttackTime = 1.5
+	equipment.EquipWeapon(sword)
+	player.PlayAttack1()
+	assert(player.ReplicatedAttack == "Attack1")
+	player.PlayAttack2()
+	assert(player.ReplicatedAttack == "Attack1", "Both attacks share a cooldown")
+	await create_timer(1.1).timeout
+	equipment.EquipWeapon(preload("res://inventory/items/equips/axe.tres"))
+	player.PlayAttack2()
+	assert(player.ReplicatedAttack != "Attack2", "Switching weapons must not reset AttackTime")
+	await create_timer(0.5).timeout
+	player.PlayAttack2()
+	assert(player.ReplicatedAttack == "Attack2", "Attack must be available after AttackTime")
 	print("SkeletonCombatTests: all checks passed.")
 	quit()

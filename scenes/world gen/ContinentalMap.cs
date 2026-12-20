@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 
 // Configured once before streaming. Workers and cave planning read the same field.
 public partial class ContinentalMap : RefCounted
@@ -11,8 +12,15 @@ public partial class ContinentalMap : RefCounted
     private float _hillHeight;
     private float _coastRun;
     private const int CoastCell = 8;
-    private int _coastSide;
-    private float[] _shoreDistance;
+    // Overlap by the full distance cap: an unseen crossing cannot influence
+    // either copy of an edge. Keep only a bounded working set across workers.
+    private const int TileSize = 1024, Padding = 512;
+    private const int Side = (TileSize + 2 * Padding) / CoastCell + 1;
+    private readonly Dictionary<Vector2I, float[]> _tiles = new();
+    private readonly Queue<Vector2I> _order = new();
+    [ThreadStatic] private static (ulong Owner, Vector2I Key, float[] Values) _lastTile;
+    private static long _version;
+    private ulong _owner;
     private float _scale, _threshold, _land, _depth, _coast;
     public float SeaLevel { get; private set; }
 
@@ -54,7 +62,9 @@ public partial class ContinentalMap : RefCounted
         Array.Sort(samples);
         int split = Math.Clamp(Mathf.RoundToInt((1 - landRatio) * samples.Length), 1, samples.Length - 1);
         _threshold = (samples[split - 1] + samples[split]) * 0.5f;
-        BuildShoreDistances(halfSize);
+        _tiles.Clear();
+        _order.Clear();
+        _owner = (ulong)System.Threading.Interlocked.Increment(ref _version);
     }
 
     private float Field(float x, float z)
@@ -68,17 +78,18 @@ public partial class ContinentalMap : RefCounted
 
     // Signed metres to the coastline, shared by every region and cave. A noise
     // interval alone can span hundreds of metres on one shore and just a few on another.
-    private void BuildShoreDistances(int halfSize)
+    private float[] BuildShoreDistances(Vector2I key)
     {
-        int side = _coastSide = 2 * halfSize / CoastCell + 1;
+        const int side = Side;
+        var origin = key * TileSize - Vector2I.One * Padding;
         var field = new float[side * side];
-        var distances = _shoreDistance = new float[field.Length];
-        Array.Fill(distances, (float)halfSize * 2);
+        var distances = new float[field.Length];
+        Array.Fill(distances, Padding);
         for (int z = 0; z < side; z++)
         for (int x = 0; x < side; x++)
         {
             int i = z * side + x;
-            field[i] = Field(x * CoastCell - halfSize, z * CoastCell - halfSize) - _threshold;
+            field[i] = Field(origin.X + x * CoastCell, origin.Y + z * CoastCell) - _threshold;
             if (x > 0) Crossing(i, i - 1);
             if (z > 0) Crossing(i, i - side);
         }
@@ -114,17 +125,32 @@ public partial class ContinentalMap : RefCounted
         }
         for (int i = 0; i < field.Length; i++)
             if (field[i] < 0) distances[i] = -distances[i];
+        return distances;
     }
 
     private float ShoreDistance(float x, float z)
     {
-        int last = _coastSide - 1;
-        float u = Math.Clamp(x / CoastCell + last * 0.5f, 0, last);
-        float v = Math.Clamp(z / CoastCell + last * 0.5f, 0, last);
-        int col = Math.Min((int)u, last - 1), row = Math.Min((int)v, last - 1);
-        int a = row * _coastSide + col, b = a + _coastSide;
-        return Mathf.Lerp(Mathf.Lerp(_shoreDistance[a], _shoreDistance[a + 1], u - col),
-            Mathf.Lerp(_shoreDistance[b], _shoreDistance[b + 1], u - col), v - row);
+        var key = new Vector2I(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize));
+        if (_lastTile.Owner != _owner || _lastTile.Key != key)
+        {
+            lock (_tiles)
+            {
+                if (!_tiles.TryGetValue(key, out var tile))
+                {
+                    if (_order.Count >= 128) _tiles.Remove(_order.Dequeue());
+                    _tiles.Add(key, tile = BuildShoreDistances(key));
+                    _order.Enqueue(key);
+                }
+                _lastTile = (_owner, key, tile);
+            }
+        }
+        var values = _lastTile.Values;
+        float u = (x - key.X * TileSize + Padding) / CoastCell;
+        float v = (z - key.Y * TileSize + Padding) / CoastCell;
+        int col = (int)u, row = (int)v;
+        int a = row * Side + col, b = a + Side;
+        return Mathf.Lerp(Mathf.Lerp(values[a], values[a + 1], u - col),
+            Mathf.Lerp(values[b], values[b + 1], u - col), v - row);
     }
 
     public float HeightAt(float x, float z)

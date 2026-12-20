@@ -13,7 +13,7 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 [resource]
 script = ExtResource("2_cgbb0")
 Category = 1
-DisplayName = "Сундук"
+DisplayName = "BUILD_CHEST"
 BuildingScene = ExtResource("1_bwt7r")
 Costs = [SubResource("Resource_t5nbs")]
 metadata/_custom_type_script = "uid://clna3bfjy7y7i"

@@ -5,8 +5,8 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Кремень"
-Description = "Небольшой чёрный камень с блестящими гранями. Встречается на пляжах."
+DisplayName = "ITEM_FLINT"
+Description = "ITEM_FLINT_DESC"
 Model = ExtResource("2")
 MaxStackSize = 99
 Weight = 0.1

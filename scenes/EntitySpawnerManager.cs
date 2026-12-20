@@ -132,6 +132,7 @@ public partial class EntitySpawnerManager : Node
             if (position.Y < height - 0.1f && _cave?.ContainsTunnel(position) == true) continue;
             if (position.Y < height) mob.GlobalPosition = new Vector3(position.X, height, position.Z);
             if (velocity.Y < 0) mob.Velocity = new Vector3(velocity.X, 0, velocity.Z);
+            if (mob is AnimatedEntity animated) animated.ApplyFallDamage(-velocity.Y);
         }
     }
 

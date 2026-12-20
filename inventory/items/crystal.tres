@@ -5,7 +5,7 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Кристалл"
+DisplayName = "ITEM_CRYSTAL"
 Model = ExtResource("2")
 SalePrice = 3
 Rarity = 1

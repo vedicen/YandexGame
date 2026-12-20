@@ -20,13 +20,14 @@ public partial class DeathScreen : CanvasLayer
         _prefix = counter.Text;
         void Resize()
         {
-            float measured = title.GetThemeFont("font").GetStringSize(title.Text, fontSize: 100).X;
+            float measured = title.GetThemeFont("font").GetStringSize(Tr(title.Text), fontSize: 100).X;
             float target = 100 * TitleWidth * veil.Size.X / Mathf.Max(1, measured);
             int size = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(target, veil.Size.Y * 0.12f)));
             title.AddThemeFontSizeOverride("font_size", size);
             counter.AddThemeFontSizeOverride("font_size", Mathf.Max(14, size / 2));
         }
         veil.Resized += Resize;
+        VisibilityChanged += Resize;
         Resize();
         Reset();
     }
@@ -58,8 +59,8 @@ public partial class DeathScreen : CanvasLayer
         tween.Parallel().TweenCallback(Callable.From(() => BlackedOut?.Invoke())).SetDelay(Countdown - Blackout);
         for (int i = Countdown; i > 0; i--)
         {
-            string text = $"{_prefix} {i}";
-            tween.Parallel().TweenCallback(Callable.From(() => counter.Text = text)).SetDelay(Countdown - i);
+            int seconds = i;
+            tween.Parallel().TweenCallback(Callable.From(() => counter.Text = $"{Tr(_prefix)} {seconds}")).SetDelay(Countdown - i);
         }
     }
 }

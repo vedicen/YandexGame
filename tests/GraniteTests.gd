@@ -62,7 +62,7 @@ func _run() -> void:
 	assert(not body.get_children().any(func(n): return n is StaticBody3D or n is MeshInstance3D))
 	var drops := get_nodes_in_group("pickups")
 	var granite := preload("res://inventory/items/stone.tres")
-	assert(granite.DisplayName == "Гранит")
+	assert(granite.DisplayName == "ITEM_STONE")
 	assert(drops.size() == 1 and drops[0].Slot.Item == granite and drops[0].Slot.ItemCount in [3, 4])
 	var drop: Vector3 = drops[0].global_position
 	assert(drop.distance_to(center) < 2.0)

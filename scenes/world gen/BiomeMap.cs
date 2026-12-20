@@ -60,7 +60,7 @@ public partial class BiomeMap : RefCounted
         return rules[0].Id;
     }
 
-    // Flood fill across the whole world, not per Terrain3D region. Use a spare
+    // Flood fill across the starting area, not per Terrain3D region. Use a spare
     // bit for visited cells and retain only the first threshold pixels of a patch.
     internal static int MergeSmall(byte[] cells, int side, int threshold)
     {
@@ -122,7 +122,8 @@ public partial class BiomeMap : RefCounted
 
     public int BiomeAt(int x, int z, int zone)
     {
-        if (zone != Land || _cells == null) return Select(x, z, zone);
+        if (zone != Land || _cells == null || x < -_half || x >= _half || z < -_half || z >= _half)
+            return Select(x, z, zone);
         int u = Math.Clamp(x + _half - Step / 2, 0, (_side - 1) * Step);
         int v = Math.Clamp(z + _half - Step / 2, 0, (_side - 1) * Step);
         int col = Math.Min(u / Step, _side - 2), row = Math.Min(v / Step, _side - 2);

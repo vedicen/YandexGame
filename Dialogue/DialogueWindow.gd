@@ -31,7 +31,7 @@ var pending_model_context := ""
 
 func _ready() -> void:
 	offer_panel.hide()
-	status_label.text = "Подключаем торговца…"
+	status_label.text = "SHOP_CONNECTING"
 	text_edit.gui_input.connect(_on_text_edit_gui_input)
 
 
@@ -74,7 +74,7 @@ func load_model() -> void:
 		return
 
 	is_ready = true
-	status_label.text = "Торговец готов к разговору"
+	status_label.text = "SHOP_READY"
 	print("ИИ-торговец готов!")
 
 
@@ -114,12 +114,25 @@ price:100
 
 АССОРТИМЕНТ:
 """
+	if TranslationServer.get_locale() == "en":
+		context = """
+You are CatInYob, a merchant in a fantasy world. Speak English.
+Only sell items from the catalog below. Refer to items by name, never show resource paths in conversation.
+Consider the buyer's arguments but do not automatically accept an offer or promise a discount without good reason.
+Ask for clarification if an item is unclear. Only include a <request> block once both parties agree on the exact items and total price.
+Copy each resource path exactly from the catalog. Use one item_path line per item. Example:
+<request>
+item_path:res://inventory/items/example.tres
+price:100
+</request>
+The game completes the purchase. Do not claim that the items have already been delivered.
+Avoid markdown stars and emoji. If the catalog is empty, do not offer a purchase.
+CATALOG:
+"""
 
 	for item in inventory:
-		context += "\nПредмет: %s\n" % item.get("name", "Неизвестный предмет")
-		context += "Путь ресурса: %s\n" % item.get("item_path", "")
-		context += "Описание: %s\n" % item.get("description", "")
-		context += "Базовая цена: %d золотых\n" % int(item.get("price", 0))
+		context += tr("SHOP_ENTRY") % [tr(item.get("name", "ITEM")), item.get("item_path", ""),
+			tr(item.get("description", "")), int(item.get("price", 0))]
 
 	return context
 
@@ -157,14 +170,14 @@ func talk_to_merchant(player_message: String) -> void:
 		return
 
 	is_generating = true
-	status_label.text = "Торговец обдумывает ответ…"
-	_add_history_message("Вы", player_message)
+	status_label.text = "SHOP_THINKING"
+	_add_history_message("YOU", player_message)
 	print("\nИгрок: ", player_message)
 	print("Торговец думает...")
 
 	var model_message := player_message
 	if not pending_model_context.is_empty():
-		model_message = "%s\n\n[Событие игровой системы: %s]" % [player_message, pending_model_context]
+		model_message = player_message + "\n\n" + tr("SHOP_EVENT") % pending_model_context
 		pending_model_context = ""
 	var stream = chat.ask(model_message)
 	var answer = await stream.completed()
@@ -192,9 +205,9 @@ func talk_to_merchant(player_message: String) -> void:
 			request_price = price_match.get_string(1).to_int()
 		final = request_block_regex.sub(final, "", true)
 	var visible_answer = final.strip_edges()
-	_add_history_message("Торговец", visible_answer)
+	_add_history_message("MERCHANT", visible_answer)
 	is_generating = false
-	status_label.text = "Торговец готов к разговору"
+	status_label.text = "SHOP_READY"
 	if not request_item_paths.is_empty() and request_price >= 0:
 		request_action.emit(",".join(request_item_paths), request_price)
 
@@ -211,11 +224,11 @@ func _add_history_message(speaker: String, message: String) -> void:
 	bubble.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var bubble_color := Color("#243447")
 	var speaker_color := Color("#a9c7e5")
-	if speaker == "Вы":
+	if speaker == "YOU":
 		bubble_color = Color("#24483d")
 		speaker_color = Color("#a4e0c3")
 		row.add_child(_make_spacer())
-	elif speaker == "Сделка":
+	elif speaker == "DEAL":
 		bubble_color = Color("#403854")
 		speaker_color = Color("#d5baf2")
 	var style := StyleBoxFlat.new()
@@ -233,6 +246,7 @@ func _add_history_message(speaker: String, message: String) -> void:
 	speaker_label.add_theme_color_override("font_color", speaker_color)
 	speaker_label.add_theme_font_size_override("font_size", 12)
 	var body := Label.new()
+	body.auto_translate_mode = Node.AUTO_TRANSLATE_MODE_DISABLED
 	body.text = message
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_theme_color_override("font_color", Color("#f1f4f8"))
@@ -241,7 +255,7 @@ func _add_history_message(speaker: String, message: String) -> void:
 	content.add_child(body)
 	bubble.add_child(content)
 	row.add_child(bubble)
-	if speaker != "Вы":
+	if speaker != "YOU":
 		row.add_child(_make_spacer())
 	messages.add_child(row)
 	call_deferred("_scroll_history_to_bottom")
@@ -261,28 +275,31 @@ func _scroll_history_to_bottom() -> void:
 
 
 func show_trade_offer(item_paths: String, price: int, item_names: String) -> void:
-	status_label.text = "Торговец предлагает сделку"
+	status_label.text = "SHOP_OFFER"
 	pending_offer_paths = item_paths
 	pending_offer_price = price
-	pending_offer_names = item_names
-	offer_label.text = "Купить %s за %d золотых?" % [item_names, price]
+	var names := PackedStringArray()
+	for key in item_names.split(", "):
+		names.append(tr(key))
+	pending_offer_names = ", ".join(names)
+	offer_label.text = tr("SHOP_QUESTION") % [pending_offer_names, price]
 	accept_button.disabled = false
 	decline_button.disabled = false
 	offer_panel.show()
 
 
 func set_money(amount: int) -> void:
-	money_label.text = "Деньги: %d золотых" % amount
+	money_label.text = tr("SHOP_MONEY") % amount
 
 
 func show_trade_result(message: String, close_offer: bool) -> void:
-	_add_history_message("Сделка", message)
+	_add_history_message("DEAL", tr(message) % pending_offer_names if message == "PURCHASED" else tr(message))
 	if close_offer:
-		status_label.text = "Торговец готов к разговору"
-		if message.begins_with("Куплено:"):
-			pending_model_context = "Игрок подтвердил сделку и успешно купил: %s. Общая цена: %d золотых." % [pending_offer_names, pending_offer_price]
-		elif message == "Покупка отклонена.":
-			pending_model_context = "Игрок отказался от предложенной покупки: %s за %d золотых." % [pending_offer_names, pending_offer_price]
+		status_label.text = "SHOP_READY"
+		if message == "PURCHASED":
+			pending_model_context = tr("SHOP_BOUGHT") % [pending_offer_names, pending_offer_price]
+		elif message == "PURCHASE_DECLINED":
+			pending_model_context = tr("SHOP_DECLINED") % [pending_offer_names, pending_offer_price]
 		offer_panel.hide()
 		pending_offer_paths = ""
 		pending_offer_price = -1

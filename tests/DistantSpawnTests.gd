@@ -9,8 +9,14 @@ func _run() -> void:
 	if not OS.get_user_data_dir().begins_with("/tmp/yg-distant-"):
 		quit(1)
 		return
-	var save: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("user://worlds/slot_1/world.json"))
-	var saved: Dictionary = save.PlayerPositions[0]
+	var folder := "user://worlds/slot_1/players/"
+	var saved: Dictionary
+	for file in DirAccess.get_files_at(folder):
+		var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(folder + file))
+		if data.Nickname != "NearHost":
+			saved = data
+			break
+	assert(not saved.is_empty())
 	var menu = preload("res://scenes/MainMenu.tscn").instantiate()
 	root.add_child(menu)
 	current_scene = menu
@@ -48,7 +54,7 @@ func _run() -> void:
 		await physics_frame
 	print("Settled: ", player.global_position, " floor: ", player.is_on_floor())
 	assert(is_finite(ground) and start.y > ground)
-	assert(Vector2(start.x, start.z).distance_to(Vector2(saved.X, saved.Z)) < 0.01)
+	assert(Vector2(start.x, start.z).distance_to(Vector2(saved.Position.X, saved.Position.Z)) < 0.01)
 	assert(player.is_on_floor() and absf(player.global_position.y - ground - 1.0) < 0.3)
 	assert(not world.get_node("WorldLoading").visible)
 	if client:

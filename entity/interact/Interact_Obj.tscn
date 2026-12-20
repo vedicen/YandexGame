@@ -10,7 +10,7 @@ radius = 2.0
 script = ExtResource("2_dw4fg")
 zone_using = NodePath("zone_using")
 disable_input_on_interact = false
-interaction_name = "Взаимодействовать"
+interaction_name = "INTERACT"
 
 [node name="zone_using" type="Area3D" parent="." index="1" unique_id=1613733364]
 

@@ -232,7 +232,7 @@ public partial class InventoryService : Node
                 return;
             }
             if (stand.npc_owner.TradingPlayer != player)
-                DeliverTradeResult(peer, player, "Торговец уже занят.", true);
+                DeliverTradeResult(peer, player, "MERCHANT_BUSY", true);
             return;
         }
         if (stand.npc_owner.BeginTrading(stand, player))
@@ -421,7 +421,7 @@ public partial class InventoryService : Node
         if (itemPaths.Count == 0 || !CanTrade(player, stand) || price <= 0)
         {
             _tradeOffers.Remove(peer);
-            DeliverTradeResult(peer, player, "Предложение не прошло проверку.", false);
+            DeliverTradeResult(peer, player, "OFFER_INVALID", false);
             return;
         }
 
@@ -443,7 +443,7 @@ public partial class InventoryService : Node
         if (!valid || (long)price * 10 < baseTotal * 3)
         {
             _tradeOffers.Remove(peer);
-            DeliverTradeResult(peer, player, "Предложение не прошло проверку.", false);
+            DeliverTradeResult(peer, player, "OFFER_INVALID", false);
             return;
         }
 
@@ -465,33 +465,33 @@ public partial class InventoryService : Node
             offer.StandPath != stand?.GetPath().ToString() ||
             !offer.ItemPaths.SequenceEqual(itemPaths) || offer.Price != price)
         {
-            DeliverTradeResult(peer, player, "Предложение больше недействительно.", false);
+            DeliverTradeResult(peer, player, "OFFER_EXPIRED", false);
             return;
         }
 
         _tradeOffers.Remove(peer);
         if (!accepted)
         {
-            DeliverTradeResult(peer, player, "Покупка отклонена.", true);
+            DeliverTradeResult(peer, player, "PURCHASE_DECLINED", true);
             return;
         }
 
         if (!CanTrade(player, stand) ||
             !TryGetValidTradeItems(stand, itemPaths, price, out List<TradeItemRecord> items))
         {
-            DeliverTradeResult(peer, player, "Не удалось подтвердить покупку.", false);
+            DeliverTradeResult(peer, player, "PURCHASE_FAILED", false);
             return;
         }
 
         int balance = GetMoney(player);
         if (balance < price)
         {
-            DeliverTradeResult(peer, player, "Недостаточно денег.", false);
+            DeliverTradeResult(peer, player, "NOT_ENOUGH_MONEY", false);
             return;
         }
         if (!CanAddTradeItems(player.Inventory, items))
         {
-            DeliverTradeResult(peer, player, "В инвентаре нет места.", false);
+            DeliverTradeResult(peer, player, "NO_ROOM", false);
             return;
         }
 
@@ -503,7 +503,7 @@ public partial class InventoryService : Node
 
         _money[peer] = balance - price;
         Publish();
-        DeliverTradeResult(peer, player, $"Куплено: {string.Join(", ", items.Select(item => item.Item.DisplayName))}.", true);
+        DeliverTradeResult(peer, player, "PURCHASED", true);
     }
 
     private static List<string> ParseTradeItemPaths(string value) => (value ?? string.Empty)
@@ -910,10 +910,11 @@ public partial class InventoryService : Node
         foreach (Player p in GetTree().GetNodesInGroup("players"))
         {
             if (p.Health != null) snapshot.Health[p.GetMultiplayerAuthority()] = p.Health.CurrentHealth;
-            snapshot.Money[p.GetMultiplayerAuthority()] = GetMoney(p);
+            int balance = GetMoney(p);
+            snapshot.Money[p.GetMultiplayerAuthority()] = balance;
             if (IsServer && GetParent() is NetworkManager manager &&
                 manager.TryGetPlayerNickname(p.GetMultiplayerAuthority(), out string nickname))
-                WorldSaveStore.CapturePlayerInventory(p, nickname);
+                WorldSaveStore.SavePlayer(p, nickname, balance);
         }
         return snapshot;
     }

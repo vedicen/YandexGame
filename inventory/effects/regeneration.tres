@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="StatusEffect" format=3]
+
+[ext_resource type="Script" path="res://entity/components/StatusEffect.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+Id = "regeneration"
+Duration = 5.0
+StackMode = 3
+HealthPerTick = 5.0

@@ -26,7 +26,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-text = "Пустой слот"
+text = "EMPTY_SLOT"
 
 [node name="CardPanel" type="PanelContainer" parent="." unique_id=789137127]
 visible = false
@@ -54,7 +54,7 @@ stretch_mode = 6
 
 [node name="WorldName" type="Label" parent="CardPanel/Details" unique_id=569034065]
 layout_mode = 2
-text = "Мир"
+text = "WORLD"
 horizontal_alignment = 1
 autowrap_mode = 2
 
@@ -64,6 +64,7 @@ text = " "
 horizontal_alignment = 1
 
 [node name="SettingsSummary" type="Label" parent="CardPanel/Details" unique_id=412860023]
+visible = false
 layout_mode = 2
 text = " "
 horizontal_alignment = 1
@@ -72,7 +73,7 @@ autowrap_mode = 2
 [node name="CorruptedMessage" type="Label" parent="CardPanel/Details" unique_id=446356669]
 visible = false
 layout_mode = 2
-text = "Сохранение повреждено"
+text = "SAVE_CORRUPT"
 horizontal_alignment = 1
 autowrap_mode = 2
 
@@ -83,9 +84,9 @@ theme_override_constants/separation = 6
 [node name="SettingsButton" type="Button" parent="CardPanel/Details/Actions" unique_id=164778903]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Настройки"
+text = "SETTINGS"
 
 [node name="RecreateButton" type="Button" parent="CardPanel/Details" unique_id=1947917778]
 visible = false
 layout_mode = 2
-text = "Создать заново"
+text = "RECREATE"

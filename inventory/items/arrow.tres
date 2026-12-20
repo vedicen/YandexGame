@@ -7,7 +7,7 @@
 [resource]
 script = ExtResource("1_projectile")
 TrailShader = ExtResource("2_unf0i")
-DisplayName = "Стрела"
+DisplayName = "ITEM_ARROW"
 Model = ExtResource("2_model")
 MaxStackSize = 81
 metadata/_custom_type_script = "uid://bjh74qk7jgyiv"

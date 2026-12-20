@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://b8u01f01bccfn"
+
+[deps]
+
+files=["res://localization/messages.ru.translation", "res://localization/messages.en.translation"]
+
+source_file="res://localization/messages.csv"
+dest_files=["res://localization/messages.ru.translation", "res://localization/messages.en.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

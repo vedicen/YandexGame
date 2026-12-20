@@ -5,8 +5,8 @@
 
 [resource]
 script = ExtResource("1_script")
-DisplayName = "Бревно"
-Description = "Добывается при рубке деревьев. Используется в строительстве и крафте."
+DisplayName = "ITEM_WOOD"
+Description = "ITEM_WOOD_DESC"
 Model = ExtResource("2_model")
 MaxStackSize = 99
 Weight = 0.2

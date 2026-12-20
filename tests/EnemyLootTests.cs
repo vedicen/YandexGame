@@ -19,7 +19,7 @@ public partial class EnemyLootTests : Node
             world.GetNode("Enemies").AddChild(skeleton);
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             var bag = skeleton.Inventory;
-            var potion = GD.Load<RegenerationPotion>("res://inventory/items/regeneration_potion.tres");
+            var potion = GD.Load<UsableItem>("res://inventory/items/regeneration_potion.tres");
             Check(bag.DropOnDeath == InventoryDeathDropMode.LootTableAndCollected, "Enemy mode");
             var entries = bag.LootTable.Get("entries").AsGodotArray<Resource>();
             Check(entries.Count == 1 && entries[0].Get("chance").AsDouble() == 30, "Skeleton chance");

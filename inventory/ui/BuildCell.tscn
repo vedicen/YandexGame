@@ -68,7 +68,7 @@ light_energy = 1.6
 
 [node name="Title" type="Label" parent="VBox"]
 layout_mode = 2
-text = "Строение"
+text = "BUILDING"
 theme_override_font_sizes/font_size = 15
 text_overrun_behavior = 3
 horizontal_alignment = 1
@@ -76,7 +76,7 @@ mouse_filter = 2
 
 [node name="Cost" type="Label" parent="VBox"]
 layout_mode = 2
-text = "Материалы"
+text = "MATERIALS"
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(0.58, 0.86, 0.97, 1)
 max_lines_visible = 2

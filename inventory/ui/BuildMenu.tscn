@@ -50,7 +50,7 @@ theme_override_constants/separation = 12
 [node name="Title" type="Label" parent="Margin/VBox"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 22
-text = "Строительство"
+text = "CONSTRUCTION"
 horizontal_alignment = 1
 
 [node name="Tabs" type="TabContainer" parent="Margin/VBox"]

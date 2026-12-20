@@ -14,6 +14,9 @@ public partial class BuildMenu : PanelContainer
     public override void _Ready()
     {
         _tabs = GetNode<TabContainer>("Margin/VBox/Tabs");
+        _tabs.SetTabTitle(0, "ALL");
+        _tabs.SetTabTitle(1, "CONSTRUCTION");
+        _tabs.SetTabTitle(2, "PRODUCTION");
         _all = _tabs.GetNode<HFlowContainer>("Все/Grid");
         _construction = _tabs.GetNode<HFlowContainer>("Строительство/Grid");
         _crafting = _tabs.GetNode<HFlowContainer>("Создание/Grid");
@@ -48,7 +51,7 @@ public partial class BuildMenu : PanelContainer
         var recipes = hammer?.Blueprints?.Where(r => r?.BuildingScene != null)
             .Select(r => (Recipe: r, Available: r.CanAfford(player.Inventory)))
             .OrderByDescending(entry => entry.Available)
-            .ThenBy(entry => entry.Recipe.DisplayName).ToArray() ?? System.Array.Empty<(Blueprint, bool)>();
+            .ThenBy(entry => Tr(entry.Recipe.DisplayName)).ToArray() ?? System.Array.Empty<(Blueprint, bool)>();
         foreach (var (recipe, available) in recipes)
         {
             if (CellScene == null)

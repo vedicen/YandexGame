@@ -79,7 +79,7 @@ grow_horizontal = 2
 grow_vertical = 2
 scale = Vector2(0.33, 0.33)
 pivot_offset = Vector2(152.5, 39)
-label_text = "Создать игру"
+label_text = "MENU_PLAY"
 
 [node name="JoinGameButtonSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=1700862393]
 custom_minimum_size = Vector2(500, 80)
@@ -102,7 +102,7 @@ grow_horizontal = 2
 grow_vertical = 2
 scale = Vector2(0.33, 0.33)
 pivot_offset = Vector2(152.5, 39)
-label_text = "Присоединиться"
+label_text = "JOIN"
 
 [node name="SettingsSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=856295636]
 custom_minimum_size = Vector2(500, 80)
@@ -125,7 +125,7 @@ grow_horizontal = 2
 grow_vertical = 2
 scale = Vector2(0.33, 0.33)
 pivot_offset = Vector2(152.5, 39)
-label_text = "Настройки"
+label_text = "SETTINGS"
 ars = 1
 
 [node name="QuitSlot" type="Control" parent="CenterContainer/VBoxContainer" unique_id=1044170627]
@@ -149,12 +149,12 @@ grow_horizontal = 2
 grow_vertical = 2
 scale = Vector2(0.33, 0.33)
 pivot_offset = Vector2(152.5, 39)
-label_text = "Выход"
+label_text = "QUIT"
 ars = 2
 
 [node name="NicknameField" type="LineEdit" parent="CenterContainer/VBoxContainer" unique_id=1001001001]
 custom_minimum_size = Vector2(392.99, 37.565)
 layout_mode = 2
 size_flags_horizontal = 4
-placeholder_text = "Никнейм"
+placeholder_text = "NICKNAME"
 max_length = 24

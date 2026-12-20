@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://ewx5dgu3ts1d"]
+[gd_resource type="Resource" script_class="Tool" format=3 uid="uid://ewx5dgu3ts1d"]
 
 [ext_resource type="Script" uid="uid://chegoy31j4lve" path="res://inventory/equipment/handitem/weapons/melee_weapon/Tool.cs" id="1"]
 [ext_resource type="PackedScene" uid="uid://u1y1bu4go5nf" path="res://inventory/equipment/handitem/weapons/melee_weapon/axe.tscn" id="2"]
@@ -7,10 +7,12 @@
 [resource]
 script = ExtResource("1")
 ToolKind = 1
+AttackTime = 0.8
+Damage = 8.0
 HandItemScene = ExtResource("2")
 EquipRotationDegrees = Vector3(0, 50, 270)
-DisplayName = "Топор"
-Description = "Рубит деревья. Ещё один удар по пню удалит его навсегда."
+DisplayName = "ITEM_AXE"
+Description = "ITEM_AXE_DESC"
 Model = ExtResource("3")
 MaxStackSize = 1
 Weight = 2.0

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://qid0evaa6tng"]
+[gd_resource type="Resource" script_class="Sword" format=3 uid="uid://qid0evaa6tng"]
 
 [ext_resource type="Script" uid="uid://cbu6pwcq5bx0b" path="res://inventory/equipment/handitem/weapons/melee_weapon/Sword.cs" id="1_sword"]
 [ext_resource type="PackedScene" uid="uid://dx1w4a5qovc3f" path="res://inventory/models/sword_model.tscn" id="2_model"]
@@ -6,11 +6,10 @@
 
 [resource]
 script = ExtResource("1_sword")
-Damage = 10.0
+Damage = 12.0
 HandItemScene = ExtResource("3_iron_sword_scene")
-EquipScale = Vector3(1, 1, 1)
-DisplayName = "Железный меч"
-Description = "Простой одноручный меч из железа. Надёжный и недорогой. 10 урон"
+DisplayName = "ITEM_IRON_SWORD"
+Description = "ITEM_IRON_SWORD_DESC"
 Model = ExtResource("2_model")
 MaxStackSize = 1
 Weight = 2.0

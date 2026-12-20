@@ -47,7 +47,7 @@ public partial class WeaponDamageZone : Area3D
             return;
         }
 
-        _impulse = _attacker.CombatStats.Strength - _weapon.Weight;
+        _impulse = _attacker.Attributes.Strength - _weapon.Weight;
 
         if (_impulse <= 0)
         {
@@ -127,7 +127,7 @@ public partial class WeaponDamageZone : Area3D
                 knockbackDirection.Normalized());
         }
 
-        _impulse -= (target as AnimatedEntity)?.CombatStats?.Constitution ?? 0;
+        _impulse -= (target as AnimatedEntity)?.Attributes?.Constitution ?? 0;
 
         GameLogger.Info("WeaponDamageZone", $"[Combat] HIT: attacker={_attacker.Name}, " +
             $"target={target.Name}, bone={boneHitbox.BoneName}, " +

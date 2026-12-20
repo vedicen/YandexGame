@@ -4,7 +4,7 @@ using System.Collections.Generic;
 public partial class EnemyAIComponent : Node
 {
     [Export] public Area3D DetectionArea { get; set; }
-    [Export] public float MoveSpeed { get; set; } = 3.5f;
+    private float MoveSpeed => _owner.Attributes.MoveSpeed;
     [Export] public float CollectionRange { get; set; } = 1.25f;
     // Сколько мс игнорировать предмет после неудачного подбора
     [Export] public int PickupRetryDelayMs { get; set; } = 5000;

@@ -42,13 +42,13 @@ public partial class NetworkGameMenu : Control
             return;
         }
 
-        _directConnectStatus.Text = $"Подключение к {address}…";
+        _directConnectStatus.Text = L10n.Format("CONNECTING", address);
         ServerSelected?.Invoke(address);
     }
 
-    private static bool TryValidateAddress(string address, out string error)
+    private bool TryValidateAddress(string address, out string error)
     {
-        error = "Укажите адрес в формате IP:порт, например 192.168.1.10:7000.";
+        error = Tr("ADDRESS_INVALID");
         string host;
         string portText;
         if (address.StartsWith("[", StringComparison.Ordinal))
@@ -60,7 +60,7 @@ public partial class NetworkGameMenu : Control
             portText = address[(closingBracket + 2)..];
             if (!IPAddress.TryParse(host, out IPAddress parsed) || parsed.AddressFamily != AddressFamily.InterNetworkV6)
             {
-                error = "IPv6-адрес нужно указывать в квадратных скобках, например [::1]:7000.";
+                error = Tr("ADDRESS_IPV6");
                 return false;
             }
         }
@@ -75,7 +75,7 @@ public partial class NetworkGameMenu : Control
 
         if (string.IsNullOrWhiteSpace(host) || !int.TryParse(portText, out int port) || port is < 1 or > 65535)
         {
-            error = "Проверьте адрес и порт (порт должен быть от 1 до 65535).";
+            error = Tr("PORT_INVALID");
             return false;
         }
 
@@ -87,7 +87,7 @@ public partial class NetworkGameMenu : Control
     {
         int generation = ++_scanGeneration;
         _refreshButton.Disabled = true;
-        _status.Text = "Поиск серверов в локальной сети...";
+        _status.Text = Tr("SEARCHING");
         ClearServerRows();
 
         try
@@ -109,7 +109,7 @@ public partial class NetworkGameMenu : Control
                     Id = "localhost",
                     Address = "127.0.0.1",
                     HostName = "localhost",
-                    WorldName = "Данные будут показаны после подключения",
+                    WorldName = Tr("AFTER_CONNECT"),
                     PlayerCount = -1,
                     MaxPlayers = -1,
                     PingMilliseconds = -1,
@@ -118,19 +118,19 @@ public partial class NetworkGameMenu : Control
             }
 
             _status.Text = servers.Length == 0
-                ? "Серверы в локальной сети не найдены. Для подключения к игре на этом компьютере выберите localhost."
-                : $"Найдено серверов: {servers.Length}";
+                ? Tr("NO_SERVERS")
+                : L10n.Format("SERVERS_FOUND", servers.Length);
         }
         catch (SocketException exception)
         {
             if (GodotObject.IsInstanceValid(this) && generation == _scanGeneration)
-                _status.Text = $"Не удалось выполнить поиск: {exception.Message}";
+                _status.Text = L10n.Format("SEARCH_FAILED", exception.Message);
             GameLogger.Error("NetworkGameMenu", $"LAN server scan failed: {exception.Message}");
         }
         catch (Exception exception)
         {
             if (GodotObject.IsInstanceValid(this) && generation == _scanGeneration)
-                _status.Text = $"Не удалось выполнить поиск: {exception.Message}";
+                _status.Text = L10n.Format("SEARCH_FAILED", exception.Message);
             GameLogger.Error("NetworkGameMenu", $"LAN server scan failed: {exception}");
         }
         finally

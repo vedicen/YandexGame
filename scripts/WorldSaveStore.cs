@@ -46,7 +46,7 @@ public static class WorldSaveStore
         public double TimeSeconds { get; set; } = EnviromentManager.DayLength / 2;
         public double HarvestSeconds { get; set; }
         public List<HarvestSystem.Change> Harvest { get; set; } = new();
-        public string SettingsSummary { get; set; } = "Настройки мира по умолчанию";
+        public string SettingsSummary { get; set; } = "DEFAULT_RULES";
         public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
         public List<EntityData> Entities { get; set; } = new();
@@ -54,8 +54,6 @@ public static class WorldSaveStore
         public List<InventoryData> Inventories { get; set; } = new();
         public List<BuildingData> Buildings { get; set; } = new();
         public List<PickupData> Pickups { get; set; } = new();
-        public List<PlayerInventoryData> PlayerInventories { get; set; } = new();
-        public List<PlayerPositionData> PlayerPositions { get; set; } = new();
     }
 
     public sealed class EntityData
@@ -71,7 +69,6 @@ public static class WorldSaveStore
         public float RotY { get; set; }
         public float RotZ { get; set; }
         public float Health { get; set; } = -1;
-        public int Money { get; set; } = -1;
     }
 
     public sealed class InventoryData
@@ -121,17 +118,20 @@ public static class WorldSaveStore
         public float Z { get; set; }
     }
 
-    public sealed record PlayerInventoryData
+    private sealed class PlayerData
     {
         public string Nickname { get; set; } = "";
         public int Money { get; set; }
+        public PlayerPositionData Position { get; set; }
+        public List<AttributesComponent.Modifier> Modifiers { get; set; }
+        public List<StatusEffectsComponent.State> Effects { get; set; }
+        public float? Health { get; set; }
         public int MaxSlots { get; set; }
         public List<StackData> Slots { get; set; } = new();
     }
 
-    public sealed class PlayerPositionData
+    private sealed class PlayerPositionData
     {
-        public string Nickname { get; set; } = "";
         public float X { get; set; }
         public float Y { get; set; }
         public float Z { get; set; }
@@ -162,7 +162,7 @@ public static class WorldSaveStore
     public static void PrepareNewWorld(
         int slot,
         bool friendlyFireEnabled = true,
-        string worldName = "Мой мир",
+        string worldName = null,
         int seed = 0,
         int simulationDistance = DefaultSimulationDistance,
         GameRules rules = null)
@@ -175,7 +175,7 @@ public static class WorldSaveStore
         ActiveWorld = new WorldData
         {
             Slot = slot,
-            WorldName = NormalizeWorldName(worldName, slot),
+            WorldName = NormalizeWorldName(worldName ?? L10n.Text("MY_WORLD"), slot),
             Seed = seed,
             SimulationDistance = Math.Clamp(simulationDistance, 30, 140),
             Rules = rules ?? new GameRules(),
@@ -212,7 +212,7 @@ public static class WorldSaveStore
         string normalized = worldName?.Trim() ?? "";
         if (normalized.Length > MaxWorldNameLength)
             normalized = normalized[..MaxWorldNameLength].Trim();
-        return string.IsNullOrWhiteSpace(normalized) ? $"Мир {slot}" : normalized;
+        return string.IsNullOrWhiteSpace(normalized) ? L10n.Format("WORLD_NUMBER", slot) : normalized;
     }
 
     public static void PrepareJoin(string address = "127.0.0.1")
@@ -373,26 +373,36 @@ public static class WorldSaveStore
         DeadEntityPaths.Add(worldRoot.GetPathTo(entity).ToString());
     }
 
-    public static void CapturePlayerInventory(Player player, string nickname, bool persist = true)
+    public static bool SavePlayer(Player player, string nickname, int? balance = null)
     {
         if (ActiveWorld == null || player?.Inventory?.Slots == null ||
             !NicknameManager.IsValidNickname(nickname))
-            return;
+            return false;
 
-        string normalizedNickname = NicknameManager.Normalize(nickname);
-        PlayerInventoryData savedInventory = ActiveWorld.PlayerInventories.FirstOrDefault(entry =>
-            string.Equals(entry.Nickname, normalizedNickname, StringComparison.OrdinalIgnoreCase));
-        if (savedInventory == null)
+        Vector3 position = player.AwaitingRespawn ? player.RespawnPosition : player.GlobalPosition;
+        var data = new PlayerData
         {
-            savedInventory = new PlayerInventoryData { Nickname = normalizedNickname };
-            ActiveWorld.PlayerInventories.Add(savedInventory);
+            Nickname = NicknameManager.Normalize(nickname),
+            Money = balance ?? player.Money,
+            Modifiers = player.Attributes.Capture(),
+            Effects = player.StatusEffects.Capture(),
+            Health = player.Health.CurrentHealth > 0 ? player.Health.CurrentHealth : null,
+            MaxSlots = player.Inventory.MaxSlots,
+            Slots = CaptureSlots(player.Inventory.Slots),
+            Position = new PlayerPositionData { X = position.X, Y = position.Y, Z = position.Z }
+        };
+        string path = ProjectSettings.GlobalizePath(GetPlayerPath(data.Nickname));
+        try
+        {
+            System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(path));
+            WriteJson(path, data);
+            return true;
         }
-
-        savedInventory.Money = player.Money;
-        savedInventory.MaxSlots = player.Inventory.MaxSlots;
-        savedInventory.Slots = CaptureSlots(player.Inventory.Slots);
-
-        if (persist) PersistPlayerInventory(savedInventory);
+        catch (Exception error)
+        {
+            GameLogger.Error("WorldSaveStore", $"Cannot save player '{data.Nickname}': {error.Message}");
+            return false;
+        }
     }
 
     public static bool RestorePlayerInventory(Player player, string nickname)
@@ -401,11 +411,7 @@ public static class WorldSaveStore
             !NicknameManager.IsValidNickname(nickname))
             return false;
 
-        string normalizedNickname = NicknameManager.Normalize(nickname);
-        PlayerInventoryData savedInventory = ActiveWorld.PlayerInventories.FirstOrDefault(entry =>
-            string.Equals(entry.Nickname, normalizedNickname,
-                StringComparison.OrdinalIgnoreCase));
-        savedInventory ??= LoadPlayerInventory(normalizedNickname);
+        PlayerData savedInventory = LoadPlayer(NicknameManager.Normalize(nickname));
         if (savedInventory == null)
             return false;
 
@@ -413,6 +419,9 @@ public static class WorldSaveStore
         player.Inventory.Slots = RestoreSlots(savedInventory.MaxSlots, savedInventory.Slots);
 
         player.Inventory.NotifyChanged();
+        player.Attributes.Restore(savedInventory.Modifiers);
+        player.StatusEffects.Restore(savedInventory.Effects);
+        player.Health.SetReplicatedHealth(savedInventory.Health ?? player.Health.MaxHealth);
         InventoryService.Instance?.RestorePlayerMoney(player.GetMultiplayerAuthority(), savedInventory.Money);
         player.SetMoney(savedInventory.Money);
         return true;
@@ -421,12 +430,10 @@ public static class WorldSaveStore
     public static bool TryGetPlayerPosition(string nickname, out Vector3 position)
     {
         position = Vector3.Zero;
-        if (ActiveWorld?.PlayerPositions == null || !NicknameManager.IsValidNickname(nickname))
+        if (ActiveWorld == null || !NicknameManager.IsValidNickname(nickname))
             return false;
 
-        string normalizedNickname = NicknameManager.Normalize(nickname);
-        PlayerPositionData savedPosition = ActiveWorld.PlayerPositions.FirstOrDefault(entry =>
-            string.Equals(entry.Nickname, normalizedNickname, StringComparison.OrdinalIgnoreCase));
+        PlayerPositionData savedPosition = LoadPlayer(NicknameManager.Normalize(nickname))?.Position;
         if (savedPosition == null)
             return false;
 
@@ -434,59 +441,17 @@ public static class WorldSaveStore
         return true;
     }
 
-    public static void CapturePlayerPosition(Player player, string nickname)
+    private static void WriteJson<T>(string path, T data)
     {
-        if (ActiveWorld == null || !GodotObject.IsInstanceValid(player) ||
-            !NicknameManager.IsValidNickname(nickname))
-            return;
-
-        ActiveWorld.PlayerPositions ??= new();
-        UpsertPlayerPosition(ActiveWorld.PlayerPositions, player, nickname);
+        string temp = path + ".tmp";
+        using (var stream = System.IO.File.Create(temp))
+            JsonSerializer.Serialize(stream, data, JsonOptions);
+        System.IO.File.Move(temp, path, overwrite: true);
     }
 
-    private static void UpsertPlayerPosition(
-        List<PlayerPositionData> positions, Player player, string nickname)
+    private static PlayerData LoadPlayer(string nickname)
     {
-        string normalizedNickname = NicknameManager.Normalize(nickname);
-        PlayerPositionData savedPosition = positions.FirstOrDefault(entry =>
-            string.Equals(entry.Nickname, normalizedNickname, StringComparison.OrdinalIgnoreCase));
-        if (savedPosition == null)
-        {
-            savedPosition = new PlayerPositionData { Nickname = normalizedNickname };
-            positions.Add(savedPosition);
-        }
-
-        Vector3 position = player.AwaitingRespawn ? player.RespawnPosition : player.GlobalPosition;
-        savedPosition.X = position.X;
-        savedPosition.Y = position.Y;
-        savedPosition.Z = position.Z;
-    }
-
-    private static void PersistPlayerInventory(PlayerInventoryData playerInventory)
-    {
-        string directory = $"{GetSlotDirectory(ActiveSlot)}/players";
-        Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
-        if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
-        {
-            GameLogger.Error("WorldSaveStore", $"Cannot create player inventory directory '{directory}': {mkdir}.");
-            return;
-        }
-
-        string path = GetPlayerInventoryPath(playerInventory.Nickname);
-        using FileAccess file = FileAccess.Open(path, FileAccess.ModeFlags.Write);
-        if (file == null)
-        {
-            GameLogger.Error("WorldSaveStore", $"Cannot write inventory for '{playerInventory.Nickname}': {FileAccess.GetOpenError()}.");
-            return;
-        }
-
-        file.StoreString(JsonSerializer.Serialize(playerInventory, JsonOptions));
-        file.Flush();
-    }
-
-    private static PlayerInventoryData LoadPlayerInventory(string nickname)
-    {
-        string path = GetPlayerInventoryPath(nickname);
+        string path = GetPlayerPath(nickname);
         if (!FileAccess.FileExists(path))
             return null;
 
@@ -499,7 +464,7 @@ public static class WorldSaveStore
 
         try
         {
-            PlayerInventoryData data = JsonSerializer.Deserialize<PlayerInventoryData>(file.GetAsText());
+            PlayerData data = JsonSerializer.Deserialize<PlayerData>(file.GetAsText());
             if (data == null || !string.Equals(data.Nickname, nickname, StringComparison.OrdinalIgnoreCase))
             {
                 GameLogger.Warning("WorldSaveStore", $"Player inventory '{path}' is invalid.");
@@ -572,46 +537,32 @@ public static class WorldSaveStore
         return restoredSlots;
     }
 
-    private static WorldData CaptureSnapshot(NetworkManager manager, bool persistInventories)
+    private static WorldData CaptureSnapshot(NetworkManager manager)
     {
         WorldData data = CaptureWorld(manager, ActiveSlot, ActiveWorld?.WorldName);
         data.LastSavedUtc = DateTimeOffset.UtcNow;
         data.DeadEntities = DeadEntityPaths.OrderBy(path => path, StringComparer.Ordinal).ToList();
-        data.PlayerPositions = ActiveWorld?.PlayerPositions?
-            .Select(position => new PlayerPositionData
-            {
-                Nickname = position.Nickname,
-                X = position.X,
-                Y = position.Y,
-                Z = position.Z
-            }).ToList() ?? new List<PlayerPositionData>();
         foreach (Node node in manager.GetTree().GetNodesInGroup("players"))
         {
             if (node is Player player && player.IsInsideTree() &&
-                manager.TryGetPlayerNickname(player.GetMultiplayerAuthority(), out string nickname))
-            {
-                CapturePlayerInventory(player, nickname, persistInventories);
-                UpsertPlayerPosition(data.PlayerPositions, player, nickname);
-            }
+                manager.TryGetPlayerNickname(player.GetMultiplayerAuthority(), out string nickname) &&
+                !SavePlayer(player, nickname))
+                return null;
         }
-        data.PlayerInventories = ActiveWorld?.PlayerInventories ?? data.PlayerInventories;
         return data;
     }
 
     internal static Task<string> Autosave(NetworkManager manager)
     {
-        var data = CaptureSnapshot(manager, false);
-        // CapturePlayerInventory replaces Slots, never edits the previous list in place.
-        data.PlayerInventories = data.PlayerInventories.Select(player => player with { }).ToList();
+        var data = CaptureSnapshot(manager);
+        if (data == null)
+            return Task.FromResult("Не удалось сохранить игрока.");
         string path = ProjectSettings.GlobalizePath(GetSavePath(data.Slot));
         return Task.Run(() =>
         {
-            string temp = path + ".tmp";
             try
             {
-                using (var stream = System.IO.File.Create(temp))
-                    JsonSerializer.Serialize(stream, data, JsonOptions);
-                System.IO.File.Move(temp, path, overwrite: true);
+                WriteJson(path, data);
                 return (string)null;
             }
             catch (Exception error)
@@ -626,7 +577,9 @@ public static class WorldSaveStore
         if (ActiveSlot < 1 || manager == null || !GodotObject.IsInstanceValid(manager))
             return false;
 
-        WorldData data = CaptureSnapshot(manager, true);
+        WorldData data = CaptureSnapshot(manager);
+        if (data == null)
+            return false;
         string directory = GetSlotDirectory(ActiveSlot);
         Error mkdir = DirAccess.MakeDirRecursiveAbsolute(ProjectSettings.GlobalizePath(directory));
         if (mkdir != Error.Ok && mkdir != Error.AlreadyExists)
@@ -717,8 +670,6 @@ public static class WorldSaveStore
             entity.GlobalRotation = new Vector3(savedEntity.RotX, savedEntity.RotY, savedEntity.RotZ);
             if (savedEntity.Health >= 0)
                 entity.Health?.SetReplicatedHealth(savedEntity.Health);
-            if (entity is Player player && savedEntity.Money >= 0)
-                player.SetMoney(savedEntity.Money);
         }
 
         // Built containers must exist before resolving their saved inventory paths.
@@ -729,7 +680,7 @@ public static class WorldSaveStore
         {
             InventoryComponent inventory = worldRoot.GetNodeOrNull<InventoryComponent>(
                 new NodePath(inventoryData.Path));
-            if (inventory == null)
+            if (inventory == null || inventory.GetParent() is Player)
                 continue;
 
             inventory.MaxSlots = inventoryData.MaxSlots;
@@ -759,7 +710,7 @@ public static class WorldSaveStore
         var data = new WorldData
         {
             Slot = slot,
-            WorldName = string.IsNullOrWhiteSpace(worldName) ? $"Мир {slot}" : worldName,
+            WorldName = string.IsNullOrWhiteSpace(worldName) ? L10n.Format("WORLD_NUMBER", slot) : worldName,
             Seed = ActiveWorld?.Seed ?? 0,
             SimulationDistance = ActiveWorld?.SimulationDistance ?? DefaultSimulationDistance,
             Rules = ActiveWorld?.Rules ?? new GameRules(),
@@ -791,14 +742,14 @@ public static class WorldSaveStore
                 RotX = rotation.X,
                 RotY = rotation.Y,
                 RotZ = rotation.Z,
-                Health = entity.Health?.CurrentHealth ?? -1,
-                Money = entity is Player player ? player.Money : -1
+                Health = entity.Health?.CurrentHealth ?? -1
             });
         }
 
         foreach (Node node in manager.GetTree().GetNodesInGroup("inventories"))
         {
-            if (node is not InventoryComponent inventory || !inventory.IsInsideTree())
+            if (node is not InventoryComponent inventory || !inventory.IsInsideTree() ||
+                inventory.GetParent() is Player)
                 continue;
 
             var inventoryData = new InventoryData
@@ -913,8 +864,6 @@ public static class WorldSaveStore
             data.Inventories ??= new();
             data.Buildings ??= new();
             data.Pickups ??= new();
-            data.PlayerInventories ??= new();
-            data.PlayerPositions ??= new();
             return true;
         }
         catch (JsonException exception)
@@ -935,7 +884,7 @@ public static class WorldSaveStore
     private static string GetSlotDirectory(int slot) => $"{SaveDirectory}/slot_{slot}";
     private static string GetSavePath(int slot) => $"{GetSlotDirectory(slot)}/{JsonName}";
     private static string GetScreenshotPath(int slot) => $"{GetSlotDirectory(slot)}/{ScreenshotName}";
-    private static string GetPlayerInventoryPath(string nickname)
+    private static string GetPlayerPath(string nickname)
     {
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(nickname.ToUpperInvariant()));
         string key = Convert.ToHexString(hash);

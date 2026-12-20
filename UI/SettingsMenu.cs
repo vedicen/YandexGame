@@ -43,9 +43,24 @@ public partial class SettingsMenu : Control
         fog.Toggled += enabled => GraphicsSettings.FogEnabled = enabled;
 
         var game = GetNode<Control>("Center/Panel/Margin/Content/Tabs/Игра");
+        var tabs = game.GetParent<TabContainer>();
+        tabs.SetTabTitle(0, "GRAPHICS");
+        tabs.SetTabTitle(1, "GAME");
+        var language = game.GetNode<OptionButton>("LanguageRow/Language");
+        language.Select(TranslationServer.GetLocale() == "ru" ? 0 : 1);
+        language.ItemSelected += index =>
+        {
+            bool saved = L10n.SetLanguage(index == 0 ? "ru" : "en");
+            game.GetNode<Label>("LanguageError").Visible = !saved;
+            if (!saved)
+                language.Select(TranslationServer.GetLocale() == "ru" ? 0 : 1);
+            UpdateRendererStatus();
+            _autosaveMinutes.Suffix = Tr("MINUTES");
+        };
         var autosave = game.GetNode<CheckButton>("Autosave");
         var row = game.GetNode<Control>("IntervalRow");
         _autosaveMinutes = row.GetNode<SpinBox>("Minutes");
+        _autosaveMinutes.Suffix = Tr("MINUTES");
         _autosaveMinutes.MaxValue = AutosaveSettings.MaxMinutes;
         _autosaveMinutes.Value = AutosaveSettings.Current.Minutes;
         autosave.ButtonPressed = row.Visible = AutosaveSettings.Current.Enabled;
@@ -100,7 +115,7 @@ public partial class SettingsMenu : Control
         if (GraphicsSettings.SaveRenderer(method) != Error.Ok)
         {
             _rendererOption.Select(_rendererOption.GetItemIndex((int)GraphicsSettings.Renderer));
-            _rendererStatus.Text = "Не удалось сохранить графический API.";
+            _rendererStatus.Text = Tr("API_FAILED");
             return;
         }
         _rendererChanged = method != GraphicsSettings.StartupRenderer;
@@ -110,29 +125,29 @@ public partial class SettingsMenu : Control
     private void UpdateRendererStatus()
     {
         if (_rendererStatus == null) return;
-        _rendererStatus.Text = $"Сейчас: {GraphicsSettings.ActiveRendererName}.";
+        _rendererStatus.Text = L10n.Format("API_CURRENT", GraphicsSettings.ActiveRendererName);
         if (_rendererChanged)
-            _rendererStatus.Text += " Для применения перезапустите игру. Мир хоста будет сохранён.";
+            _rendererStatus.Text += Tr("API_RESTART");
         else if (GraphicsSettings.StartupRenderer == GraphicsSettings.RenderingMethod.Auto)
-            _rendererStatus.Text += " Игра выбирает совместимый API при запуске.";
+            _rendererStatus.Text += Tr("API_HINT");
         _restartButton?.SetDisabled(!_rendererChanged);
     }
 
     private async void RestartGame()
     {
         _restartButton.Disabled = true;
-        _rendererStatus.Text = "Перезапуск игры…";
+        _rendererStatus.Text = Tr("RESTARTING");
         if (GetTree().CurrentScene is NetworkManager manager &&
             Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer() &&
             WorldSaveStore.ActiveSlot > 0)
         {
-            _rendererStatus.Text = "Сохранение мира…";
+            _rendererStatus.Text = Tr("SAVING");
             Hide();
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             if (!await manager.SaveActiveWorld())
             {
                 Show();
-                _rendererStatus.Text = "Не удалось сохранить мир; перезапуск отменён.";
+                _rendererStatus.Text = Tr("RESTART_CANCELLED");
                 _restartButton.Disabled = false;
                 return;
             }
@@ -142,10 +157,10 @@ public partial class SettingsMenu : Control
         if (processId <= 0)
         {
             Show();
-            _rendererStatus.Text = "Не удалось запустить новую копию игры. Закройте её и запустите снова вручную.";
+            _rendererStatus.Text = Tr("RESTART_FAILED");
             _restartButton.Disabled = false;
             return;
         }
-        _rendererStatus.Text = "Перезапуск игры…";
+        _rendererStatus.Text = Tr("RESTARTING");
     }
 }

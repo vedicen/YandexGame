@@ -79,6 +79,11 @@ public partial class ItemUI : PanelContainer
 
     public void RefreshDisplay() => Refresh();
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationTranslationChanged && IsNodeReady()) Refresh();
+    }
+
     private void Refresh()
     {
         Stack slot = Inventory != null && Inventory.Valid(Index) ? Inventory.Slots[Index] : null;
@@ -112,12 +117,13 @@ public partial class ItemUI : PanelContainer
             TooltipText = "";
             MouseDefaultCursorShape = CursorShape.PointingHand;
         }
-        else TooltipText = $"{item.DisplayName}\n{item.Description}\nВес: {item.Weight:0.#}" +
-            (item is Weapon weapon ? $"\nУрон: {weapon.Damage:0.#}" : "") +
+        else TooltipText = L10n.Format("ITEM_TIP", item.LocalizedName, item.LocalizedDescription, item.Weight) +
+            (item is Weapon weapon ? L10n.Format("DAMAGE", weapon.Damage) : "") +
+            (item is Armor armor ? "\n" + L10n.Format("ARMOR_DEFENSE", armor.Defense) : "") +
             $"\n{RarityName(item.Rarity)} • {count}/{item.MaxStackSize}" +
-            (_isTradeOffer ? $"\nЦена: {_tradePrice} золотых" :
-                _tradeMode && item.SalePrice <= 0 ? "\nНельзя продать: цена продажи равна 0" :
-                item is UsableItem && !_tradeMode ? "\nПКМ — использовать" : "");
+            (_isTradeOffer ? L10n.Format("PRICE", _tradePrice) :
+                _tradeMode && item.SalePrice <= 0 ? Tr("NOT_FOR_SALE") :
+                item is UsableItem && !_tradeMode ? Tr("USE_HINT") : "");
 
         _pivot = GetNode<Node3D>("Content/ModelContainer/ItemViewport/ModelPivot");
         if (_renderedItem != item)
@@ -131,9 +137,9 @@ public partial class ItemUI : PanelContainer
             _renderedItem = item;
         }
         Label nameLabel = GetNode<Label>("Content/NameLabel");
-        nameLabel.Text = item.DisplayName;
+        nameLabel.Text = item.LocalizedName;
         nameLabel.Visible = !_hotbarPreview;
-        GetNode<Label>("Content/CountLabel").Text = _isTradeOffer ? $"{_tradePrice} золотых" : $"×{count}";
+        GetNode<Label>("Content/CountLabel").Text = _isTradeOffer ? L10n.Format("GOLD", _tradePrice) : $"×{count}";
         Modulate = ((_recipe != null && MaxCrafts == 0) || (_isTradeOffer && !_canAfford) || !canSell)
             ? new Color(0.52f, 0.56f, 0.62f, 0.78f)
             : Colors.White;
@@ -151,8 +157,8 @@ public partial class ItemUI : PanelContainer
     }
 
     public static string RarityName(Rarity rarity) => rarity switch {
-        Rarity.Rare => "Редкий", Rarity.Epic => "Эпический", Rarity.Mythic => "Мифический",
-        Rarity.Legendary => "Легендарный", _ => "Обычный" };
+        Rarity.Rare => L10n.Text("RARE"), Rarity.Epic => L10n.Text("EPIC"), Rarity.Mythic => L10n.Text("MYTHIC"),
+        Rarity.Legendary => L10n.Text("LEGENDARY"), _ => L10n.Text("COMMON") };
 
     public override void _Process(double delta) { if (_pivot != null && IsVisibleInTree()) _pivot.RotateY((float)delta * 0.8f); }
 
@@ -208,7 +214,7 @@ public partial class ItemUI : PanelContainer
             return default;
         if (_isTradeOffer)
         {
-            Label preview = UIDragPreview.Create($"{_displayItem.DisplayName} • {_tradePrice} золотых");
+            Label preview = UIDragPreview.Create(L10n.Format("OFFER_PREVIEW", _displayItem.LocalizedName, _tradePrice));
             if (preview == null)
                 return default;
             SetDragPreview(preview);
@@ -223,7 +229,7 @@ public partial class ItemUI : PanelContainer
 
         if (_isTradeOffer || Inventory?.Valid(Index) != true || Inventory.Slots[Index] == null ||
             _tradeMode && Inventory.Slots[Index].Item.SalePrice <= 0) return default;
-        Label itemPreview = UIDragPreview.Create(Inventory.Slots[Index].Item.DisplayName);
+        Label itemPreview = UIDragPreview.Create(Inventory.Slots[Index].Item.LocalizedName);
         if (itemPreview == null)
             return default;
         SetDragPreview(itemPreview);

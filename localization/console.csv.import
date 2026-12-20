@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://tgjc1dovbgff"
+
+[deps]
+
+files=["res://localization/console.ru.translation", "res://localization/console.en.translation"]
+
+source_file="res://localization/console.csv"
+dest_files=["res://localization/console.ru.translation", "res://localization/console.en.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

@@ -12,6 +12,7 @@ public partial class Player : AnimatedEntity
     [Export] public PackedScene InventoryUIScene { get; set; }
     [Export] public PackedScene BuildMenuScene { get; set; }
     [Export] public PackedScene PauseMenuScene { get; set; }
+    [Export] public PackedScene GameConsoleScene { get; set; }
     [Export] public PackedScene InteractButtonScene { get; set; }
     
     private Chest _openChest;
@@ -33,7 +34,7 @@ public partial class Player : AnimatedEntity
     [ExportGroup("Movement")]
 
     [Export] public PlayerInputComponent playerInputComponent;
-    [Export] public float Speed { get; set; } = 5.0f;
+    public float Speed => Attributes.MoveSpeed;
     [Export] public float JumpVelocity { get; set; } = 4.5f;
     [Export] public float CrouchSpeedMultiplier { get; set; } = 0.5f;
 
@@ -111,7 +112,7 @@ public partial class Player : AnimatedEntity
             // Terrain3D streams around the camera. Preload the spawn under black.
             _deathScreen.BlackedOut += () => _camera.GlobalPosition = RespawnPosition;
             AddChild(_deathScreen);
-            _gameConsole = new GameConsole { Name = "GameConsole" };
+            _gameConsole = GameConsoleScene.Instantiate<GameConsole>();
             AddChild(_gameConsole);
             _gameConsole.Configure(this);
             if (InventoryUIScene == null)
@@ -251,7 +252,7 @@ public partial class Player : AnimatedEntity
         {
             playerInputComponent.ClearAttack1Events();
             Velocity = new Vector3(0, Velocity.Y, 0);
-            MoveAndSlide();
+            MoveEntity();
             States.UpdateMotion(IsOnFloor(), false, false);
             return;
         }
@@ -287,7 +288,8 @@ public partial class Player : AnimatedEntity
         }
 
         Velocity = velocity;
-        MoveAndSlide();
+        MoveEntity();
+        if (AwaitingRespawn) return;
 
         States.UpdateMotion(IsOnFloor(), direction != Vector3.Zero, crouching, running);
 

@@ -40,10 +40,10 @@ public partial class AnimatedEntity : Entity
 	}
 
 	private EquipmentComponent _equipmentComponent;
-	private CombatStatsComponent _combatStats;
+	public AttributesComponent Attributes { get; private set; }
+	public StatusEffectsComponent StatusEffects { get; private set; }
 	public InventoryComponent Inventory { get; private set; }
 	public EquipmentComponent Equipment => _equipmentComponent;
-	public CombatStatsComponent CombatStats => _combatStats;
 	public Weapon EquippedWeapon => _equipmentComponent?.EquippedWeapon;
 	public HandItem EquippedHandItem => _equipmentComponent?.EquippedHandItem;
 	public WeaponScene EquippedWeaponScene => _equipmentComponent?.GetEquippedWeaponScene();
@@ -79,7 +79,11 @@ public partial class AnimatedEntity : Entity
 		}
 
 		_equipmentComponent.Changed += OnEquipmentChanged;
-		_combatStats = GetNodeOrNull<CombatStatsComponent>("CombatStatsComponent");
+		Attributes = GetNode<AttributesComponent>("AttributesComponent");
+		StatusEffects = GetNode<StatusEffectsComponent>("StatusEffectsComponent");
+		Attributes.Initialize(Health);
+		StatusEffects.Initialize(this);
+		Attributes.Changed += SyncAttributes;
 		AddToGroup("animated_entities");
 		if (Health != null)
 			Health.HealthChanged += ReplicateHealth;
@@ -146,6 +150,9 @@ public partial class AnimatedEntity : Entity
 
 	public override void _Process(double delta)
 	{
+		if (_meleeCooldown > 0)
+			_meleeCooldown = Math.Max(0, _meleeCooldown - delta);
+
 		if (_modelRoot != null)
 		{
 			Vector3 modelRotation = _modelRoot.Rotation;

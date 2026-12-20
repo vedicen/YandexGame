@@ -11,6 +11,11 @@ public partial class NetworkManager
 		["axe"] = "res://inventory/items/equips/axe.tres",
 		["hammer"] = "res://inventory/items/equips/hammer.tres",
 		["sword"] = "res://inventory/items/equips/iron_sword.tres",
+		["helmet"] = "res://inventory/items/equips/bronze_helmet.tres",
+		["speed_potion"] = "res://inventory/items/speed_potion.tres",
+		["strength_potion"] = "res://inventory/items/strength_potion.tres",
+		["defense_potion"] = "res://inventory/items/defense_potion.tres",
+		["regeneration_potion"] = "res://inventory/items/regeneration_potion.tres",
 		["wood"] = "res://inventory/items/wood.tres"
 	};
 
@@ -37,11 +42,11 @@ public partial class NetworkManager
 		var item = GD.Load<Item>(path);
 		if (item == null || player.Inventory.Add(item, 1) != 0)
 		{
-			SendConsoleMessage(peer, item == null ? "Предмет недоступен." : "Инвентарь заполнен.");
+			SendConsoleMessage(peer, item == null ? "ITEM_UNAVAILABLE" : "INVENTORY_FULL");
 			return;
 		}
 		InventoryService.Instance.Publish();
-		SendConsoleMessage(peer, $"Получено: {item.DisplayName} × 1.");
+		SendConsoleMessage(peer, "RECEIVED", item.DisplayName);
 	}
 
 	internal void BroadcastHarvest(string change, Vector3 direction)

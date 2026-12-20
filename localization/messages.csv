@@ -1,0 +1,114 @@
+keys,ru,en
+ARMOR_DEFENSE,Защита: {0:0.#},Defense: {0:0.#}
+SHOP_CONNECTING,Подключаем торговца…,Connecting to the merchant…
+SHOP_READY,Торговец готов к разговору,The merchant is ready to talk
+SHOP_THINKING,Торговец обдумывает ответ…,The merchant is thinking…
+SHOP_OFFER,Торговец предлагает сделку,The merchant has an offer
+SHOP_QUESTION,Купить %s за %d золотых?,Buy %s for %d gold?
+SHOP_MONEY,Деньги: %d золотых,Gold: %d
+PURCHASED,Куплено: %s.,Purchased: %s.
+YOU,Вы,You
+MERCHANT,Торговец,Merchant
+DEAL,Сделка,Deal
+SHOP_EVENT,[Событие игровой системы: %s],[Game event: %s]
+SHOP_BOUGHT,Игрок подтвердил сделку и успешно купил: %s. Общая цена: %d золотых.,The player bought %s for a total of %d gold.
+SHOP_DECLINED,Игрок отказался от предложенной покупки: %s за %d золотых.,The player declined the offer of %s for %d gold.
+SHOP_ENTRY,\nПредмет: %s\nПуть ресурса: %s\nОписание: %s\nБазовая цена: %d золотых\n,\nItem: %s\nResource path: %s\nDescription: %s\nBase price: %d gold\n
+LANGUAGE_ERROR,Не удалось сохранить язык.,Could not save your language preference.
+DEFAULT_RULES,Настройки мира по умолчанию,Default world settings
+WORLD_NUMBER,Мир {0},World {0}
+TERRAIN_START,Создание Terrain3D...,Creating Terrain3D...
+TERRAIN_BIOMES,Формирование биомов...,Generating biomes...
+TERRAIN_CHUNKS,Генерация чанков %d/%d...,Generating chunks %d/%d...
+WORLD_READY,Мир готов,World ready
+WORLD_ERROR,Не удалось создать мир. Подробности в журнале.,Could not generate the world. Check the log for details.
+NICK_REQUIRED,Введите корректный никнейм.,Enter a valid nickname.
+SLOT_CORRUPT,Слот {0}\nСохранение повреждено,Slot {0}\nCorrupted save
+WORLD_DELETED,Мир удалён.,World deleted.
+DELETE_FAILED,Не удалось удалить мир.,Could not delete the world.
+MY_WORLD,Мой мир,My world
+SIM_FAILED,Не удалось сохранить дистанцию симуляции.,Could not save simulation distance.
+CAVE_LOCKED,Размер пещер выбирается только при создании мира.,Cave size can only be set when creating a world.
+RULES_FAILED,Не удалось сохранить игровые правила.,Could not save game rules.
+NAME_FAILED,Не удалось сохранить название мира.,Could not save the world name.
+NAME_REQUIRED,Введите название мира.,Enter a world name.
+SEED_INVALID,Введите корректный сид (целое число).,Enter a valid seed (an integer).
+SAVE_UNREADABLE,Не удалось прочитать сохранение. Файл может быть повреждён.,Could not read the save. The file may be corrupted.
+HOST_LOCAL,Хост: localhost (этот компьютер),Host: localhost (this computer)
+HOST_NAME,Хост: {0},Host: {0}
+WORLD_UNKNOWN,Мир: данные недоступны через поиск,World: unavailable during discovery
+WORLD_TITLE,Мир: {0},World: {0}
+PLAYERS_UNKNOWN,Игроки: будут показаны при подключении,Players: shown after connecting
+PLAYER_COUNT,Игроки: {0}/{1},Players: {0}/{1}
+PING_UNKNOWN,Пинг: —,Ping: —
+PING,Пинг: {0} мс,Ping: {0} ms
+CONNECT,Подключиться,Connect
+CONNECTING,Подключение к {0}…,Connecting to {0}…
+ADDRESS_INVALID,"Укажите адрес в формате IP:порт, например 192.168.1.10:7000.","Enter an IP address and port, e.g. 192.168.1.10:7000."
+ADDRESS_IPV6,"IPv6-адрес нужно указывать в квадратных скобках, например [::1]:7000.","Enclose IPv6 addresses in square brackets, e.g. [::1]:7000."
+PORT_INVALID,Проверьте адрес и порт (порт должен быть от 1 до 65535).,Check the address and port (1–65535).
+SEARCHING,Поиск серверов в локальной сети...,Searching for LAN servers...
+AFTER_CONNECT,Данные будут показаны после подключения,Details will appear after connecting
+NO_SERVERS,Серверы в локальной сети не найдены. Для подключения к игре на этом компьютере выберите localhost.,No LAN servers found. Choose localhost to join a game on this computer.
+SERVERS_FOUND,Найдено серверов: {0},Servers found: {0}
+SEARCH_FAILED,Не удалось выполнить поиск: {0},Search failed: {0}
+API_FAILED,Не удалось сохранить графический API.,Could not save the graphics API.
+API_CURRENT,Сейчас: {0}.,Current: {0}.
+API_RESTART, Для применения перезапустите игру. Мир хоста будет сохранён., Restart to apply changes. The host’s world will be saved.
+API_HINT, Игра выбирает совместимый API при запуске., The game selects a compatible API at startup.
+RESTARTING,Перезапуск игры…,Restarting the game…
+SAVING,Сохранение мира…,Saving world…
+RESTART_CANCELLED,Не удалось сохранить мир; перезапуск отменён.,Could not save the world. Restart cancelled.
+RESTART_FAILED,Не удалось запустить новую копию игры. Закройте её и запустите снова вручную.,Could not restart the game. Close it and start it again manually.
+AUTO,Автоматически,Automatic
+NO_SLOT,Для этого мира нет активного слота сохранения.,This world has no active save slot.
+WORLD_SAVED,Мир сохранён.,World saved.
+SAVE_REQUEST,Запрос сохранения отправлен серверу.,Save request sent to the server.
+SAVE_FAILED,Не удалось сохранить мир.,Could not save the world.
+TELEPORTED,Телепортировано в {0}.,Teleported to {0}.
+PLAYER_UNKNOWN,Игрок не найден: {0},Player not found: {0}
+PLAYER_UNAVAILABLE,Целевой игрок сейчас недоступен.,Target player unavailable.
+TP_SENT,Телепортация игрока {0} отправлена.,Teleport request sent for {0}.
+TP_INVALID,Некорректные координаты телепортации.,Invalid teleport coordinates.
+NICK_INVALID,Некорректный никнейм.,Invalid nickname.
+NICK_TAKEN,Этот никнейм уже используется.,This nickname is already in use.
+MERCHANT_BUSY,Торговец уже занят.,The merchant is busy.
+OFFER_INVALID,Предложение не прошло проверку.,Offer validation failed.
+OFFER_EXPIRED,Предложение больше недействительно.,The offer is no longer valid.
+PURCHASE_DECLINED,Покупка отклонена.,Purchase declined.
+PURCHASE_FAILED,Не удалось подтвердить покупку.,Could not confirm the purchase.
+NOT_ENOUGH_MONEY,Недостаточно денег.,Not enough gold.
+NO_ROOM,В инвентаре нет места.,No room in your inventory.
+GRID_SLOTS,{0} • {1} слотов,{0} • Slots: {1}
+BUILD_MISSING,\nНе хватает материалов,\nNot enough materials
+DROP_HERE,Перетащите сюда предмет,Drag an item here
+BATCH_READY,Партия готова,Batch ready
+SMELTING,Идёт плавка • можно закрыть окно,Smelting • You can close this window
+RECIPES_AVAILABLE,Доступно: {0} из {1}   •   ЛКМ / ПКМ — выбрать рецепт,Available: {0} of {1}   •   Left / right click to select a recipe
+BALANCE,Деньги: {0} золотых,Gold: {0}
+END_TRADE,Закрыть торговлю,Close trade
+TRADE_HINT,Торговля • перетащите предметы в сундук для продажи,Trading • Drag items into the chest to sell them
+BACKPACK,Рюкзак,Backpack
+SALE_VALUE,К продаже: {0} золотых,Sale value: {0} gold
+ITEM_TIP,{0}\n{1}\nВес: {2:0.#},{0}\n{1}\nWeight: {2:0.#}
+DAMAGE,\nУрон: {0:0.#},\nDamage: {0:0.#}
+PRICE,\nЦена: {0} золотых,\nPrice: {0} gold
+NOT_FOR_SALE,\nНельзя продать: цена продажи равна 0,\nCannot sell: sale price is zero
+USE_HINT,\nПКМ — использовать,\nRight-click to use
+GOLD,{0} золотых,{0} gold
+RARE,Редкий,Rare
+EPIC,Эпический,Epic
+MYTHIC,Мифический,Mythic
+LEGENDARY,Легендарный,Legendary
+COMMON,Обычный,Common
+OFFER_PREVIEW,{0} • {1} золотых,{0} • {1} gold
+STATS,{0}  •  Вес: {1:0.##},{0}  •  Weight: {1:0.##}
+WEAPON_DAMAGE,  •  Урон: {0:0.#},  •  Damage: {0:0.#}
+FUEL_CREDIT,  (запас: {0} с),  (reserve: {0} s)
+QUANTITY,Количество: {0}  •  Макс.: {1}  •  Итого: {2} шт.,Quantity: {0}  •  Max: {1}  •  Total: {2}
+MISSING,Не хватает материалов,Not enough materials
+BACKPACK_FULL,Нет места в рюкзаке,No room in your backpack
+SMELT,Переплавить • {0} с,Smelt • {0} s
+SMELTED,Выплавлено: {0} из {1}  •  Топливо: {2} с,Smelted: {0} of {1}  •  Fuel: {2} s
+COLLECT,Забрать × {0},Collect × {0}
+REMAINING,Осталось: {0} с,Remaining: {0} s

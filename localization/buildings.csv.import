@@ -1,0 +1,19 @@
+[remap]
+
+importer="csv_translation"
+type="Translation"
+uid="uid://biilr2fdvd2e4"
+
+[deps]
+
+files=["res://localization/buildings.ru.translation", "res://localization/buildings.en.translation"]
+
+source_file="res://localization/buildings.csv"
+dest_files=["res://localization/buildings.ru.translation", "res://localization/buildings.en.translation"]
+
+[params]
+
+compress=1
+delimiter=0
+unescape_keys=false
+unescape_translations=true

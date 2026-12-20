@@ -105,13 +105,13 @@ theme_override_constants/separation = 2
 layout_mode = 2
 theme_override_colors/font_color = Color(0.93, 0.96, 1, 1)
 theme_override_font_sizes/font_size = 24
-text = "Торговая лавка"
+text = "SHOP"
 
 [node name="Status" type="Label" parent="OuterMargin/Window/InnerMargin/Layout/TopBar/TitleStack" unique_id=96998749]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.57, 0.66, 0.76, 1)
 theme_override_font_sizes/font_size = 13
-text = "Обсудите цену и товары с торговцем"
+text = "SHOP_HINT"
 
 [node name="MoneyPill" type="PanelContainer" parent="OuterMargin/Window/InnerMargin/Layout/TopBar" unique_id=1911735513]
 layout_mode = 2
@@ -121,12 +121,12 @@ theme_override_styles/panel = SubResource("BalanceStyle")
 layout_mode = 2
 theme_override_colors/font_color = Color(0.72, 0.91, 0.76, 1)
 theme_override_font_sizes/font_size = 15
-text = "Деньги: 0 золотых"
+text = "NO_GOLD"
 
 [node name="ExitButton" type="Button" parent="OuterMargin/Window/InnerMargin/Layout/TopBar" unique_id=881460540]
 custom_minimum_size = Vector2(112, 42)
 layout_mode = 2
-text = "Закрыть"
+text = "CLOSE"
 
 [node name="Divider" type="HSeparator" parent="OuterMargin/Window/InnerMargin/Layout" unique_id=1060253780]
 layout_mode = 2
@@ -156,7 +156,7 @@ theme_override_constants/separation = 10
 layout_mode = 2
 theme_override_colors/font_color = Color(0.93, 0.95, 0.98, 1)
 theme_override_font_sizes/font_size = 16
-text = "Купить предмет?"
+text = "BUY_PROMPT"
 autowrap_mode = 3
 
 [node name="OfferButtons" type="HBoxContainer" parent="OuterMargin/Window/InnerMargin/Layout/OfferPanel/OfferVBox" unique_id=530861856]
@@ -167,12 +167,12 @@ alignment = 2
 [node name="DeclineButton" type="Button" parent="OuterMargin/Window/InnerMargin/Layout/OfferPanel/OfferVBox/OfferButtons" unique_id=589479980]
 custom_minimum_size = Vector2(120, 40)
 layout_mode = 2
-text = "Отказаться"
+text = "DECLINE"
 
 [node name="AcceptButton" type="Button" parent="OuterMargin/Window/InnerMargin/Layout/OfferPanel/OfferVBox/OfferButtons" unique_id=623095861]
 custom_minimum_size = Vector2(145, 40)
 layout_mode = 2
-text = "Купить"
+text = "BUY"
 
 [node name="Composer" type="VBoxContainer" parent="OuterMargin/Window/InnerMargin/Layout" unique_id=456904673]
 layout_mode = 2
@@ -186,19 +186,19 @@ theme_override_constants/separation = 10
 custom_minimum_size = Vector2(0, 76)
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "Напишите сообщение торговцу…"
+placeholder_text = "MESSAGE_HINT"
 wrap_mode = 1
 
 [node name="Button" type="Button" parent="OuterMargin/Window/InnerMargin/Layout/Composer/InputRow" unique_id=265188820]
 custom_minimum_size = Vector2(148, 76)
 layout_mode = 2
-text = "Отправить"
+text = "SEND"
 
 [node name="InputHint" type="Label" parent="OuterMargin/Window/InnerMargin/Layout/Composer" unique_id=1787962089]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.48, 0.56, 0.66, 1)
 theme_override_font_sizes/font_size = 12
-text = "Enter — отправить  ·  Shift+Enter — новая строка"
+text = "SEND_HINT"
 
 [connection signal="pressed" from="OuterMargin/Window/InnerMargin/Layout/TopBar/ExitButton" to="." method="interact_end"]
 [connection signal="pressed" from="OuterMargin/Window/InnerMargin/Layout/OfferPanel/OfferVBox/OfferButtons/DeclineButton" to="." method="_on_decline_button_pressed"]

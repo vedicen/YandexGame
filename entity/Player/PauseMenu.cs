@@ -20,7 +20,7 @@ public partial class PauseMenu : Control
         GetNode<Button>("Sidebar/Margin/VBox/SaveButton").Pressed += SaveWorld;
         GetNode<Button>("Sidebar/Margin/VBox/SettingsButton").Pressed += OpenSettings;
         Button exitButton = GetNode<Button>("Sidebar/Margin/VBox/ExitButton");
-        exitButton.Text = _isHost ? "Сохранить и выйти" : "Выйти";
+        exitButton.Text = _isHost ? "SAVE_EXIT" : "EXIT_WORLD";
         exitButton.Pressed += ExitWorld;
         Hide();
     }
@@ -74,7 +74,7 @@ public partial class PauseMenu : Control
         NetworkManager manager = GetTree().CurrentScene as NetworkManager;
         if (manager == null || (_isHost && WorldSaveStore.ActiveSlot < 1))
         {
-            ShowSaveStatus("Для этого мира нет активного слота сохранения.");
+            ShowSaveStatus("NO_SLOT");
             return;
         }
 
@@ -91,8 +91,8 @@ public partial class PauseMenu : Control
 
         Show();
         ShowSaveStatus(saved
-            ? (_isHost ? "Мир сохранён." : "Запрос сохранения отправлен серверу.")
-            : "Не удалось сохранить мир.");
+            ? (_isHost ? "WORLD_SAVED" : "SAVE_REQUEST")
+            : "SAVE_FAILED");
     }
 
     private async void ExitWorld()

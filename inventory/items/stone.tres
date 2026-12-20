@@ -5,8 +5,8 @@
 
 [resource]
 script = ExtResource("1_script")
-DisplayName = "Гранит"
-Description = "Прочная горная порода. Добывается киркой в пещерах и используется в строительстве."
+DisplayName = "ITEM_STONE"
+Description = "ITEM_STONE_DESC"
 Model = ExtResource("2_model")
 MaxStackSize = 99
 Weight = 0.5

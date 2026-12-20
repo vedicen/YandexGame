@@ -45,7 +45,7 @@ theme_override_constants/separation = 16
 [node name="Title" type="Label" parent="Sidebar/Margin/VBox" unique_id=1252411013]
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
-text = "Пауза"
+text = "PAUSE"
 
 [node name="Separator" type="HSeparator" parent="Sidebar/Margin/VBox" unique_id=1765964179]
 layout_mode = 2
@@ -53,12 +53,12 @@ layout_mode = 2
 [node name="ContinueButton" type="Button" parent="Sidebar/Margin/VBox" unique_id=2077902941]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Продолжить"
+text = "RESUME"
 
 [node name="SaveButton" type="Button" parent="Sidebar/Margin/VBox" unique_id=108923972]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Сохранить"
+text = "SAVE"
 
 [node name="SaveStatus" type="Label" parent="Sidebar/Margin/VBox" unique_id=714017705]
 layout_mode = 2
@@ -68,7 +68,7 @@ autowrap_mode = 2
 [node name="SettingsButton" type="Button" parent="Sidebar/Margin/VBox" unique_id=2002137659]
 custom_minimum_size = Vector2(0, 48)
 layout_mode = 2
-text = "Настройки"
+text = "SETTINGS"
 
 [node name="ExitButton" type="Button" parent="Sidebar/Margin/VBox" unique_id=1727161248]
 custom_minimum_size = Vector2(0, 48)

@@ -5,7 +5,7 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Зелье"
+DisplayName = "ITEM_POTION"
 Model = ExtResource("2")
 MaxStackSize = 5
 Rarity = 2

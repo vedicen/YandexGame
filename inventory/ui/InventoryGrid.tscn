@@ -9,7 +9,7 @@ ItemScene = ExtResource("2_item")
 
 [node name="Title" type="Label" parent="."]
 layout_mode = 2
-text = "Инвентарь"
+text = "INVENTORY"
 
 [node name="Slots" type="GridContainer" parent="."]
 layout_mode = 2

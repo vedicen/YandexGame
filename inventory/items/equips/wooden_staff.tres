@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_item")
-DisplayName = "Деревянный посох"
-Description = "Простой посох для начинающих магов."
+DisplayName = "ITEM_WOODEN_STAFF"
+Description = "ITEM_WOODEN_STAFF_DESC"
 MaxStackSize = 1
 SalePrice = 10

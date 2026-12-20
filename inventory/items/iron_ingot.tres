@@ -5,8 +5,8 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Железный слиток"
-Description = "Выплавляется из железной руды. Материал для верстака."
+DisplayName = "ITEM_IRON_INGOT"
+Description = "ITEM_IRON_INGOT_DESC"
 Model = ExtResource("2")
 MaxStackSize = 99
 Weight = 1.0

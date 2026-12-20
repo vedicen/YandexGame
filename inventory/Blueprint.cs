@@ -6,7 +6,7 @@ public partial class Blueprint : Resource
     public enum BuildCategory { Construction, Crafting }
 
     [Export] public BuildCategory Category { get; set; }
-    [Export] public string DisplayName { get; set; } = "Строение";
+    [Export] public string DisplayName { get; set; } = "BUILDING";
     [Export] public PackedScene BuildingScene { get; set; }
     [Export] public Godot.Collections.Array<Stack> Costs { get; set; } = new();
 

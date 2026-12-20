@@ -15,6 +15,7 @@ public partial class WorldHealthBar : Node3D
         _sprite.Texture = viewport.GetTexture();
         _bar = GetNode<ProgressBar>("Viewport/HealthBar");
         _nameLabel = GetNode<Label>("Viewport/NameLabel");
+        _nameLabel.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
         _sprite.Visible = false;
     }
 

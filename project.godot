@@ -123,6 +123,10 @@ console={
 ]
 }
 
+[internationalization]
+
+locale/translations=PackedStringArray("res://localization/interface.ru.translation", "res://localization/interface.en.translation", "res://localization/items.ru.translation", "res://localization/items.en.translation", "res://localization/buildings.ru.translation", "res://localization/buildings.en.translation", "res://localization/console.ru.translation", "res://localization/console.en.translation", "res://localization/messages.ru.translation", "res://localization/messages.en.translation")
+
 [navigation]
 
 3d/navigation_engine="GodotNavigation3D"

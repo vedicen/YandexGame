@@ -25,8 +25,9 @@ DetectionArea = NodePath("../DetectionArea")
 DropOnDeath = 4
 EquippedWeapon = ExtResource("4_nlck5")
 
-[node name="CombatStatsComponent" parent="." index="4" unique_id=850477259]
-Strength = 6.0
+[node name="AttributesComponent" parent="." index="4" unique_id=850477259]
+BaseStrength = 6.0
+BaseMoveSpeed = 3.5
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0360401, 0)
@@ -45,10 +46,6 @@ path_height_offset = -0.8
 path_max_distance = 1.5
 simplify_path = true
 simplify_epsilon = 0.06
-debug_enabled = true
-debug_use_custom = true
-debug_path_custom_color = Color(1, 0.06, 0.65, 1)
-debug_path_custom_point_size = 9.0
 
 [node name="EnemyInventoryManager" type="Node" parent="." index="9" unique_id=693652271]
 script = ExtResource("9_inventory_manager")

@@ -1,0 +1,34 @@
+keys,ru,en
+HELP_NAVIGATION,Использование: shownavigation on|off,Usage: shownavigation on|off
+NAVIGATION_HOST,Сетка навигации и пути существ доступны только хосту.,Only the host can view the navigation mesh and creature paths.
+NAVIGATION_ON,Сетка навигации и пути существ показаны.,Navigation mesh and creature paths shown.
+NAVIGATION_OFF,Сетка навигации и пути существ скрыты.,Navigation mesh and creature paths hidden.
+ATTR_HOST_ONLY,Только хост может менять атрибуты и эффекты.,Only the host can change attributes and effects.
+HELP_ATTRIBUTE,attribute list <ник> | get/remove <ник> <атрибут> | add <ник> <атрибут> <5/20%/*2>,attribute list <name> | get/remove <name> <stat> | add <name> <stat> <5/20%/*2>
+HELP_EFFECT,effect list <ник> | give <ник> <эффект> [сек] | clear <ник> [эффект],effect list <name> | give <name> <effect> [sec] | clear <name> [effect]
+NO_EFFECTS,Нет активных эффектов.,No active effects.
+USAGE_TP,tp [ник] [x] [y] [z],tp [nickname] [x] [y] [z]
+USAGE_GIVE,give <предмет>,give <item>
+USAGE_LOCATE,locate <имя структуры>,locate <structure name>
+COMPLETE_HINT,↑/↓ — выбрать · Tab — дополнить,↑/↓ to select · Tab to complete
+HISTORY_FAILED,Не удалось сохранить историю команд.,Could not save command history.
+UNKNOWN_COMMAND,Неизвестная команда: {0},Unknown command: {0}
+COMMAND_ERROR,Ошибка: {0},Error: {0}
+HELP_GIVE,Использование: give <предмет>. Доступно: {0}.,Usage: give <item>. Available: {0}.
+WORLD_OFFLINE,Мир недоступен.,World unavailable.
+TIME_HOST,Только хост может менять время.,Only the host can change the time.
+HELP_TIME,Использование: time get | time set <0–2400>,Usage: time get | time set <0–2400>
+TIME_VALUE,Время: {0} с,Time: {0} s
+HELP_LOCATE,Использование: locate <имя структуры>. Доступно: {0}.,Usage: locate <structure name>. Available: {0}.
+NOT_FOUND,Структура «{0}» не найдена.,Structure “{0}” not found.
+LOCATION,"{0}: X {1:F0}, Y {2:F1}, Z {3:F0} — {4:F0} м.","{0}: X {1:F0}, Y {2:F1}, Z {3:F0} — {4:F0} m."
+CAVES_OFFLINE,Пещеры недоступны.,Caves unavailable.
+HELP_GRAPH,Использование: cavegraph on|off,Usage: cavegraph on|off
+GRAPH_ON,Граф пещер включён.,Cave graph enabled.
+GRAPH_OFF,Граф пещер выключен.,Cave graph disabled.
+HELP_TP,Использование: tp [ник] [x] [y] [z],Usage: tp [nickname] [x] [y] [z]
+COORD_INVALID,Некорректная координата: {0},Invalid coordinate: {0}
+NETWORK_OFFLINE,Сетевая сцена недоступна.,Network scene unavailable.
+ITEM_UNAVAILABLE,Предмет недоступен.,Item unavailable.
+INVENTORY_FULL,Инвентарь заполнен.,Inventory full.
+RECEIVED,Получено: {0} × 1.,Received: {0} × 1.

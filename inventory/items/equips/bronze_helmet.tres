@@ -14,7 +14,8 @@ EquipRotationDegrees = Vector3(0, 180, 0)
 [resource]
 script = ExtResource("2_bod2f")
 Attachments = [SubResource("Resource_s44ry")]
-DisplayName = "Бронзовый шлем"
+DisplayName = "ITEM_BRONZE_HELMET"
+Defense = 5.0
 Model = ExtResource("2_48wtl")
 MaxStackSize = 1
 SalePrice = 10

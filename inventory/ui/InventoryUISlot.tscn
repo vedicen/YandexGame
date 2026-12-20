@@ -41,7 +41,7 @@ light_energy = 0.65
 [node name="NameLabel" type="Label" parent="Content" unique_id=908790004]
 layout_mode = 2
 theme_override_font_sizes/font_size = 12
-text = "Предмет"
+text = "ITEM"
 horizontal_alignment = 1
 clip_text = true
 

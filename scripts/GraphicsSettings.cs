@@ -118,7 +118,7 @@ public static class GraphicsSettings
         RenderingMethod.Mobile => "Mobile (Vulkan)",
         RenderingMethod.Compatibility => "Compatibility (OpenGL)",
         RenderingMethod.Direct3D11 => "DirectX 11 (ANGLE)",
-        _ => "Автоматически"
+        _ => "AUTO"
     };
 
     public static string ActiveRendererName => RenderingServer.GetCurrentRenderingDriverName() switch

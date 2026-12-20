@@ -55,6 +55,11 @@ public partial class HotbarSlot : PanelContainer
         }
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationTranslationChanged && IsNodeReady()) Refresh();
+    }
+
     private void Refresh()
     {
         if (_keyLabel == null || _preview == null)
@@ -63,7 +68,7 @@ public partial class HotbarSlot : PanelContainer
         Item item = _player?.GetHotbarItem(_index);
         _keyLabel.Text = (_index + 1).ToString();
         int count = _player?.CountInInventory(item) ?? 0;
-        TooltipText = item?.DisplayName ?? "Перетащите сюда предмет";
+        TooltipText = item?.LocalizedName ?? Tr("DROP_HERE");
         bool hasVisibleItem = item != null && count > 0;
         Visible = !HideWhenEmpty || hasVisibleItem;
         Modulate = hasVisibleItem ? Colors.White : new Color(0.65f, 0.68f, 0.72f);
@@ -79,7 +84,7 @@ public partial class HotbarSlot : PanelContainer
         if (item == null)
             return default;
 
-        Label preview = UIDragPreview.Create(item.DisplayName);
+        Label preview = UIDragPreview.Create(item.LocalizedName);
         if (preview == null)
             return default;
         SetDragPreview(preview);

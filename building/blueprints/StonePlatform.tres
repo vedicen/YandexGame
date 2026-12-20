@@ -13,7 +13,7 @@ metadata/_custom_type_script = "uid://bllff2lc6g00k"
 [resource]
 script = ExtResource("2_xqsjw")
 Category = null
-DisplayName = "Каменная платформа"
+DisplayName = "BUILD_PLATFORM"
 BuildingScene = ExtResource("1_xqsjw")
 Costs = [SubResource("Resource_lleu5")]
 metadata/_custom_type_script = "uid://clna3bfjy7y7i"

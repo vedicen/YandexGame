@@ -38,12 +38,13 @@ public partial class CraftDetails : PanelContainer
 		_info.Show();
 		var item = cell.Recipe.Result;
 		var title = _info.GetNode<Label>("Title");
-		title.Text = item.DisplayName;
+		title.Text = item.LocalizedName;
 		title.Modulate = item.LightColor;
 		_info.GetNode<Label>("Stats").Text =
-			$"{ItemUI.RarityName(item.Rarity)}  •  Вес: {item.Weight:0.##}" +
-			(item is Weapon weapon ? $"  •  Урон: {weapon.Damage:0.#}" : "") +
-			(string.IsNullOrWhiteSpace(item.Description) ? "" : "\n" + item.Description);
+			L10n.Format("STATS", ItemUI.RarityName(item.Rarity), item.Weight) +
+			(item is Weapon weapon ? L10n.Format("WEAPON_DAMAGE", weapon.Damage) : "") +
+			(item is Armor armor ? "  •  " + L10n.Format("ARMOR_DEFENSE", armor.Defense) : "") +
+			(string.IsNullOrWhiteSpace(item.Description) ? "" : "\n" + item.LocalizedDescription);
 		foreach (Node child in _pivot.GetChildren())
 		{
 			_pivot.RemoveChild(child);
@@ -90,23 +91,23 @@ public partial class CraftDetails : PanelContainer
 			int needed = cost.Total(count);
 			if (costs.GetParsedText().Length > 0) costs.Newline();
 			costs.PushColor(needed > cost.Owned ? new Color("ff9985") : new Color("96e0c3"));
-			string fuel = cost.Seconds > 0 ? $"  (запас: {cost.Credit} с)" : "";
-			costs.AddText($"{cost.Item.DisplayName}  {cost.Owned}/{needed} {fuel}");
+			string fuel = cost.Seconds > 0 ? L10n.Format("FUEL_CREDIT", cost.Credit) : "";
+			costs.AddText($"{cost.Item.LocalizedName}  {cost.Owned}/{needed} {fuel}");
 			costs.Pop();
 		}
 		_info.GetNode<Label>("Quantity").Text =
-			$"Количество: {count}  •  Макс.: {_selected.MaxCrafts}  •  Итого: {count * _selected.Recipe.ResultCount} шт.";
+			L10n.Format("QUANTITY", count, _selected.MaxCrafts, count * _selected.Recipe.ResultCount);
 		var reason = _info.GetNode<Label>("Reason");
 		reason.Text = Status() switch
 		{
-			InventoryService.CraftStatus.Missing => "Не хватает материалов",
-			InventoryService.CraftStatus.Full => "Нет места в рюкзаке",
+			InventoryService.CraftStatus.Missing => Tr("MISSING"),
+			InventoryService.CraftStatus.Full => Tr("BACKPACK_FULL"),
 			_ => ""
 		};
 		reason.Visible = reason.Text.Length > 0;
 		_create.Disabled = reason.Visible;
 		_create.Text = _selected.Station is Furnace
-			? $"Переплавить • {count * _selected.Recipe.SmeltingTime} с" : "Создать";
+			? L10n.Format("SMELT", count * _selected.Recipe.SmeltingTime) : Tr("CREATE");
 	}
 
 	private void RefreshFurnace(Furnace furnace)
@@ -117,11 +118,11 @@ public partial class CraftDetails : PanelContainer
 		bool ready = output > 0;
 		_progress.Value = 1 - state.Remaining / state.Duration;
 		_info.GetNode<Label>("Quantity").Text =
-			$"Выплавлено: {furnace.Completed * perBatch} из {state.Count * perBatch}  •  Топливо: {state.Fuel} с";
+			L10n.Format("SMELTED", furnace.Completed * perBatch, state.Count * perBatch, state.Fuel);
 		var reason = _info.GetNode<Label>("Reason");
 		reason.Visible = ready && !_selected.Player.Inventory.CanAdd(_selected.Recipe.Result, output);
-		reason.Text = "Нет места в рюкзаке";
-		_create.Text = ready ? $"Забрать × {output}" : $"Осталось: {Math.Ceiling(state.Remaining)} с";
+		reason.Text = Tr("BACKPACK_FULL");
+		_create.Text = ready ? L10n.Format("COLLECT", output) : L10n.Format("REMAINING", Math.Ceiling(state.Remaining));
 		_create.Disabled = !ready || reason.Visible;
 	}
 

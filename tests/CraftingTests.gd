@@ -57,9 +57,9 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	assert(grid.is_visible_in_tree() and grid.get_child_count() == 4)
-	var first := grid.get_child(0) as Control
-	assert(first.tooltip_text.is_empty() and first.get_node("Content/NameLabel").text == "Кирка")
-	var locked := grid.get_children().filter(func(cell): return cell.get_node("Content/NameLabel").text == HAMMER.DisplayName).front() as Control
+	var first := grid.get_children().filter(func(cell): return cell.get_node("Content/NameLabel").text == tr(PICK.DisplayName)).front() as Control
+	assert(first.tooltip_text.is_empty())
+	var locked := grid.get_children().filter(func(cell): return cell.get_node("Content/NameLabel").text == tr(HAMMER.DisplayName)).front() as Control
 	assert(locked.modulate.r < first.modulate.r and locked.tooltip_text.is_empty())
 	_click(locked)
 	assert(create.disabled and panel.visible and player.CountInInventory(STICK) == 6)
@@ -98,7 +98,7 @@ func _run() -> void:
 	bag.NotifyChanged()
 	await process_frame
 	await process_frame
-	assert(panel.get_node("Reason").text.contains("Нет места"))
+	assert(panel.get_node("Reason").text == tr("BACKPACK_FULL"))
 	service.Send("craft", player, "res://inventory/recipes/pocket/pickaxe.tres", 1, "", -1, -1)
 	assert(player.CountInInventory(STICK) == 3 and player.CountInInventory(PICK) == 0)
 	bag.Slots[1].ItemCount = 2
@@ -132,7 +132,7 @@ func _run() -> void:
 	bag.Add(STICK, 2)
 	assert(world.SpawnBuilding(HAMMER.Blueprints[5].BuildingScene, Vector3.RIGHT, 0))
 	var oven = world.get_node("Buildings").get_child(0)
-	assert(oven.zone_using and oven.interaction_name == "Печь")
+	assert(oven.zone_using and oven.interaction_name == "BUILD_FURNACE")
 	oven.interact(player)
 	await process_frame
 	await process_frame
@@ -151,7 +151,7 @@ func _run() -> void:
 	oven._Process(10.0)
 	await process_frame
 	await process_frame
-	assert(create.text == "Забрать × 1" and not create.disabled)
+	assert(create.text == tr("COLLECT").format([1]) and not create.disabled)
 	_click(create)
 	await process_frame
 	await process_frame
@@ -168,7 +168,7 @@ func _run() -> void:
 	oven.interact(player)
 	await process_frame
 	await process_frame
-	assert(create.text.contains("Забрать") and not create.disabled)
+	assert(create.text.begins_with(tr("COLLECT").get_slice("{", 0)) and not create.disabled)
 	_click(create)
 	await process_frame
 	await process_frame

@@ -42,7 +42,12 @@ public partial class PlayerStateMachine : Node
     private void Enter(State state)
     {
         var player = GetParent<Player>();
-        if (!CanMove) { player.Velocity = Vector3.Zero; player.PlayIdle(); UpdateMotion(true, false, false); }
+        if (!CanMove)
+        {
+            player.Velocity = new Vector3(0, player.Velocity.Y, 0);
+            player.PlayIdle();
+            UpdateMotion(true, false, false);
+        }
         if (player.playerInputComponent?.HasInputAuthority == true)
             Input.MouseMode = CanMove
                 ? Input.MouseModeEnum.Captured

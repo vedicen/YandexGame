@@ -84,10 +84,8 @@ public partial class NetworkManager : Node3D
 		}
 		Vector2I center = centerResult.AsVector2I();
 		int maxDistance = Mathf.Min(GraphicsSettings.MaxChunks + 1, 16);
-		if (Mathf.Abs(regionLocation.X - center.X) > maxDistance ||
-			Mathf.Abs(regionLocation.Y - center.Y) > maxDistance ||
-			regionLocation.X < -16 || regionLocation.X >= 16 ||
-			regionLocation.Y < -16 || regionLocation.Y >= 16)
+		if (System.Math.Abs((long)regionLocation.X - center.X) > maxDistance ||
+			System.Math.Abs((long)regionLocation.Y - center.Y) > maxDistance)
 		{
 			RpcId(senderId, nameof(RejectTerrainRegion), regionLocation);
 			return;
@@ -307,7 +305,7 @@ public partial class NetworkManager : Node3D
 				TryResolveConsoleCoordinates(localPlayer.GlobalPosition, coordinates, out Vector3 position))
 			{
 				localPlayer.GlobalPosition = position;
-				FindLocalConsole()?.Write($"Телепортировано в {position}.");
+				FindLocalConsole()?.Write(L10n.Format("TELEPORTED", position));
 			}
 			return;
 		}
@@ -341,28 +339,29 @@ public partial class NetworkManager : Node3D
 				}
 			if (targetId < 1)
 			{
-				SendConsoleMessage(requesterId, $"Игрок не найден: {nickname}");
+				SendConsoleMessage(requesterId, "PLAYER_UNKNOWN", nickname);
 				return;
 			}
 		}
 		if (PlayersContainer.GetNodeOrNull<Player>(targetId.ToString()) is not Player target)
 		{
-			SendConsoleMessage(requesterId, "Целевой игрок сейчас недоступен.");
+			SendConsoleMessage(requesterId, "PLAYER_UNAVAILABLE");
 			return;
 		}
 		if (targetId != 1)
 		{
 			RpcId(targetId, nameof(ApplyConsoleTeleport), targetId, coordinates);
-			SendConsoleMessage(requesterId, $"Телепортация игрока {nickname} отправлена.");
+			SendConsoleMessage(requesterId, "TP_SENT", nickname);
 			return;
 		}
 		if (!TryResolveConsoleCoordinates(target.GlobalPosition, coordinates, out Vector3 destination))
 		{
-			SendConsoleMessage(requesterId, "Некорректные координаты телепортации.");
+			SendConsoleMessage(requesterId, "TP_INVALID");
 			return;
 		}
 		target.GlobalPosition = destination;
-		SendConsoleMessage(requesterId, $"Телепортировано в {destination}.");
+		target.Velocity = Vector3.Zero;
+		SendConsoleMessage(requesterId, "TELEPORTED", destination.ToString());
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -373,18 +372,20 @@ public partial class NetworkManager : Node3D
 			!TryResolveConsoleCoordinates(player.GlobalPosition, coordinates, out Vector3 position))
 			return;
 		player.GlobalPosition = position;
+		player.Velocity = Vector3.Zero;
 	}
 
-	private void SendConsoleMessage(long peerId, string message)
+	private void SendConsoleMessage(long peerId, string key, string argument = "")
 	{
 		if (!Multiplayer.HasMultiplayerPeer() || peerId == Multiplayer.GetUniqueId())
-			FindLocalConsole()?.Write(message);
+			ReceiveConsoleMessage(key, argument);
 		else
-			RpcId(peerId, nameof(ReceiveConsoleMessage), message);
+			RpcId(peerId, nameof(ReceiveConsoleMessage), key, argument);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveConsoleMessage(string message) => FindLocalConsole()?.Write(message);
+	private void ReceiveConsoleMessage(string key, string argument) =>
+		FindLocalConsole()?.Write(L10n.Format(key, key == "RECEIVED" ? Tr(argument) : argument));
 
 	private GameConsole FindLocalConsole()
 	{
@@ -556,7 +557,7 @@ public partial class NetworkManager : Node3D
 				float floor = TerrainGenerator.Call("get_mob_floor", position).AsSingle();
 				if (!float.IsFinite(floor) || floor >= _seaLevel || position.Y < floor) continue;
 			}
-			health.TakeDamage(health.CurrentHealth);
+			health.TakeDirectDamage(health.CurrentHealth);
 		}
 	}
 
@@ -621,7 +622,7 @@ public partial class NetworkManager : Node3D
 		if (screenshot != null)
 			_lanWorldIcon = LanServerDiscovery.EncodeWorldIcon(screenshot);
 
-		string worldName = WorldSaveStore.ActiveWorld?.WorldName ?? "Мой мир";
+		string worldName = WorldSaveStore.ActiveWorld?.WorldName ?? Tr("MY_WORLD");
 		int playerCount = Multiplayer.GetPeers().Length + 1;
 		_lanServerResponder.Update(
 			NicknameManager.LoadOrCreate(),
@@ -709,8 +710,7 @@ public partial class NetworkManager : Node3D
 			PlayersContainer?.GetNodeOrNull<Player>(id.ToString()) is Player disconnectedPlayer)
 		{
 			// Save the remote player's last known position before removing its node.
-			WorldSaveStore.CapturePlayerPosition(disconnectedPlayer, nickname);
-			WorldSaveStore.CapturePlayerInventory(disconnectedPlayer, nickname);
+			WorldSaveStore.SavePlayer(disconnectedPlayer, nickname);
 			_ = SaveActiveWorld();
 		}
 		_playerNicknames.Remove(id);
@@ -800,7 +800,7 @@ public partial class NetworkManager : Node3D
 
 		if (!NicknameManager.IsValidNickname(nickname))
 		{
-			RpcId(senderId, nameof(RejectPlayerNickname), "Некорректный никнейм.");
+			RpcId(senderId, nameof(RejectPlayerNickname), "NICK_INVALID");
 			return;
 		}
 
@@ -810,7 +810,7 @@ public partial class NetworkManager : Node3D
 			if (entry.Key != senderId &&
 				string.Equals(entry.Value, nickname, System.StringComparison.OrdinalIgnoreCase))
 			{
-				RpcId(senderId, nameof(RejectPlayerNickname), "Этот никнейм уже используется.");
+				RpcId(senderId, nameof(RejectPlayerNickname), "NICK_TAKEN");
 				return;
 			}
 		}
@@ -846,8 +846,6 @@ public partial class NetworkManager : Node3D
 		LogWorldFlow($"Spawning peer player after terrain-ready acknowledgement: peer={senderId}.");
 		SpawnPlayer(senderId);
 		SetPlayerDisplayName(senderId, nickname);
-		if (PlayersContainer?.GetNodeOrNull<Player>(senderId.ToString()) is Player player)
-			WorldSaveStore.RestorePlayerInventory(player, nickname);
 
 		SendBuildingsToPeer(senderId);
 		Harvest.SyncPeer(senderId);
@@ -855,8 +853,32 @@ public partial class NetworkManager : Node3D
 		RpcId(senderId, nameof(ReceiveServerDrawDistance), _serverDrawDistanceChunks);
 		SendPickupsToPeer(senderId);
 		SendDestroyedEntitiesToPeer(senderId);
+		foreach (Node node in GetTree().GetNodesInGroup("animated_entities"))
+			if (node is AnimatedEntity actor && !actor.IsQueuedForDeletion())
+				SendAttributes(senderId, actor);
 		// Send after terrain generation and player spawn have completed on both peers.
 		InventoryService.Instance?.SendSnapshotToPeer(senderId);
+	}
+
+	internal void SyncAttributes(AnimatedEntity actor)
+	{
+		foreach (long peer in _worldReadyPeers)
+			SendAttributes(peer, actor);
+	}
+
+	private void SendAttributes(long peer, AnimatedEntity actor)
+	{
+		RpcId(peer, nameof(ReceiveAttributes), GetPathTo(actor), actor.Attributes.Snapshot(),
+			actor.Health.CurrentHealth, System.Text.Json.JsonSerializer.Serialize(actor.StatusEffects.Capture()));
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveAttributes(NodePath path, float[] values, float health, string effects)
+	{
+		if (GetNodeOrNull<AnimatedEntity>(path) is not { } actor) return;
+		actor.Attributes.ApplySnapshot(values);
+		actor.StatusEffects.Restore(System.Text.Json.JsonSerializer.Deserialize<List<StatusEffectsComponent.State>>(effects));
+		actor.Health.SetReplicatedHealth(health);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
@@ -872,7 +894,7 @@ public partial class NetworkManager : Node3D
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void RejectPlayerNickname(string reason)
 	{
-		GameLogger.Error("NetworkManager", $"Подключение отклонено: {reason}");
+		GameLogger.Error("NetworkManager", Tr(reason));
 		Multiplayer.MultiplayerPeer?.Close();
 		GetTree().ChangeSceneToFile("res://scenes/MainMenu.tscn");
 	}
@@ -964,6 +986,8 @@ public partial class NetworkManager : Node3D
 		Vector3 spawnPosition = GetPlayerSpawnPosition(id);
 		if (CreatePlayer(id, spawnPosition))
 		{
+			if (_playerNicknames.TryGetValue(id, out string nickname))
+				WorldSaveStore.RestorePlayerInventory(PlayersContainer.GetNode<Player>(id.ToString()), nickname);
 			LogWorldFlow($"Player created: peer={id}, position={spawnPosition}.");
 			foreach (long readyPeerId in _worldReadyPeers)
 			{

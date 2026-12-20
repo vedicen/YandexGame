@@ -28,7 +28,7 @@ script = ExtResource("2")
 DeadLoot = false
 DeadLootLifetime = 60.0
 disable_input_on_interact = true
-interaction_name = "Сундук"
+interaction_name = "BUILD_CHEST"
 ApplyGravity = false
 Task = SubResource("LootTask")
 

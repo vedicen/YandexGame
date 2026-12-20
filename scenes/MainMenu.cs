@@ -82,7 +82,7 @@ public partial class MainMenu : Control
 		if (!NicknameManager.IsValidNickname(nickname))
 		{
 			if (_statusLabel != null)
-				_statusLabel.Text = "Введите корректный никнейм.";
+				_statusLabel.Text = "NICK_REQUIRED";
 			return;
 		}
 
@@ -169,7 +169,7 @@ public partial class MainMenu : Control
 			lastSaved.Hide();
 			settingsSummary.Hide();
 			settingsButton.Hide();
-			corruptedMessage.Text = $"Слот {slot.Slot}\nСохранение повреждено";
+			corruptedMessage.Text = L10n.Format("SLOT_CORRUPT", slot.Slot);
 			corruptedMessage.Show();
 			recreateButton.Show();
 			recreateButton.Pressed += () =>
@@ -181,6 +181,7 @@ public partial class MainMenu : Control
 		}
 
 		screenshot.Texture = WorldSaveStore.LoadScreenshot(slot.ScreenshotPath);
+		worldName.AutoTranslateMode = AutoTranslateModeEnum.Disabled;
 		worldName.Text = slot.WorldName;
 		lastSaved.Text = slot.LastSavedUtc.ToLocalTime().ToString("g");
 		settingsSummary.Text = slot.SettingsSummary;
@@ -214,11 +215,11 @@ public partial class MainMenu : Control
 			{
 				ShowSaveSelection();
 				if (_saveStatus != null)
-					_saveStatus.Text = "Мир удалён.";
+					_saveStatus.Text = Tr("WORLD_DELETED");
 			}
 			else if (_saveStatus != null)
 			{
-				_saveStatus.Text = "Не удалось удалить мир.";
+				_saveStatus.Text = Tr("DELETE_FAILED");
 			}
 		};
 		_saveMenu.GetNode<Button>("Center/Content/BackButton").Pressed += ShowSaveSelection;
@@ -236,7 +237,7 @@ public partial class MainMenu : Control
 			return;
 
 		AddChild(_saveMenu);
-		ConfigureWorldSetupScreen("Мой мир", true, seed, true);
+		ConfigureWorldSetupScreen(Tr("MY_WORLD"), true, seed, true);
 		_saveMenu.GetNode<Button>("Center/Content/CreateButton").Pressed += CreateWorld;
 		_saveMenu.GetNode<Button>("Center/Content/BackButton").Pressed += ShowSaveSelection;
 	}
@@ -250,8 +251,8 @@ public partial class MainMenu : Control
 		WorldSaveStore.GameRules rules = null)
 	{
 		var tabs = _saveMenu.GetNode<TabContainer>("Center/Content/Tabs");
-		tabs.SetTabTitle(0, "Мир");
-		tabs.SetTabTitle(1, "Игровые правила");
+		tabs.SetTabTitle(0, "WORLD");
+		tabs.SetTabTitle(1, "GAME_RULES");
 		_worldNameField = tabs.GetNode<LineEdit>("World/WorldName");
 		_worldNameField.Text = worldName;
 		_worldNameField.MaxLength = WorldSaveStore.MaxWorldNameLength;
@@ -260,12 +261,13 @@ public partial class MainMenu : Control
 		_worldSeedField.Text = seed.ToString();
 		_worldSeedField.Editable = isCreatingWorld;
 		_simulationDistance = tabs.GetNode<SpinBox>("World/SimulationDistance");
+		_simulationDistance.Suffix = Tr("METERS");
 		_simulationDistance.Value = simulationDistance;
 		if (!isCreatingWorld)
 			_simulationDistance.ValueChanged += value =>
 			{
 				if (!WorldSaveStore.SetSimulationDistance(_selectedSlot, (int)value))
-					_saveStatus.Text = "Не удалось сохранить дистанцию симуляции.";
+					_saveStatus.Text = Tr("SIM_FAILED");
 			};
 		rules ??= new WorldSaveStore.GameRules();
 		_caveSize = tabs.GetNode<OptionButton>("World/CaveSizeRow/CaveSize");
@@ -279,13 +281,13 @@ public partial class MainMenu : Control
 		_friendlyFireToggle.ButtonPressed = friendlyFireEnabled;
 		if (!isCreatingWorld)
 		{
-			_caveSize.TooltipText = "Размер пещер выбирается только при создании мира.";
+			_caveSize.TooltipText = Tr("CAVE_LOCKED");
 			_mobSpawning.Toggled += _ => SaveGameRules();
 			_dayNightCycle.Toggled += _ => SaveGameRules();
 			_friendlyFireToggle.Toggled += _ => SaveGameRules();
 		}
 		_saveStatus = _saveMenu.GetNode<Label>("Center/Content/SaveStatus");
-		_saveMenu.GetNode<Label>("Center/Content/Title").Text = "Настройки мира";
+		_saveMenu.GetNode<Label>("Center/Content/Title").Text = Tr("WORLD_SETTINGS");
 		_saveMenu.GetNode<Button>("Center/Content/CreateButton").Visible = isCreatingWorld;
 		_saveMenu.GetNode<Button>("Center/Content/DeleteButton").Visible = !isCreatingWorld;
 	}
@@ -300,7 +302,7 @@ public partial class MainMenu : Control
 	private void SaveGameRules()
 	{
 		_saveStatus.Text = WorldSaveStore.SetGameRules(_selectedSlot, ReadGameRules(), _friendlyFireToggle.ButtonPressed)
-			? "" : "Не удалось сохранить игровые правила.";
+			? "" : Tr("RULES_FAILED");
 	}
 
 	private void SaveWorldNameIfValid(string value)
@@ -313,7 +315,7 @@ public partial class MainMenu : Control
 			return;
 
 		if (!WorldSaveStore.SetWorldName(_selectedSlot, worldName) && _saveStatus != null)
-			_saveStatus.Text = "Не удалось сохранить название мира.";
+			_saveStatus.Text = Tr("NAME_FAILED");
 		else if (_saveStatus != null)
 			_saveStatus.Text = "";
 	}
@@ -326,13 +328,13 @@ public partial class MainMenu : Control
 		string worldName = _worldNameField?.Text.Trim() ?? "";
 		if (string.IsNullOrWhiteSpace(worldName))
 		{
-			_saveStatus.Text = "Введите название мира.";
+			_saveStatus.Text = Tr("NAME_REQUIRED");
 			return;
 		}
 
 		if (!int.TryParse(_worldSeedField?.Text, out int seed))
 		{
-			_saveStatus.Text = "Введите корректный сид (целое число).";
+			_saveStatus.Text = Tr("SEED_INVALID");
 			return;
 		}
 
@@ -350,7 +352,7 @@ public partial class MainMenu : Control
 		{
 			ShowSaveSelection();
 			if (_saveStatus != null)
-				_saveStatus.Text = "Не удалось прочитать сохранение. Файл может быть повреждён.";
+				_saveStatus.Text = Tr("SAVE_UNREADABLE");
 			return;
 		}
 
@@ -413,7 +415,7 @@ public partial class MainMenu : Control
 			NicknameManager.TrySetNickname(_nicknameField.Text, out _))
 			return true;
 
-		_statusLabel.Text = "Введите корректный никнейм.";
+		_statusLabel.Text = "NICK_REQUIRED";
 		return false;
 	}
 

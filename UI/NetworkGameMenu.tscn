@@ -40,7 +40,7 @@ alignment = 1
 [node name="Title" type="Label" parent="Center/Content" unique_id=1057562458]
 layout_mode = 2
 theme_override_font_sizes/font_size = 30
-text = "Сетевая игра"
+text = "MULTIPLAYER"
 horizontal_alignment = 1
 
 [node name="Actions" type="HBoxContainer" parent="Center/Content" unique_id=343556721]
@@ -51,17 +51,17 @@ alignment = 1
 [node name="BackButton" type="Button" parent="Center/Content/Actions" unique_id=1584134341]
 custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
-text = "Назад"
+text = "BACK"
 
 [node name="RefreshButton" type="Button" parent="Center/Content/Actions" unique_id=1038815989]
 custom_minimum_size = Vector2(180, 44)
 layout_mode = 2
-text = "Обновить"
+text = "REFRESH"
 
 [node name="LocalhostButton" type="Button" parent="Center/Content/Actions" unique_id=767429745]
 custom_minimum_size = Vector2(220, 44)
 layout_mode = 2
-text = "Подключиться к localhost"
+text = "JOIN_LOCAL"
 
 [node name="DirectConnect" type="HBoxContainer" parent="Center/Content" unique_id=2026121201]
 layout_mode = 2
@@ -71,13 +71,13 @@ theme_override_constants/separation = 10
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 size_flags_horizontal = 3
-placeholder_text = "IP:порт, например 192.168.1.10:7000"
+placeholder_text = "ADDRESS_HINT"
 clear_button_enabled = true
 
 [node name="ConnectButton" type="Button" parent="Center/Content/DirectConnect" unique_id=2026121203]
 custom_minimum_size = Vector2(200, 44)
 layout_mode = 2
-text = "Прямое подключение"
+text = "DIRECT_CONNECT"
 
 [node name="DirectConnectStatus" type="Label" parent="Center/Content" unique_id=2026121204]
 layout_mode = 2

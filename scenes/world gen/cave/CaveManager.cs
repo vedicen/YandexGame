@@ -61,18 +61,20 @@ public partial class CaveManager : Node3D
 	private readonly Dictionary<Vector2I, Vector3> _sites = new();
 	private readonly Dictionary<Vector2I, CaveInstance> _loaded = new();
 	private int _seed;
+	private int _regionSize;
 	internal ContinentalMap Surface;
 	internal FastNoiseLite Magma;
 
 	public void PlanCaves(int seed, int regionSize, ContinentalMap surface)
 	{
 		_seed = seed;
+		_regionSize = regionSize;
 		Magma = new FastNoiseLite { Seed = seed ^ 0x5C0AD913, Frequency = MagmaticityScale,
 			FractalOctaves = 2 };
 		Surface = surface;
 		_sites.Clear();
 		if (Km2PerCave <= 0) return;
-		// Plan the entire finite map, independently of streaming order. Keep
+		// Preserve the starting area's original seeded entrances. Keep
 		// the entrance patch inside one region so its cut has one owner.
 		int half = regionSize * 16;
 		float spacing = Mathf.Sqrt(Math.Max(0.25f, Km2PerCave)) * 1000;
@@ -95,6 +97,27 @@ public partial class CaveManager : Node3D
 				}
 			if (!crowded) _sites.Add(key, point);
 		}
+	}
+
+	private static bool InStartArea(Vector2I key) =>
+		key.X is >= -16 and < 16 && key.Y is >= -16 and < 16;
+
+	private static int SiteId(Vector2I key) => InStartArea(key)
+		? (key.X + 16) * 32 + key.Y + 16
+		: unchecked(key.X * 73856093 ^ key.Y * 19349663);
+
+	// Outside the starting area, decide each site independently of visit order.
+	// Only loaded entrances need to stay in memory.
+	private bool TrySite(Vector2I key, out Vector3 point)
+	{
+		if (_sites.TryGetValue(key, out point)) return true;
+		if (InStartArea(key) || Km2PerCave <= 0 || _regionSize == 0) return false;
+		using var rng = new RandomNumberGenerator { Seed = (uint)(_seed ^ SiteId(key)) ^ 0xC4A3F175u };
+		float area = _regionSize * _regionSize / 1000000f;
+		if (rng.Randf() >= area / Math.Max(0.25f, Km2PerCave)) return false;
+		point = new Vector3(key.X * _regionSize + rng.RandiRange(40, _regionSize - 40),
+			0, key.Y * _regionSize + rng.RandiRange(40, _regionSize - 40));
+		return DryEntrance(point);
 	}
 
 	private bool DryEntrance(Vector3 site)
@@ -161,16 +184,22 @@ public partial class CaveManager : Node3D
 		if (LargeCaves) reach = Math.Max(reach, LargeReach + RoomSize.Length() + 16);
 		reach += (MaxLevels - 1) * (BranchDepth * MaxEdgeLength + LevelDepth * 1.22f * run
 			+ CurveAmount + LandingLength + LeadLength);
-		foreach (var (key, point) in _sites)
-			if ((point - position).Slide(Vector3.Up).LengthSquared() <= reach * reach)
+		if (_regionSize == 0 || Km2PerCave <= 0) return result;
+		for (int x = Mathf.FloorToInt((position.X - reach) / _regionSize); x <= Mathf.FloorToInt((position.X + reach) / _regionSize); x++)
+		for (int z = Mathf.FloorToInt((position.Z - reach) / _regionSize); z <= Mathf.FloorToInt((position.Z + reach) / _regionSize); z++)
+		{
+			var key = new Vector2I(x, z);
+			if (TrySite(key, out var point) && (point - position).Slide(Vector3.Up).LengthSquared() <= reach * reach)
 				result.Add(key);
+		}
 		return result;
 	}
 
 	public Vector3 LoadRegion(Vector2I key)
 	{
-		if (!_sites.TryGetValue(key, out var point)) return Vector3.Inf;
-		int siteId = (key.X + 16) * 32 + key.Y + 16;
+		if (!TrySite(key, out var point)) return Vector3.Inf;
+		_sites[key] = point;
+		int siteId = SiteId(key);
 		int seed = unchecked(_seed ^ (siteId + 1) * (int)0x9E3779B9);
 		if (!_loaded.ContainsKey(key))
 		{
@@ -198,6 +227,7 @@ public partial class CaveManager : Node3D
 
 	public void UnloadRegion(Vector2I key)
 	{
+		if (!InStartArea(key)) _sites.Remove(key);
 		if (!_loaded.Remove(key, out var cave)) return;
 		RemoveChild(cave);
 		cave.QueueFree();
@@ -238,7 +268,7 @@ public partial class CaveInstance : Node3D
 	}
 	private readonly List<Vector3> _rooms = new();
 	private Vector3 _roomHalf;
-	private GodotObject _terrain;
+	private Node _generator;
 	private GodotObject _terrainData;
 	private float _spacing = 1.0f;
 	private readonly Dictionary<Vector2I, float> _heights = new();
@@ -511,9 +541,16 @@ public partial class CaveInstance : Node3D
 			return;
 		}
 
-		_terrain = found[0];
-		_terrainData = _terrain.Get("data").AsGodotObject();
-		_spacing = _terrain.Get("vertex_spacing").AsSingle();
+		_generator = found[0].GetParent();
+		_terrainData = _generator.Call("data_at", GlobalPosition).AsGodotObject();
+		_spacing = found[0].Get("vertex_spacing").AsSingle();
+	}
+
+	private Vector3 MapPoint(Vector3 world)
+	{
+		// The render window can shift between preparation and publishing.
+		_terrainData = _generator.Call("data_at", world).AsGodotObject();
+		return _generator.Call("data_point", world).AsVector3();
 	}
 
 	private Vector3 VertexPosition(Vector2I v) =>
@@ -527,7 +564,7 @@ public partial class CaveInstance : Node3D
 		if (_snapshotReady) throw new InvalidOperationException($"Missing cave height sample {v}");
 
 		// Для дыры get_height возвращает NaN, поэтому временно закрываем её
-		Vector3 pos = VertexPosition(v);
+		Vector3 pos = MapPoint(VertexPosition(v));
 		bool hole = _terrainData.Call("get_control_hole", pos).AsBool();
 		if (hole) _terrainData.Call("set_control_hole", pos, false);
 		float height = _terrainData.Call("get_height", pos).AsSingle();
@@ -622,8 +659,8 @@ public partial class CaveInstance : Node3D
 		{
 			if (z == _areaMin.Y) yield return true;
 			var v = new Vector2I(x, z);
-			Vector3 pos = VertexPosition(v);
 			float height = VertexHeight(v);
+			Vector3 pos = MapPoint(VertexPosition(v));
 			_minGround = Mathf.Min(_minGround, height);
 
 			var ground = new Vector3(x * _spacing, height, z * _spacing);
@@ -632,7 +669,7 @@ public partial class CaveInstance : Node3D
 			// Вырезаем и полосу под скругление, а не только сам проём
 			if (!hole && EntranceDistance(ground) < EntranceRoundness + 0.25f)
 			{
-				_cut.Add(pos);
+				_cut.Add(VertexPosition(v));
 				hole = true;
 			}
 
@@ -669,7 +706,8 @@ public partial class CaveInstance : Node3D
 		var distances = new Dictionary<Vector2I, int>();
 		foreach (var vertex in rim)
 		{
-			if (_terrainData.Call("get_control_hole", VertexPosition(vertex)).AsBool()) continue;
+			var rimPoint = MapPoint(VertexPosition(vertex));
+			if (_terrainData.Call("get_control_hole", rimPoint).AsBool()) continue;
 			for (int z = -reach; z <= reach; z++)
 			for (int x = -reach; x <= reach; x++)
 			{
@@ -681,7 +719,7 @@ public partial class CaveInstance : Node3D
 		}
 		foreach (var (sample, squared) in distances)
 		{
-			Vector3 pos = VertexPosition(sample);
+			Vector3 pos = MapPoint(VertexPosition(sample));
 			if (!_terrainData.Call("has_regionp", pos).AsBool() ||
 				_terrainData.Call("get_control_hole", pos).AsBool()) continue;
 			float weight = 1f - Mathf.SmoothStep(0, radius, Mathf.Sqrt(squared) * _spacing);
@@ -695,14 +733,16 @@ public partial class CaveInstance : Node3D
 
 	private void UpdateTerrainCollision()
 	{
-		foreach (var pos in _cut) _terrainData.Call("set_control_hole", pos, true);
+		foreach (var world in _cut)
+		{
+			var pos = MapPoint(world);
+			_terrainData.Call("set_control_hole", pos, true);
+		}
 		BlendEntrance();
 		// 1 = TYPE_CONTROL
 		_terrainData.Call("update_maps", 1);
 
-		GodotObject collision = _terrain.Get("collision").AsGodotObject();
-		if (collision != null && collision.HasMethod("build"))
-			collision.Call("build");
+		_generator.Call("rebuild_collision");
 	}
 
 	private void ComputeEntranceBox(Vector3 entrance)

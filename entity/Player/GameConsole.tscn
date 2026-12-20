@@ -1,0 +1,44 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://bcbjyestt6lct" path="res://entity/Player/GameConsole.cs" id="1_console"]
+
+[node name="GameConsole" type="CanvasLayer"]
+script = ExtResource("1_console")
+
+[node name="Panel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(620, 280)
+offset_left = 24.0
+offset_top = 24.0
+offset_right = 644.0
+offset_bottom = 304.0
+
+[node name="Layout" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+
+[node name="Title" type="Label" parent="Panel/Layout"]
+layout_mode = 2
+text = "CONSOLE"
+
+[node name="Output" type="RichTextLabel" parent="Panel/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(580, 200)
+layout_mode = 2
+size_flags_vertical = 3
+scroll_following = true
+selection_enabled = true
+
+[node name="CommandInput" type="LineEdit" parent="Panel/Layout"]
+unique_name_in_owner = true
+layout_mode = 2
+placeholder_text = "COMMAND_HINT"
+keep_editing_on_text_submit = true
+clear_button_enabled = true
+
+[node name="Hints" type="RichTextLabel" parent="Panel/Layout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+fit_content = true
+scroll_active = false

@@ -5,8 +5,8 @@
 
 [resource]
 script = ExtResource("1")
-DisplayName = "Палка"
-Description = "Упавшая ветка. Можно подобрать в лесу или на лугу."
+DisplayName = "ITEM_STICK"
+Description = "ITEM_STICK_DESC"
 Model = ExtResource("2")
 MaxStackSize = 99
 Weight = 0.1

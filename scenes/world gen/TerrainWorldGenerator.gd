@@ -5,6 +5,7 @@ signal terrain_region_requested(region_location: Vector2i)
 signal remote_terrain_region_generated(peer_id: int, region_location: Vector2i, height_data: PackedByteArray, control_data: PackedByteArray)
 
 const REGION_SIZE := Terrain3D.SIZE_256
+const HALF_GRID := 16
 const HEIGHT_SCALE := 150.0
 const ContinentalMap := preload("res://scenes/world gen/ContinentalMap.cs")
 const BiomeMap := preload("res://scenes/world gen/BiomeMap.cs")
@@ -45,6 +46,10 @@ var _surface: ContinentalMap
 var _ocean := OceanManager.new()
 
 var terrain: Terrain3D
+# Only map addresses are local. Clipmap vertices, scene nodes and saves stay in world space.
+var _window := Vector2i.ZERO
+var _collision_anchor: Node3D
+var _peer_pages: Dictionary[Vector2i, Terrain3D] = {}
 var generated_seed: int
 var _biomes: BiomeMap
 var _biome_nodes: Dictionary = {}
@@ -79,6 +84,7 @@ func _process(delta: float) -> void:
 	_update_behind_camera_regions()
 
 	var center := _get_target_region_location()
+	_center_window(center)
 	_stream_around(center)
 
 
@@ -100,8 +106,7 @@ func _refresh_peer_regions() -> void:
 				_peer_regions[region] = true
 		for corner in [Vector3(-6, 0, -6), Vector3(6, 0, -6), Vector3(-6, 0, 6), Vector3(6, 0, 6)]:
 			var location := terrain.data.get_region_location(player.global_position + corner)
-			if location.x >= -16 and location.x < 16 and location.y >= -16 and location.y < 16:
-				_peer_regions[location] = true
+			_peer_regions[location] = true
 
 
 func _log(message: String) -> void:
@@ -118,7 +123,7 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 		return
 
 	loading_screen.show()
-	_set_progress(0, "Создание Terrain3D...")
+	_set_progress(0, "TERRAIN_START")
 	_log("Creating a runtime Terrain3D instance; no demo scenes/resources are loaded.")
 	await get_tree().process_frame
 	terrain = Terrain3D.new()
@@ -155,11 +160,26 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 		return
 	_log("Terrain3D default material/assets are available.")
 	_configure_runtime_assets(terrain_material, terrain_assets)
+	# Terrain3D 1.1 generates the shader from the configured material. Translate
+	# its two map lookups, keeping material coordinates and LOD morphing global.
+	terrain_material.shader_override_enabled = true
+	var shader := terrain_material.shader_override
+	var lookup := "+ (_region_map_size / 2);"
+	if shader.code.count(lookup) != 2:
+		push_error("Unsupported Terrain3D region lookup shader.")
+		_finish_generation(false)
+		return
+	shader.code = shader.code.replace("uniform int _region_map_size", "uniform ivec2 grid_origin;\nuniform int _region_map_size") \
+		.replace(lookup, "- grid_origin + (_region_map_size / 2);") \
+		.replace("uv2 - _region_locations", "uv2 - vec2(grid_origin) - _region_locations") \
+		.replace("fma(_region_locations[index.z]", "fma(_region_locations[index.z] + vec2(grid_origin)")
+	_collision_anchor = Node3D.new()
+	add_child(_collision_anchor)
 	_log("Runtime texture assets configured.")
 
 	_surface = create_surface(create_seeded_noise(seed, terrain_noise_scale))
 	generated_seed = seed
-	_set_progress(5, "Формирование биомов...")
+	_set_progress(5, "TERRAIN_BIOMES")
 	var map := BiomeMap.new()
 	var build := _biome_builder(map, seed, _surface)
 	var started := Time.get_ticks_msec()
@@ -177,6 +197,7 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	_biomes = map
 	_log("Biome map ready in %d ms; merged %d patches." % [Time.get_ticks_msec() - started, merged])
 	var spawn_region := terrain.data.get_region_location(spawn_position)
+	_center_window(spawn_region)
 	var initial_regions := _get_regions_in_radius(spawn_region, INITIAL_REGION_RADIUS)
 	# A deep save can be more than one terrain region from its cave's mouth.
 	if _caves and spawn_position != Vector3.ZERO and spawn_position.y < _surface.HeightAt(spawn_position.x, spawn_position.z) - 2.0:
@@ -202,8 +223,8 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 		add_child(_spawn_anchor)
 		_spawn_anchor.global_position = spawn_position
 		terrain.clipmap_target = _spawn_anchor
-		terrain.collision_target = _spawn_anchor
-		terrain.collision.build()
+		_bind_collision(_spawn_anchor)
+		rebuild_collision()
 		await get_tree().physics_frame
 	_finish_generation(true)
 
@@ -218,7 +239,7 @@ func set_collision_target(target: Node3D) -> bool:
 
 	_collision_target = target
 	terrain.clipmap_target = target
-	terrain.collision_target = target
+	_bind_collision(target)
 	if is_instance_valid(_spawn_anchor):
 		_spawn_anchor.queue_free()
 		_spawn_anchor = null
@@ -226,12 +247,14 @@ func set_collision_target(target: Node3D) -> bool:
 		str(target.get_path()), str(target.global_position), terrain.collision_radius
 	])
 	var center := _get_target_region_location()
+	_center_window(center)
 	_stream_around(center)
 	return true
 
 
 func set_view_distance_chunks(chunks: int) -> void:
-	var new_radius := clampi(chunks, 1, 16)
+	# A symmetric radius of 16 needs 33 slots on each 32-slot axis.
+	var new_radius := clampi(chunks, 1, HALF_GRID - 1)
 	if new_radius == stream_region_radius:
 		return
 	stream_region_radius = new_radius
@@ -240,6 +263,7 @@ func set_view_distance_chunks(chunks: int) -> void:
 	_log("View distance applied: setting=%d, region_radius=%d." % [chunks, stream_region_radius])
 	if terrain != null and is_instance_valid(_collision_target):
 		var center := _get_target_region_location()
+		_center_window(center)
 		_unload_distant_regions(center)
 		if _streaming:
 			_view_distance_changed_while_streaming = true
@@ -252,8 +276,104 @@ func get_region_location_for_world_position(position: Vector3) -> Vector2i:
 
 
 func is_supported_spawn(point: Vector3) -> bool:
-	# Terrain3D has 32 regions per axis. Leave room for the character and the last quad.
-	return maxf(absf(point.x), absf(point.z)) <= REGION_SIZE * 16 - 2
+	return point.is_finite() and maxf(absf(point.x), absf(point.z)) < 2147483648.0
+
+
+func _bind_collision(target: Node3D) -> void:
+	if _window == Vector2i.ZERO:
+		terrain.collision_target = target
+	else:
+		_collision_anchor.global_position = map_point(target.global_position)
+		terrain.collision_target = _collision_anchor
+
+
+func _physics_process(_delta: float) -> void:
+	if _window != Vector2i.ZERO and is_instance_valid(_collision_target):
+		_collision_anchor.global_position = map_point(_collision_target.global_position)
+
+
+func rebuild_collision() -> void:
+	terrain.collision.build()
+	_sync_collision_origin()
+
+
+func _sync_collision_origin() -> void:
+	# Terrain3D replaces the static body on map imports and explicit builds.
+	PhysicsServer3D.body_set_state(terrain.collision.get_rid(), PhysicsServer3D.BODY_STATE_TRANSFORM,
+		Transform3D(Basis.IDENTITY, -map_point(Vector3.ZERO)))
+
+
+func map_point(point: Vector3) -> Vector3:
+	return point - Vector3(_window.x * REGION_SIZE, 0, _window.y * REGION_SIZE)
+
+
+func _fits(location: Vector2i) -> bool:
+	var slot := location - _window
+	return slot.x >= -HALF_GRID and slot.y >= -HALF_GRID and slot.x < HALF_GRID and slot.y < HALF_GRID
+
+
+func _center_window(center: Vector2i) -> void:
+	var radius := Vector2i.ONE * stream_region_radius
+	if _fits(center - radius) and _fits(center + radius):
+		return
+	_view_distance_revision += 1
+	_unload_distant_regions(center)
+	var old := _window
+	_window = center
+	terrain.material.set_shader_param("grid_origin", _window)
+	# Readdress the retained resources in one pass so height, holes, and
+	# control edits survive the shift, including temporarily hidden regions.
+	var retained: Dictionary[Vector2i, Terrain3DRegion] = {}
+	for region: Terrain3DRegion in terrain.data.get_regions_all().values():
+		var location := region.location + old
+		if _biome_nodes.has(location) and not _peer_pages.has(location):
+			retained[location] = region
+	for location in _peer_pages.keys():
+		if _fits(location):
+			retained[location] = _peer_pages[location].data.get_region(Vector2i.ZERO)
+			_peer_pages[location].queue_free()
+			_peer_pages.erase(location)
+	terrain.data.get_regions_all().clear()
+	for location in retained:
+		var region := retained[location]
+		var page := _page_for(location)
+		region.location = location - _window if page == terrain else Vector2i.ZERO
+		page.data.add_region(region, page != terrain)
+		if _hidden_behind_regions.has(location):
+			page.data.set_region_deleted(region.location, true)
+	terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+	if is_instance_valid(_collision_target):
+		_bind_collision(_collision_target)
+		rebuild_collision()
+
+
+# Remote players can be farther apart than the entire render grid. Keep
+# their few server-side maps out of the local player's slots.
+func _page_for(location: Vector2i) -> Terrain3D:
+	if _fits(location):
+		return terrain
+	if not _peer_pages.has(location):
+		var page := Terrain3D.new()
+		page.visible = false
+		page.free_editor_textures = false
+		page.region_size = REGION_SIZE
+		page.collision_mode = Terrain3DCollision.DISABLED
+		page.clipmap_target = terrain.clipmap_target
+		add_child(page)
+		_peer_pages[location] = page
+	return _peer_pages[location]
+
+
+func data_at(point: Vector3) -> Terrain3DData:
+	var location := terrain.data.get_region_location(point)
+	return _peer_pages[location].data if _peer_pages.has(location) else terrain.data
+
+
+func data_point(point: Vector3) -> Vector3:
+	var location := terrain.data.get_region_location(point)
+	if _peer_pages.has(location):
+		return point - Vector3(location.x * REGION_SIZE, 0, location.y * REGION_SIZE)
+	return map_point(point)
 
 
 func set_host_chunk_streaming_enabled(enabled: bool) -> void:
@@ -407,7 +527,7 @@ func _generate_region_batch(locations: Array[Vector2i], respect_view_distance :=
 			await get_tree().process_frame
 			_set_progress(
 				25.0 + 40.0 * float(batch_start + jobs.find(job) + 1) / float(maxi(locations.size(), 1)),
-				"Генерация чанков %d/%d..." % [mini(batch_start + jobs.find(job) + 1, locations.size()), locations.size()]
+				tr("TERRAIN_CHUNKS") % [mini(batch_start + jobs.find(job) + 1, locations.size()), locations.size()]
 			)
 		await get_tree().process_frame
 		if respect_view_distance and is_instance_valid(_collision_target):
@@ -422,7 +542,12 @@ func _import_region_maps(region_location: Vector2i, maps: Dictionary) -> bool:
 		return false
 	var origin := _get_region_world_origin(region_location)
 	var region_origin := Vector3(origin.x, 0, origin.y)
-	terrain.data.import_images([heightmap, control_map, null], region_origin, 0.0, HEIGHT_SCALE)
+	var page := _page_for(region_location)
+	if page == terrain:
+		terrain.data.import_images([heightmap, control_map, null], map_point(region_origin), 0.0, HEIGHT_SCALE)
+		_sync_collision_origin()
+	else:
+		page.data.import_images([heightmap, control_map, null], Vector3.ZERO, 0.0, HEIGHT_SCALE)
 	var entrance: Vector3 = _caves.LoadRegion(region_location) if _caves else Vector3.INF
 	await _generate_region_biome(region_location, region_origin, heightmap, entrance)
 	return _has_active_region(region_location) or _hidden_behind_regions.has(region_location)
@@ -481,10 +606,11 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 				var z := rng.randf_range(0.0, REGION_SIZE)
 				var candidate_position := region_origin + Vector3(x, 0.0, z)
 				var candidate_region := terrain.data.get_region_location(candidate_position)
-				if candidate_region != region_location or \
-					terrain.data.get_control_base_id(candidate_position) != biome_index:
+				var data := data_at(candidate_position)
+				var sample := data_point(candidate_position)
+				if candidate_region != region_location or data.get_control_base_id(sample) != biome_index:
 					continue
-				var ground := terrain.data.get_height(region_origin + Vector3(x, 0, z))
+				var ground := data.get_height(sample)
 				if not is_finite(ground):
 					continue
 				var scale := rng.randf_range(0.85, 1.15)
@@ -552,7 +678,8 @@ func _apply_harvest_pose(multi_mesh: MultiMesh, transforms: Array[Transform3D],
 	for i in transforms.size():
 		var pose := transforms[i]
 		if align_to_terrain:
-			var normal := terrain.data.get_normal(region_origin + pose.origin)
+			var point := region_origin + pose.origin
+			var normal := data_at(point).get_normal(data_point(point))
 			if normal.is_finite() and normal.y > 0.0:
 				# Tilt the spawn frame before applying the mesh's authored rotation and offset.
 				pose.basis = Basis(Quaternion(Vector3.UP, normal.normalized())) * pose.basis
@@ -688,7 +815,9 @@ func _add_structure_collisions(batch: MultiMeshInstance3D, shapes: Array[Structu
 
 
 func _has_active_region(region_location: Vector2i) -> bool:
-	return terrain.data.has_region(region_location) and not _hidden_behind_regions.has(region_location)
+	if _peer_pages.has(region_location):
+		return _peer_pages[region_location].data.has_region(Vector2i.ZERO)
+	return _fits(region_location) and terrain.data.has_region(region_location - _window) and not _hidden_behind_regions.has(region_location)
 
 
 func _get_region_world_origin(region_location: Vector2i) -> Vector2i:
@@ -706,9 +835,7 @@ func _get_regions_in_radius(center: Vector2i, radius: int) -> Array[Vector2i]:
 		_region_offsets[radius] = offsets
 	var locations: Array[Vector2i] = []
 	for offset: Vector2i in _region_offsets[radius]:
-		var location := center + offset
-		if location.x >= -16 and location.x < 16 and location.y >= -16 and location.y < 16:
-			locations.append(location)
+		locations.append(center + offset)
 	return locations
 
 
@@ -727,6 +854,7 @@ func _sort_regions_by_distance(locations: Array[Vector2i], center: Vector2i) -> 
 func _stream_around(center: Vector2i) -> void:
 	if _streaming or terrain == null or _biomes == null:
 		return
+	_center_window(center)
 	_streaming = true
 
 	var nearby_regions := _get_regions_in_radius(center, stream_region_radius)
@@ -777,8 +905,15 @@ func _stream_around(center: Vector2i) -> void:
 
 func _unload_distant_regions(center: Vector2i) -> void:
 	var removed_region := false
+	for location in _peer_pages.keys():
+		if not _peer_regions.has(location) and \
+				(abs(location.x - center.x) > unload_region_radius or abs(location.y - center.y) > unload_region_radius):
+			_peer_pages[location].queue_free()
+			_peer_pages.erase(location)
+			if _caves:
+				_caves.UnloadRegion(location)
 	for region: Terrain3DRegion in terrain.data.get_regions_active():
-		var location: Vector2i = region.location
+		var location: Vector2i = region.location + _window
 		if _peer_regions.has(location):
 			continue
 		if abs(location.x - center.x) > unload_region_radius or \
@@ -816,6 +951,7 @@ func _unload_distant_regions(center: Vector2i) -> void:
 
 	if removed_region:
 		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+		_sync_collision_origin()
 		_log("Distant regions unloaded around %s; loaded=%d." % [
 			str(center), terrain.data.get_region_count()
 		])
@@ -830,13 +966,13 @@ func _update_behind_camera_regions() -> void:
 	var camera_position := camera.global_position
 	var changed := false
 	for region: Terrain3DRegion in terrain.data.get_regions_active():
-		var location: Vector2i = region.location
+		var location: Vector2i = region.location + _window
 		var center := Vector3((location.x + 0.5) * REGION_SIZE, camera_position.y, (location.y + 0.5) * REGION_SIZE)
 		var to_region := Vector2(center.x - camera_position.x, center.z - camera_position.z)
 		if to_region.length() <= REGION_SIZE * 2.0 or _peer_regions.has(location):
 			continue
 		if forward.dot(to_region.normalized()) < -0.15:
-			terrain.data.set_region_deleted(location, true)
+			terrain.data.set_region_deleted(region.location, true)
 			_hidden_behind_regions[location] = true
 			if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):
 				_biome_nodes[location].hide()
@@ -848,13 +984,14 @@ func _update_behind_camera_regions() -> void:
 		var in_front := to_region.length() <= REGION_SIZE * 2.0 or \
 			forward.dot(to_region.normalized()) >= -0.15
 		if in_front or _peer_regions.has(location):
-			terrain.data.set_region_deleted(location, false)
+			terrain.data.set_region_deleted(location - _window, false)
 			_hidden_behind_regions.erase(location)
 			if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):
 				_biome_nodes[location].show()
 			changed = true
 	if changed:
 		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
+		_sync_collision_origin()
 
 
 func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAssets) -> void:
@@ -930,27 +1067,31 @@ func _finish_generation(success: bool) -> void:
 	_log("Finishing generation: success=%s." % str(success))
 	if success:
 		progress_bar.value = 100
-		status_label.text = "Мир готов"
+		status_label.text = "WORLD_READY"
 	else:
-		status_label.text = "Не удалось создать мир. Подробности в журнале."
+		status_label.text = "WORLD_ERROR"
 	terrain_generated.emit(success)
 	await get_tree().create_timer(0.6).timeout
 	loading_screen.hide()
 
 
 func get_mob_floor(point: Vector3) -> float:
-	var height := terrain.data.get_height(point)
-	if is_finite(height) or terrain.data.has_regionp(point):
+	var data := data_at(point)
+	var sample := data_point(point)
+	var height := data.get_height(sample)
+	if is_finite(height) or data.has_regionp(sample):
 		return height
 	return _surface.HeightAt(point.x, point.z)
 
 
 func get_spawn_surface(point: Vector3) -> Vector2:
-	var height := terrain.data.get_height(point)
+	var data := data_at(point)
+	var sample := data_point(point)
+	var height := data.get_height(sample)
 	var index: int
 	if is_finite(height):
-		index = terrain.data.get_control_base_id(point)
-	elif not terrain.data.has_regionp(point):
+		index = data.get_control_base_id(sample)
+	elif not data.has_regionp(sample):
 		# Remote players can be beyond the host's streamed Terrain3D regions.
 		# Sample the same grid vertices and climate as _create_region_maps.
 		height = _surface.HeightAt(point.x, point.z)
@@ -971,4 +1112,4 @@ func get_height_at(position: Vector3) -> float:
 	if terrain == null:
 		push_error("Terrain has not been generated yet.")
 		return 0.0
-	return terrain.data.get_height(position)
+	return data_at(position).get_height(data_point(position))

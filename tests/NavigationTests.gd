@@ -28,6 +28,12 @@ func _run() -> void:
 	var direct := NavigationServer3D.map_get_path(map, start, end, true)
 	print("Initial path: ", direct)
 	assert(not direct.is_empty() and direct[-1].distance_to(end) < 0.6)
+	var console := player.get_node("GameConsole/%CommandInput") as LineEdit
+	var navigation := world.get_node("WorldNavigation")
+	assert(not navigation.has_node("NavigationOverlay"))
+	console.text_submitted.emit("shownavigation on")
+	var overlay := navigation.get_node("NavigationOverlay")
+	assert(overlay.get_child_count() > 1)
 	var wall := CharacterBody3D.new()
 	wall.add_child(_box(Vector3(6, 3, 0.5)))
 	wall.position.y = 1.5
@@ -36,6 +42,8 @@ func _run() -> void:
 		await physics_frame
 	var detour := NavigationServer3D.map_get_path(map, start, end, true)
 	print("Detour: ", detour)
+	await process_frame
+	assert(overlay.get_node("Paths").mesh.get_surface_count() == 2)
 	if "--capture" in OS.get_cmdline_user_args():
 		world.get_node("WorldLoading").hide()
 		var cam := Camera3D.new()
@@ -47,6 +55,8 @@ func _run() -> void:
 		await RenderingServer.frame_post_draw
 		print("Agent path: ", enemy.get_node("NavigationAgent3D").get_current_navigation_path())
 		root.get_texture().get_image().save_png("user://nav.png")
+	console.text_submitted.emit("shownavigation off")
+	assert(not navigation.has_node("NavigationOverlay"))
 	assert(detour.size() > 2 and detour[-1].distance_to(end) < 0.6)
 	var max_x := 0.0
 	for i in 320:

@@ -293,6 +293,7 @@ public partial class AnimatedEntity : Entity
 		{
 			int index = equipment.GetArmorSlotIndex(slot);
 			Armor armor = equipment.Valid(index) ? equipment.Slots[index]?.Item as Armor : null;
+			Attributes.SetArmor(slot, armor?.Kind == slot ? armor.Defense : 0);
 			if (armor == null || armor.Kind != slot)
 			{
 				equipment.ClearArmor(slot);

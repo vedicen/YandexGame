@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="StatusEffect" format=3]
+
+[ext_resource type="Script" path="res://entity/components/StatusEffect.cs" id="1"]
+[ext_resource type="Script" path="res://entity/components/AttributeModifier.cs" id="2"]
+
+[sub_resource type="Resource" id="defense"]
+script = ExtResource("2")
+Attribute = 5
+Value = 5.0
+
+[resource]
+script = ExtResource("1")
+Id = "defense"
+Modifiers = [SubResource("defense")]

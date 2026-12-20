@@ -147,6 +147,11 @@ public partial class PlayerInteractionController : Node
         _nearbyInteractables.Clear();
     }
 
+    public override void _Notification(int what)
+    {
+        if (what == NotificationTranslationChanged && IsNodeReady()) RefreshButtons();
+    }
+
     private void RefreshButtons()
     {
         if (_buttonContainer == null)
@@ -183,7 +188,7 @@ public partial class PlayerInteractionController : Node
                 _buttonContainer.AddChild(button);
             }
 
-            button.Text = $"{_nearbyInteractables[i].Label}  [E]";
+            button.Text = $"{Tr(_nearbyInteractables[i].Label)}  [E]";
             button.SelfModulate = i == _selectedIndex
                 ? new Color(1.0f, 0.82f, 0.2f)
                 : Colors.White;

@@ -29,6 +29,7 @@ public partial class Entity : CharacterBody3D
 	}
 
 	protected virtual bool HandlesMovement => false;
+	protected virtual void MoveEntity() => MoveAndSlide();
 
 	public override void _PhysicsProcess(double delta)
 	{
@@ -40,7 +41,7 @@ public partial class Entity : CharacterBody3D
 				IsOnFloor() ? 0 : velocity.Y + GetGravity().Y * (float)delta,
 				velocity.Z);
 			if (!HandlesMovement)
-				MoveAndSlide();
+				MoveEntity();
 		}
 		base._PhysicsProcess(delta);
 	}

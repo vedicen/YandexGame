@@ -1,0 +1,39 @@
+keys,ru,en
+ITEM_SPEED_POTION,Зелье скорости,Speed potion
+ITEM_SPEED_POTION_DESC,Увеличивает скорость на 30% на 60 секунд.,Increases movement speed by 30% for 60 seconds.
+ITEM_STRENGTH_POTION,Зелье силы,Strength potion
+ITEM_STRENGTH_POTION_DESC,Увеличивает силу на 10 на 30 секунд.,Increases strength by 10 for 30 seconds.
+ITEM_DEFENSE_POTION,Зелье защиты,Defense potion
+ITEM_DEFENSE_POTION_DESC,Увеличивает защиту на 5 на 30 секунд.,Increases defense by 5 for 30 seconds.
+ITEM_ARROW,Стрела,Arrow
+ITEM_CRYSTAL,Кристалл,Crystal
+ITEM_POTION,Зелье,Potion
+ITEM_STONE,Гранит,Granite
+ITEM_STONE_DESC,Прочная горная порода. Добывается киркой в пещерах и используется в строительстве.,A hard rock mined in caves with a pickaxe. Used for construction.
+ITEM_FLINT,Кремень,Flint
+ITEM_FLINT_DESC,Небольшой чёрный камень с блестящими гранями. Встречается на пляжах.,A small black stone with glossy facets. Found on beaches.
+ITEM_STICK,Палка,Stick
+ITEM_STICK_DESC,Упавшая ветка. Можно подобрать в лесу или на лугу.,A fallen branch. Found in forests and meadows.
+ITEM_WOOD,Бревно,Log
+ITEM_WOOD_DESC,Добывается при рубке деревьев. Используется в строительстве и крафте.,Obtained by chopping trees. Used for building and crafting.
+ITEM_IRON_ORE,Железная руда,Iron ore
+ITEM_IRON_ORE_DESC,Железная руда из пещер. Добывается киркой.,Iron ore from caves. Mine it with a pickaxe.
+ITEM_IRON_INGOT,Железный слиток,Iron ingot
+ITEM_IRON_INGOT_DESC,Выплавляется из железной руды. Материал для верстака.,Smelted from iron ore. Used to build a workbench.
+ITEM_REGENERATION_POTION,Зелье регенерации,Regeneration potion
+ITEM_REGENERATION_POTION_DESC,Восстанавливает 5 здоровья в секунду в течение 5 секунд.,Restores 5 health per second for 5 seconds.
+ITEM_BOW,Лук,Bow
+ITEM_BOW_DESC,Натягивайте тетиву для более сильного выстрела.,Draw the bowstring further for a stronger shot.
+ITEM_BRONZE_HELMET,Бронзовый шлем,Bronze helmet
+ITEM_STEEL_SWORD,Стальной меч,Steel sword
+ITEM_STEEL_SWORD_DESC,Качественный меч из стали с хорошим балансом. 15 урон,A finely balanced steel sword. 15 damage.
+ITEM_WOODEN_STAFF,Деревянный посох,Wooden staff
+ITEM_WOODEN_STAFF_DESC,Простой посох для начинающих магов.,A simple staff for novice mages.
+ITEM_IRON_SWORD,Железный меч,Iron sword
+ITEM_IRON_SWORD_DESC,Простой одноручный меч из железа. Надёжный и недорогой. 10 урон,A simple one-handed iron sword. Reliable and affordable. 10 damage.
+ITEM_PICKAXE,Кирка,Pickaxe
+ITEM_PICKAXE_DESC,Добывает гранит в пещерах.,Mines granite in caves.
+ITEM_AXE,Топор,Axe
+ITEM_AXE_DESC,Рубит деревья. Ещё один удар по пню удалит его навсегда.,Chops down trees. Hit the stump again to remove it permanently.
+ITEM_HAMMER,Молоток,Hammer
+ITEM_HAMMER_DESC,ПКМ открывает меню строительства.,Right-click to open the building menu.

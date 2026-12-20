@@ -44,7 +44,7 @@ alignment = 1
 
 [node name="Title" type="Label" parent="Center/Content"]
 layout_mode = 2
-text = "Настройки мира"
+text = "WORLD_SETTINGS"
 horizontal_alignment = 1
 
 [node name="Tabs" type="TabContainer" parent="Center/Content"]
@@ -61,23 +61,23 @@ alignment = 1
 [node name="WorldName" type="LineEdit" parent="Center/Content/Tabs/World"]
 custom_minimum_size = Vector2(260, 42)
 layout_mode = 2
-placeholder_text = "Название мира"
+placeholder_text = "WORLD_NAME"
 max_length = 64
 
 [node name="WorldSeedLabel" type="Label" parent="Center/Content/Tabs/World"]
 layout_mode = 2
-text = "Сид мира"
+text = "WORLD_SEED"
 horizontal_alignment = 1
 
 [node name="WorldSeed" type="LineEdit" parent="Center/Content/Tabs/World"]
 custom_minimum_size = Vector2(260, 42)
 layout_mode = 2
-placeholder_text = "Сид мира"
+placeholder_text = "WORLD_SEED"
 max_length = 11
 
 [node name="SimulationLabel" type="Label" parent="Center/Content/Tabs/World"]
 layout_mode = 2
-text = "Дистанция симуляции"
+text = "SIM_DISTANCE"
 horizontal_alignment = 1
 
 [node name="SimulationDistance" type="SpinBox" parent="Center/Content/Tabs/World"]
@@ -85,7 +85,7 @@ layout_mode = 2
 min_value = 30.0
 max_value = 140.0
 value = 80.0
-suffix = "м"
+suffix = "METERS"
 
 [node name="CaveSizeRow" type="HBoxContainer" parent="Center/Content/Tabs/World"]
 layout_mode = 2
@@ -94,17 +94,17 @@ theme_override_constants/separation = 16
 [node name="Label" type="Label" parent="Center/Content/Tabs/World/CaveSizeRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Размер пещер"
+text = "CAVE_SIZE"
 
 [node name="CaveSize" type="OptionButton" parent="Center/Content/Tabs/World/CaveSizeRow"]
 layout_mode = 2
 size_flags_horizontal = 3
-tooltip_text = "В больших пещерах втрое больше ходов. Ширина тоннелей и размеры комнат одинаковые."
+tooltip_text = "CAVE_INFO"
 item_count = 2
 selected = 0
-popup/item_0/text = "Обычные"
+popup/item_0/text = "CAVE_NORMAL"
 popup/item_0/id = 0
-popup/item_1/text = "Большие"
+popup/item_1/text = "CAVE_LARGE"
 popup/item_1/id = 1
 
 [node name="Rules" type="VBoxContainer" parent="Center/Content/Tabs"]
@@ -117,18 +117,18 @@ alignment = 1
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
 button_pressed = true
-text = "Разрешить появление существ"
+text = "SPAWNING"
 
 [node name="DayNightCycle" type="CheckButton" parent="Center/Content/Tabs/Rules"]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
 button_pressed = true
-text = "Смена дня и ночи"
+text = "DAY_CYCLE"
 
 [node name="FriendlyFire" type="CheckButton" parent="Center/Content/Tabs/Rules"]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
-text = "Огонь по игрокам"
+text = "PVP"
 
 [node name="SaveStatus" type="Label" parent="Center/Content"]
 layout_mode = 2
@@ -138,7 +138,7 @@ horizontal_alignment = 1
 [node name="CreateButton" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(240, 56)
 layout_mode = 2
-text = "Создать"
+text = "CREATE"
 
 [node name="DeleteButton" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(260, 48)
@@ -147,9 +147,9 @@ theme_override_colors/font_color = Color(1, 1, 1, 1)
 theme_override_styles/normal = SubResource("StyleBoxFlat_delete")
 theme_override_styles/hover = SubResource("StyleBoxFlat_delete_hover")
 theme_override_styles/pressed = SubResource("StyleBoxFlat_delete_pressed")
-text = "Удалить мир"
+text = "DELETE_WORLD"
 
 [node name="BackButton" type="Button" parent="Center/Content"]
 custom_minimum_size = Vector2(260, 48)
 layout_mode = 2
-text = "Назад"
+text = "BACK"

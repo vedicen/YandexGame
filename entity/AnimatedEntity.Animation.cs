@@ -232,6 +232,10 @@ public partial class AnimatedEntity : Entity
 	private string[] _availableAnimationNames = System.Array.Empty<string>();
 	private string _replicatedAnimation = "Idle";
 	private string _replicatedAttack = "";
+	private double _meleeCooldown;
+
+	private bool IsMeleeCoolingDown(string animationName) =>
+		_meleeCooldown > 0 && EquippedWeapon is MeleeWeapon && animationName is "Attack1" or "Attack2";
 
 	[Export]
 	public string ReplicatedAttack
@@ -239,7 +243,7 @@ public partial class AnimatedEntity : Entity
 		get => _replicatedAttack;
 		set
 		{
-			if (_replicatedAttack == value)
+			if (_replicatedAttack == value || IsMeleeCoolingDown(value))
 				return;
 
 			_replicatedAttack = value;
@@ -302,6 +306,7 @@ public partial class AnimatedEntity : Entity
 	/// </summary>
 	public void PlayOneShot(string animationName)
 	{
+		if (IsMeleeCoolingDown(animationName)) return;
 		if ((animationName is "Attack1" or "Attack2") && EquippedHandItem?.ActionAnimationScene != null)
 			animationName = "ItemAction";
 
@@ -330,7 +335,7 @@ public partial class AnimatedEntity : Entity
 			GameLogger.Warning("AnimatedEntity.Animation", $"Rejected one-shot animation '{animationName}' from peer {Multiplayer.GetRemoteSenderId()}.");
 			return;
 		}
-		if (_animationTree == null || _animationPlayer == null ||
+		if (IsMeleeCoolingDown(animationName) || _animationTree == null || _animationPlayer == null ||
 			!_animationPlayer.HasAnimation(RuntimeLibraryPrefix + animationName) ||
 			animationName is not ("Attack1" or "Attack2" or "ItemAction"))
 			return;
@@ -433,6 +438,8 @@ public partial class AnimatedEntity : Entity
 		_animationTree.Set("parameters/OneShot/request", (int)AnimationNodeOneShot.OneShotRequest.Fire);
 		if (animationName is "Attack1" or "Attack2")
 		{
+			if (EquippedWeapon is MeleeWeapon melee)
+				_meleeCooldown = melee.AttackTime;
 			if (this is Player player && EquippedHandItem == null && EquippedWeapon == null)
 			{
 				player.StartUnarmedHit();

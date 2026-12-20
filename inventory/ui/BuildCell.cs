@@ -20,11 +20,11 @@ public partial class BuildCell : Button
     public void Bind(Blueprint recipe, bool available)
     {
         _recipe = recipe;
-        _title.Text = recipe?.DisplayName ?? "Строение";
+        _title.Text = Tr(recipe?.DisplayName ?? "BUILDING");
         _cost.Text = string.Join("\n", recipe?.Costs?.Where(s => s?.Item != null)
-            .Select(s => $"{s.Item.DisplayName}: {s.ItemCount}") ?? System.Array.Empty<string>());
+            .Select(s => $"{s.Item.LocalizedName}: {s.ItemCount}") ?? System.Array.Empty<string>());
         Disabled = !available;
-        TooltipText = $"{_title.Text}\n{_cost.Text}" + (available ? "" : "\nНе хватает материалов");
+        TooltipText = $"{_title.Text}\n{_cost.Text}" + (available ? "" : Tr("BUILD_MISSING"));
         Modulate = available ? Colors.White : new Color(0.76f, 0.78f, 0.82f);
         if (!available)
             _cost.AddThemeColorOverride("font_color", new Color(1f, 0.79f, 0.62f));

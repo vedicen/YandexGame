@@ -15,20 +15,20 @@ public partial class ServerListItem : PanelContainer
         _server = server;
         _icon = GetNode<TextureRect>("Content/Icon");
         GetNode<Label>("Content/Details/Host").Text = server.IsDirectLocalEntry
-            ? "Хост: localhost (этот компьютер)"
-            : $"Хост: {server.HostName}";
+            ? Tr("HOST_LOCAL")
+            : L10n.Format("HOST_NAME", server.HostName);
         GetNode<Label>("Content/Details/World").Text = server.IsDirectLocalEntry
-            ? "Мир: данные недоступны через поиск"
-            : $"Мир: {server.WorldName}";
+            ? Tr("WORLD_UNKNOWN")
+            : L10n.Format("WORLD_TITLE", server.WorldName);
         GetNode<Label>("Content/Details/Players").Text = server.IsDirectLocalEntry
-            ? "Игроки: будут показаны при подключении"
-            : $"Игроки: {server.PlayerCount}/{server.MaxPlayers}";
+            ? Tr("PLAYERS_UNKNOWN")
+            : L10n.Format("PLAYER_COUNT", server.PlayerCount, server.MaxPlayers);
         GetNode<Label>("Content/Details/Ping").Text = server.IsDirectLocalEntry
-            ? "Пинг: —"
-            : $"Пинг: {server.PingMilliseconds} мс";
+            ? Tr("PING_UNKNOWN")
+            : L10n.Format("PING", server.PingMilliseconds);
 
         Button joinButton = GetNode<Button>("Content/JoinButton");
-        joinButton.Text = server.IsDirectLocalEntry ? "Подключиться" : "Присоединиться";
+        joinButton.Text = server.IsDirectLocalEntry ? Tr("CONNECT") : Tr("JOIN");
         joinButton.Disabled = server.PlayerCount >= server.MaxPlayers;
         joinButton.Pressed += () => ServerSelected?.Invoke(server.Address);
 

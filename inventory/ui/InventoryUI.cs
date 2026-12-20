@@ -39,6 +39,8 @@ public partial class InventoryUI : CanvasLayer
         _root = GetNode<Control>("Root");
         var layout = GetNode<VBoxContainer>("Root/Panel/Margin/VBox");
         _tabs = layout.GetNode<TabContainer>("Tabs");
+        _tabs.SetTabTitle(0, "INVENTORY");
+        _tabs.SetTabTitle(1, "CRAFTING");
         _tabs.TabChanged += _ => MarkDirty();
         _craftTitle = _tabs.GetNode<Label>("Крафт/TitleLabel");
         _recipes = _tabs.GetNode<GridContainer>("Крафт/CraftScroll/Body/Recipes");
@@ -74,7 +76,7 @@ public partial class InventoryUI : CanvasLayer
         BindEquipmentSlots();
         Player.Equipment.Changed += UpdateEquipmentSlot;
         _tradeSidePanel.Hide();
-        _moneyLabel.Text = $"Деньги: {Player.Money}";
+        UpdateMoney(Player.Money);
         Player.MoneyChanged += UpdateMoney;
         Player.Inventory.Changed += MarkDirty;
         GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Pressed += Player.CloseInventory;
@@ -84,11 +86,20 @@ public partial class InventoryUI : CanvasLayer
 
     private void MarkDirty() => _dirty = true;
 
+    public override void _Notification(int what)
+    {
+        if (what != NotificationTranslationChanged || !IsNodeReady()) return;
+        UpdateMoney(Player.Money);
+        _layoutDirty = true;
+        _details.ClearSelection();
+        ClearChildren(_recipes);
+    }
+
     private void RefreshRecipes()
     {
         if (_recipes.GetChildCount() == 0 && InventoryService.Instance != null)
         {
-            foreach (var recipe in InventoryService.Instance.RecipesAt(_station).OrderBy(r => r.Result.DisplayName))
+            foreach (var recipe in InventoryService.Instance.RecipesAt(_station).OrderBy(r => r.Result.LocalizedName))
             {
                 var cell = ItemScene.Instantiate<ItemUI>();
                 cell.BindRecipe(Player, recipe, _station);
@@ -105,10 +116,10 @@ public partial class InventoryUI : CanvasLayer
             if (cell.MaxCrafts > 0) _recipes.MoveChild(cell, ready++);
         }
         _details.RefreshSelection();
-        string title = _station == null ? "" : $"{_station.interaction_name} • ";
+        string title = _station == null ? "" : $"{Tr(_station.interaction_name)} • ";
         _craftTitle.Text = _station is Furnace { Occupied: true } furnace
-            ? title + (furnace.State.Remaining <= 0 ? "Партия готова" : "Идёт плавка • можно закрыть окно")
-            : title + $"Доступно: {ready} из {_recipes.GetChildCount()}   •   ЛКМ / ПКМ — выбрать рецепт";
+            ? title + (furnace.State.Remaining <= 0 ? Tr("BATCH_READY") : Tr("SMELTING"))
+            : title + L10n.Format("RECIPES_AVAILABLE", ready, _recipes.GetChildCount());
     }
 
     internal void OpenStation(CraftStation station)
@@ -141,7 +152,7 @@ public partial class InventoryUI : CanvasLayer
     }
     private void UpdateMoney(int amount)
     {
-        _moneyLabel.Text = $"Деньги: {amount} золотых";
+        _moneyLabel.Text = L10n.Format("BALANCE", amount);
         MarkDirty();
     }
 
@@ -158,8 +169,8 @@ public partial class InventoryUI : CanvasLayer
         _equipmentColumn.Hide();
         _dropZone.Hide();
         _tradeSidePanel.Show();
-        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "Закрыть торговлю";
-        _title.Text = "Торговля • перетащите предметы в сундук для продажи";
+        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "END_TRADE";
+        _title.Text = "TRADE_HINT";
         _root.Show();
         MarkDirty();
     }
@@ -177,10 +188,10 @@ public partial class InventoryUI : CanvasLayer
         _equipmentSlot.Show();
         _dropZone.Show();
         _tradeSidePanel.Hide();
-        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "Закрыть";
+        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "CLOSE";
         _tabs.TabsVisible = true;
         _tabs.CurrentTab = 0;
-        _title.Text = "ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть";
+        _title.Text = "INVENTORY_HINT";
         MarkDirty();
     }
 
@@ -236,11 +247,11 @@ public partial class InventoryUI : CanvasLayer
         ClearChildren(_grids);
         ClearChildren(_saleGridContainer);
         ClearChildren(_tradeGoodsGrid);
-        AddGrid("Рюкзак", Player.Inventory, _tradingStand != null);
-        if (_chest != null) AddGrid("Сундук", _chest.Inventory);
+        AddGrid(Tr("BACKPACK"), Player.Inventory, _tradingStand != null);
+        if (_chest != null) AddGrid(Tr("BUILD_CHEST"), _chest.Inventory);
         if (_tradingStand != null && GodotObject.IsInstanceValid(_tradingStand))
         {
-            AddGrid("Сундук на продажу", _tradingStand.SaleStorage, true);
+            AddGrid(Tr("SALE_CHEST"), _tradingStand.SaleStorage, true);
             PopulateTradeGoods();
             UpdateSaleTotal();
         }
@@ -288,7 +299,7 @@ public partial class InventoryUI : CanvasLayer
         foreach (Stack stack in _tradingStand.SaleStorage.Slots)
             if (stack?.Item != null && stack.Item.SalePrice > 0)
                 total += (long)stack.Item.SalePrice * stack.ItemCount;
-        _saleTotalLabel.Text = $"К продаже: {total} золотых";
+        _saleTotalLabel.Text = L10n.Format("SALE_VALUE", total);
         _sellButton.Disabled = total <= 0 || total > int.MaxValue;
     }
 

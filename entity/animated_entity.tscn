@@ -11,7 +11,8 @@
 [ext_resource type="PackedScene" uid="uid://ihix5qbmp1lc" path="res://animations/Crouched Walking.fbx" id="9_vqaqr"]
 [ext_resource type="PackedScene" uid="uid://hofg8ek5b7mo" path="res://animations/Jumping.fbx" id="10_jumping"]
 [ext_resource type="Script" uid="uid://cfa8c7nc85s01" path="res://entity/components/EquipmentComponent.cs" id="10_yrrmq"]
-[ext_resource type="Script" uid="uid://btyu6mcn5yv45" path="res://entity/components/CombatStatsComponent.cs" id="11_combat"]
+[ext_resource type="Script" path="res://entity/components/AttributesComponent.cs" id="11_attributes"]
+[ext_resource type="Script" path="res://entity/components/StatusEffectsComponent.cs" id="13_effects"]
 [ext_resource type="PackedScene" uid="uid://c6i0vrkllrs4g" path="res://entity/components/health_component.tscn" id="12_2dmw2"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_animated_entity"]
@@ -78,11 +79,14 @@ MaxSlots = 24
 [node name="Model" type="Node3D" parent="." index="2" unique_id=1872647054]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, -0.99512684, 0)
 
-[node name="CombatStatsComponent" type="Node" parent="." index="3" unique_id=850477259]
-script = ExtResource("11_combat")
+[node name="AttributesComponent" type="Node" parent="." index="3" unique_id=850477259]
+script = ExtResource("11_attributes")
 
 [node name="HealthComponent" parent="." index="4" unique_id=1182051469 instance=ExtResource("12_2dmw2")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0380722, 0)
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="5" unique_id=110891255]
 replication_config = SubResource("SceneReplicationConfig_animated_entity")
+
+[node name="StatusEffectsComponent" type="Node" parent="." index="6"]
+script = ExtResource("13_effects")

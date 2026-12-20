@@ -63,11 +63,11 @@ metadata/_tab_index = 0
 
 [node name="TitleLabel" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь" unique_id=1237117483]
 layout_mode = 2
-text = "ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть"
+text = "INVENTORY_HINT"
 
 [node name="MoneyLabel" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь" unique_id=517788685]
 layout_mode = 2
-text = "Деньги: 0"
+text = "EMPTY_BALANCE"
 
 [node name="MainArea" type="HBoxContainer" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь" unique_id=1579680800]
 layout_mode = 2
@@ -91,32 +91,32 @@ layout_mode = 2
 
 [node name="Title" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=723440640]
 layout_mode = 2
-text = "Оружие"
+text = "WEAPON"
 
 [node name="EquipmentItem" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=296386440 instance=ExtResource("5_item")]
 layout_mode = 2
 
 [node name="ArmorTitle" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=1305203749]
 layout_mode = 2
-text = "Броня"
+text = "ARMOR"
 
 [node name="HelmetTitle" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=692957540]
 layout_mode = 2
-text = "Шлем"
+text = "HELMET"
 
 [node name="HelmetSlot" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=298590915 instance=ExtResource("5_item")]
 layout_mode = 2
 
 [node name="ChestTitle" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=8510304]
 layout_mode = 2
-text = "Нагрудник"
+text = "CHESTPLATE"
 
 [node name="ChestSlot" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=288724503 instance=ExtResource("5_item")]
 layout_mode = 2
 
 [node name="BootsTitle" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=710140344]
 layout_mode = 2
-text = "Ботинки"
+text = "BOOTS"
 
 [node name="BootsSlot" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/Scroll/Content/EquipmentColumn" unique_id=770222028 instance=ExtResource("5_item")]
 layout_mode = 2
@@ -139,7 +139,7 @@ theme_override_constants/separation = 10
 
 [node name="SaleTitle" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/TradeSidePanel/SideVBox" unique_id=380871063]
 layout_mode = 2
-text = "Сундук на продажу"
+text = "SALE_CHEST"
 
 [node name="SaleGridContainer" type="VBoxContainer" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/TradeSidePanel/SideVBox" unique_id=138020131]
 layout_mode = 2
@@ -151,16 +151,16 @@ layout_mode = 2
 [node name="SaleTotal" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/TradeSidePanel/SideVBox/SaleFooter" unique_id=828910833]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "К продаже: 0 золотых"
+text = "SALE_EMPTY"
 
 [node name="SellButton" type="Button" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/TradeSidePanel/SideVBox/SaleFooter" unique_id=2132594213]
 layout_mode = 2
 disabled = true
-text = "Продать"
+text = "SELL"
 
 [node name="TradeGoodsTitle" type="Label" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/TradeSidePanel/SideVBox" unique_id=1137457610]
 layout_mode = 2
-text = "Товары торговца • нажмите, чтобы купить"
+text = "SHOP_GOODS"
 
 [node name="TradeGoodsScroll" type="ScrollContainer" parent="Root/Panel/Margin/VBox/Tabs/Инвентарь/MainArea/TradeSidePanel/SideVBox" unique_id=1202407480]
 custom_minimum_size = Vector2(0, 150)
@@ -210,4 +210,4 @@ layout_mode = 2
 
 [node name="CloseButton" type="Button" parent="Root/Panel/Margin/VBox" unique_id=1590783734]
 layout_mode = 2
-text = "Закрыть"
+text = "CLOSE"

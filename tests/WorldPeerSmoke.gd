@@ -13,13 +13,16 @@ func _run() -> void:
 		quit(1)
 		return
 	var host := args[0] != "client"
+	TranslationServer.set_locale("ru" if host else "en")
 	var settings := ConfigFile.new()
 	settings.set_value("graphics", "draw_distance_chunks", 1)
 	settings.save("user://settings.cfg")
 	var menu = preload("res://scenes/MainMenu.tscn").instantiate()
 	root.add_child(menu)
 	current_scene = menu
-	menu.find_child("NicknameField", true, false).text = "TestHost" if host else "TestGuest"
+	var nickname_field := menu.find_child("NicknameField", true, false) as LineEdit
+	nickname_field.text = "TestHost" if host else "TestGuest"
+	nickname_field.text_changed.emit(nickname_field.text)
 	if args[0] == "reload":
 		menu.LoadWorld(1)
 	elif host:
@@ -27,7 +30,7 @@ func _run() -> void:
 		menu.find_child("EmptyButton", true, false).pressed.emit()
 		menu.find_child("WorldSeed", true, false).text = "1843288680"
 		var size := menu.find_child("CaveSize", true, false) as OptionButton
-		assert(size.selected == 0 and size.get_item_text(1) == "Большие")
+		assert(size.selected == 0 and size.get_item_text(1) == "CAVE_LARGE")
 		size.select(1)
 		menu.find_child("DayNightCycle", true, false).button_pressed = false
 		menu.CreateWorld()
@@ -39,6 +42,13 @@ func _run() -> void:
 	var clock = world.get_node("EnviromentManager")
 	var players = world.get_node("Players")
 	var enemies = world.get_node("Enemies")
+	var despawned: Array[StringName] = []
+	if not host and OS.get_environment("YG_TEST_LOOT") == "1":
+		# Finish the visual effect before the server removes the replicated mob.
+		for mob in enemies.get_children():
+			mob.DeathDissolveDuration = 0.1
+		enemies.child_entered_tree.connect(func(mob): mob.DeathDissolveDuration = 0.1)
+		world.get_node("EnemySpawner").despawned.connect(func(mob): despawned.append(mob.name))
 	await generator.terrain_generated
 	assert(world.get_node("CaveManager").LargeCaves, "Cave size must survive join and reload")
 	if OS.get_environment("YG_TEST_RESPAWN") == "1":
@@ -76,6 +86,7 @@ func _run() -> void:
 		world.get_node("InventoryService").Send("collect_smelt", owner_player, "res://inventory/recipes/smelting/iron_ingot.tres", 1, str(furnace.get_path()), -1, -1)
 		assert(owner_player.CountInInventory(preload("res://inventory/items/iron_ingot.tres")) == 1)
 		world.RequestSaveWorld()
+		owner_player.get_node("GameConsole/%CommandInput").text_submitted.emit("attribute add me defense 5")
 		print("HOST READY")
 	var deadline := Time.get_ticks_msec() + 20000
 	while players.get_child_count() < 2 or enemies.get_child_count() == 0:
@@ -99,16 +110,21 @@ func _run() -> void:
 	assert(local_player.CountInInventory(preload("res://inventory/items/equips/pickaxe.tres")) == 1)
 	assert(local_player.CountInInventory(preload("res://inventory/items/equips/iron_sword.tres")) == 1)
 	assert(local_player.CountInInventory(preload("res://inventory/items/wood.tres")) == 6)
+	var output := local_player.get_node("GameConsole/%Output") as RichTextLabel
+	assert(output.get_parsed_text().contains("Получено: Топор × 1." if host else "Received: Axe × 1."))
+	local_player.get_node("GameConsole").Close()
 	var body := _tree_body(world)
 	assert(body.is_shape_owner_disabled(body.shape_find_owner(0)))
 	assert(body.get_children().any(func(n): return n is StaticBody3D))
 	assert(get_nodes_in_group("pickups").any(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/wood.tres") and n.Slot.ItemCount in [3, 4]))
 	var guest = players.get_node(str(world.multiplayer.get_peers()[0])) if host else local_player
+	assert(players.get_node("1/AttributesComponent").Defense == 5)
 	var arrows := preload("res://inventory/items/arrow.tres")
 	var wood := preload("res://inventory/items/wood.tres")
 	var stick := preload("res://inventory/items/stick.tres")
 	var flint := preload("res://inventory/items/flint.tres")
 	if host:
+		local_player.get_node("GameConsole/%CommandInput").text_submitted.emit("effect give TestGuest strength 30")
 		assert(guest.get_node("EquipmentComponent").Add(stick, 12) == 0)
 		assert(guest.get_node("EquipmentComponent").Add(flint, 6) == 0)
 		world.get_node("InventoryService").Publish(true)
@@ -123,6 +139,7 @@ func _run() -> void:
 	else:
 		await create_timer(2.0).timeout
 	assert(guest.CountInInventory(arrows) == 24 and guest.CountInInventory(wood) == 6)
+	assert(guest.get_node("AttributesComponent").Strength == 20)
 	assert(guest.CountInInventory(stick) == 0 and guest.CountInInventory(flint) == 0)
 	print("PEER CRAFT OK: ", args[0])
 	assert(world.get_node("Buildings/Building_1").is_processing(), "Late join should replicate active smelting")
@@ -135,9 +152,12 @@ func _run() -> void:
 			var skeleton = enemies.get_child(0)
 			skeleton.get_node("EquipmentComponent").LootTable.entries[0].chance = 100.0
 			skeleton.get_node("HealthComponent").TakeDamage(10000, 0)
-		await create_timer(1.0).timeout
+		await create_timer(2.5).timeout
 		var potions := get_nodes_in_group("pickups").filter(func(n): return n.Slot and n.Slot.Item == preload("res://inventory/items/regeneration_potion.tres"))
 		assert(potions.size() == 1 and potions[0].Slot.ItemCount == 1)
+		if not host:
+			assert(despawned.size() == 1, "EnemySpawner must remove the dead mob exactly once")
+			assert(not enemies.has_node(NodePath(despawned[0])))
 		print("PEER LOOT OK: ", args[0])
 	print("PEER OK: ", args[0])
 	if host:
@@ -157,7 +177,7 @@ func _check_branch(world, guest, host: bool) -> void:
 		guest.global_position = batch.to_global(pose.origin) + Vector3.UP
 		await create_timer(0.5).timeout
 		var buttons = guest.get_node("UI/InteractKeys")
-		assert(buttons.visible and buttons.get_child(0).text == stick.DisplayName + "  [E]")
+		assert(buttons.visible and buttons.get_child(0).text == tr(stick.DisplayName) + "  [E]")
 		var controller = guest.get_node("InteractionController")
 		controller.Interact()
 		controller.Interact()
@@ -186,6 +206,7 @@ func _check_branch(world, guest, host: bool) -> void:
 
 func _give_tools(player) -> void:
 	assert(player.CountInInventory(preload("res://inventory/items/equips/axe.tres")) == 0)
+	player.get_node("GameConsole").Open()
 	var input := player.get_node("GameConsole").find_children("*", "LineEdit", true, false)[0] as LineEdit
 	input.text_submitted.emit("give axe")
 	input.text_submitted.emit("give pickaxe")
@@ -232,7 +253,11 @@ func _check_respawn(world, players, host: bool) -> void:
 		assert(not local.AwaitingRespawn and other.AwaitingRespawn)
 		assert(not camera.top_level and not other.has_node("DeathScreen"))
 		var save = JSON.parse_string(FileAccess.get_file_as_string("user://worlds/slot_1/world.json"))
-		assert(save.PlayerPositions.size() == 2 and save.Entities.any(func(e): return e.ParentPath == "LootChests"))
+		assert(save.Entities.any(func(e): return e.ParentPath == "LootChests"))
+		for nickname in ["TestHost", "TestGuest"]:
+			var path := "user://worlds/slot_1/players/%s.json" % nickname.to_upper().sha256_text().to_upper()
+			var data: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+			assert(data.Nickname == nickname and data.Position.has("X"))
 		local.global_position.y = -249.99
 		world._PhysicsProcess(0.016)
 		assert(not local.AwaitingRespawn)
@@ -242,7 +267,7 @@ func _check_respawn(world, players, host: bool) -> void:
 	var veil = local.get_node("DeathScreen/Veil")
 	var counter = veil.get_node("Countdown")
 	assert(camera.top_level and not counter.visible and not local.is_physics_processing())
-	assert(veil.get_node("Title").text == "Вы обрели спокойствие")
+	assert(veil.get_node("Title").text == "DEATH")
 	assert(absf(veil.get_node("Title").get_rect().get_center().y / veil.size.y - 0.46) < 0.02)
 	var initial_fade := _dissolve(model)
 	await create_timer(0.65).timeout

@@ -88,6 +88,12 @@ func _run() -> void:
 	print("Autosave main thread (us): ", Time.get_ticks_usec() - start)
 	await _wait_for_save(initial)
 	assert(_saved().Buildings.size() == 1)
+	var saved := _saved()
+	assert(not saved.has("PlayerInventories") and not saved.has("PlayerPositions"))
+	assert(not saved.Inventories.any(func(inv): return inv.Path.begins_with("Players/")))
+	var path := "user://worlds/slot_1/players/%s.json" % "AUTOTESTER".sha256_text().to_upper()
+	var player: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+	assert(player.Nickname == "AutoTester" and player.Position.has("X") and player.has("Slots"))
 	var first: String = _saved().LastSavedUtc
 	toggle.button_pressed = false
 	assert(not minutes.is_visible_in_tree())

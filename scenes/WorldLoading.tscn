@@ -46,12 +46,12 @@ theme_override_constants/separation = 18
 [node name="Title" type="Label" parent="Center/Panel/Content" unique_id=82316487]
 layout_mode = 2
 theme_override_font_sizes/font_size = 26
-text = "Создание мира"
+text = "LOADING_WORLD"
 horizontal_alignment = 1
 
 [node name="Status" type="Label" parent="Center/Panel/Content" unique_id=2062162292]
 layout_mode = 2
-text = "Подготовка..."
+text = "PREPARING"
 horizontal_alignment = 1
 
 [node name="Progress" type="ProgressBar" parent="Center/Panel/Content" unique_id=526505072]

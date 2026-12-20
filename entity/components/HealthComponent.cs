@@ -27,12 +27,25 @@ public partial class HealthComponent : Node
         CurrentHealth = MaxHealth;
     }
 
+    internal void SetMaximum(float maximum, bool initialize = false)
+    {
+        if (!initialize && MaxHealth == maximum) return;
+        MaxHealth = maximum;
+        CurrentHealth = initialize ? maximum : Mathf.Min(CurrentHealth, maximum);
+        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+    }
+
     public bool TakeDamage(float amount, ToolType sourceToolType = ToolType.None)
     {
-        if (CurrentHealth <= 0 ||
-            (RequiredToolType != ToolType.None && sourceToolType != RequiredToolType))
+        if (RequiredToolType != ToolType.None && sourceToolType != RequiredToolType)
             return false;
+        float defense = (GetParent() as AnimatedEntity)?.Attributes?.Defense ?? 0;
+        return TakeDirectDamage(amount * (20f / (20f + defense)));
+    }
 
+    internal bool TakeDirectDamage(float amount)
+    {
+        if (CurrentHealth <= 0 || amount <= 0) return false;
         CurrentHealth = Mathf.Max(CurrentHealth - amount, 0);
         EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
 

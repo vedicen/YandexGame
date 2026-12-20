@@ -15,7 +15,7 @@ public partial class InventoryGrid : VBoxContainer
     public override void _Ready()
     {
         int slotEnd = Inventory.ItemSlotEnd;
-        GetNode<Label>("Title").Text = $"{Title} • {slotEnd - FirstSlotIndex} слотов";
+        GetNode<Label>("Title").Text = L10n.Format("GRID_SLOTS", Title, slotEnd - FirstSlotIndex);
 
         GridContainer slots = GetNode<GridContainer>("Slots");
         slots.Columns = Columns;

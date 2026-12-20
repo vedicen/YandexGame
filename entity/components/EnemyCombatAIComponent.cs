@@ -14,7 +14,7 @@ public partial class EnemyCombatAIComponent : Node
         Shooting
     }
 
-    [Export] public float MoveSpeed { get; set; } = 3.5f;
+    private float MoveSpeed => _owner.Attributes.MoveSpeed;
     [Export] public float MeleeAttackRange { get; set; } = 1.6f;
     [Export] public float BowMinRange { get; set; } = 10.0f;
     [Export] public float BowMaxRange { get; set; } = 20.0f;
@@ -105,8 +105,7 @@ public partial class EnemyCombatAIComponent : Node
         if (!string.IsNullOrEmpty(_owner.ReplicatedAttack) || _attackCooldown > 0.0)
             return;
 
-        _owner.PlayAttack1();
-        _attackCooldown = AttackCooldown;
+		_owner.PlayAttack1();
     }
 
     private void ProcessRangedCombat(

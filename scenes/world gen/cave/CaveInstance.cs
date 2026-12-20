@@ -248,7 +248,6 @@ public partial class CaveInstance
     // Every terrain triangle over the swept bounds must clear the ceiling.
     private bool HasCover(Vector3 min, Vector3 max)
     {
-        if (min.X < -4095 || min.Z < -4095 || max.X > 4094 || max.Z > 4094) return false;
         for (int x = Mathf.FloorToInt(min.X); x <= Mathf.CeilToInt(max.X); x++)
         for (int z = Mathf.FloorToInt(min.Z); z <= Mathf.CeilToInt(max.Z); z++)
         {

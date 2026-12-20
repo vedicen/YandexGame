@@ -62,7 +62,7 @@ theme_override_constants/separation = 16
 [node name="Title" type="Label" parent="Center/Panel/Margin/Content" unique_id=357377914]
 layout_mode = 2
 theme_override_font_sizes/font_size = 32
-text = "Настройки"
+text = "SETTINGS"
 horizontal_alignment = 1
 
 [node name="Tabs" type="TabContainer" parent="Center/Panel/Margin/Content" unique_id=220150684]
@@ -83,7 +83,7 @@ layout_mode = 2
 [node name="RendererLabel" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика/RendererRow" unique_id=107225027]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Графический API"
+text = "RENDER_API"
 
 [node name="RendererOption" type="OptionButton" parent="Center/Panel/Margin/Content/Tabs/Графика/RendererRow" unique_id=1227986695]
 custom_minimum_size = Vector2(390, 40)
@@ -97,7 +97,7 @@ autowrap_mode = 3
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
 disabled = true
-text = "Перезапустить игру"
+text = "RESTART"
 
 [node name="DrawDistanceRow" type="HBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Графика" unique_id=1193731110]
 layout_mode = 2
@@ -105,7 +105,7 @@ layout_mode = 2
 [node name="DrawDistanceLabel" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика/DrawDistanceRow" unique_id=779663135]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Радиус прорисовки (чанки)"
+text = "DRAW_DISTANCE"
 
 [node name="DrawDistanceValue" type="Label" parent="Center/Panel/Margin/Content/Tabs/Графика/DrawDistanceRow" unique_id=1803765607]
 custom_minimum_size = Vector2(48, 0)
@@ -122,7 +122,7 @@ value = 1.0
 [node name="Fog" type="CheckButton" parent="Center/Panel/Margin/Content/Tabs/Графика"]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-text = "Туман"
+text = "FOG"
 
 [node name="Игра" type="VBoxContainer" parent="Center/Panel/Margin/Content/Tabs" unique_id=1972774394]
 visible = false
@@ -130,10 +130,33 @@ layout_mode = 2
 theme_override_constants/separation = 14
 metadata/_tab_index = 1
 
+[node name="LanguageRow" type="HBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Игра"]
+layout_mode = 2
+
+[node name="Label" type="Label" parent="Center/Panel/Margin/Content/Tabs/Игра/LanguageRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "LANGUAGE"
+
+[node name="Language" type="OptionButton" parent="Center/Panel/Margin/Content/Tabs/Игра/LanguageRow"]
+custom_minimum_size = Vector2(220, 40)
+layout_mode = 2
+item_count = 2
+selected = 0
+popup/item_0/text = "Русский"
+popup/item_0/id = 0
+popup/item_1/text = "English"
+popup/item_1/id = 1
+
+[node name="LanguageError" type="Label" parent="Center/Panel/Margin/Content/Tabs/Игра"]
+visible = false
+layout_mode = 2
+text = "LANGUAGE_ERROR"
+
 [node name="Autosave" type="CheckButton" parent="Center/Panel/Margin/Content/Tabs/Игра" unique_id=965404743]
 custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
-text = "Автосохранение"
+text = "AUTOSAVE"
 
 [node name="IntervalRow" type="HBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Игра" unique_id=2059635392]
 layout_mode = 2
@@ -141,16 +164,16 @@ layout_mode = 2
 [node name="Label" type="Label" parent="Center/Panel/Margin/Content/Tabs/Игра/IntervalRow" unique_id=742634856]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Интервал автосохранения"
+text = "INTERVAL"
 
 [node name="Minutes" type="SpinBox" parent="Center/Panel/Margin/Content/Tabs/Игра/IntervalRow" unique_id=255279486]
 custom_minimum_size = Vector2(150, 40)
 layout_mode = 2
 min_value = 1.0
 value = 1.0
-suffix = "мин"
+suffix = "MINUTES"
 
 [node name="BackButton" type="Button" parent="Center/Panel/Margin/Content" unique_id=1915194611]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2
-text = "Назад"
+text = "BACK"

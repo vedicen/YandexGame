@@ -2,6 +2,38 @@ using Godot;
 
 public partial class AnimatedEntity : Entity
 {
+	private const float SafeFallSpeed = 8f;
+
+	protected override void MoveEntity()
+	{
+		float fallSpeed = -Velocity.Y;
+		bool airborne = !IsOnFloor();
+		base.MoveEntity();
+		if (!airborne || fallSpeed <= SafeFallSpeed || !IsOnFloor() || !IsMultiplayerAuthority())
+			return;
+
+		if (Multiplayer.IsServer())
+			ApplyFallDamage(fallSpeed);
+		else if (this is Player)
+			RpcId(1, nameof(ReportLanding), fallSpeed);
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReportLanding(float fallSpeed)
+	{
+		if (Multiplayer.IsServer() && this is Player && Multiplayer.GetRemoteSenderId() == GetMultiplayerAuthority())
+			ApplyFallDamage(fallSpeed);
+	}
+
+	internal void ApplyFallDamage(float fallSpeed)
+	{
+		if (fallSpeed <= SafeFallSpeed || !float.IsFinite(fallSpeed) || Attributes == null || !Multiplayer.IsServer())
+			return;
+
+		float excess = fallSpeed - SafeFallSpeed;
+		Health.TakeDirectDamage(Attributes.FallDamageMultiplier * excess * excess);
+	}
+
 	[Export] public float DeathDissolveDuration { get; set; } = 1.5f;
 	[Export(PropertyHint.Range, "0,5,0.1")] public float DeathSinkDepth { get; set; } = 2f;
 	[ExportGroup("Hitboxes")]
@@ -123,6 +155,10 @@ public partial class AnimatedEntity : Entity
 		SetProcess(false);
 		PlayDeathAnimation();
 		PlayDeathDissolve();
+		// EnemySpawner removes replicas when the server despawns the mob.
+		if (!IsMultiplayerAuthority() && GetTree().CurrentScene is NetworkManager world &&
+			GetParent() == world.EnemiesContainer)
+			return;
 		_dissolveTween.TweenCallback(Callable.From(QueueFree));
 	}
 
@@ -148,6 +184,12 @@ public partial class AnimatedEntity : Entity
 	{
 		if (Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
 			Rpc(nameof(ReceiveReplicatedHealth), currentHealth);
+	}
+
+	private void SyncAttributes()
+	{
+		if (GetTree().CurrentScene is NetworkManager world && Multiplayer.IsServer())
+			world.SyncAttributes(this);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]

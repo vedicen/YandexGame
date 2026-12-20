@@ -12,6 +12,6 @@ Item = ExtResource("3_1drp1")
 [resource]
 script = ExtResource("4_f04lj")
 Category = null
-DisplayName = "Каменный столб"
+DisplayName = "BUILD_PILLAR"
 BuildingScene = ExtResource("1_aox22")
 Costs = [SubResource("StoneCost")]

@@ -5,8 +5,10 @@ public enum Rarity { Common, Rare, Epic, Mythic, Legendary }
 [GlobalClass]
 public partial class Item : Resource
 {
-    [Export] public string DisplayName { get; set; } = "Предмет";
+    [Export] public string DisplayName { get; set; } = "ITEM";
     [Export(PropertyHint.MultilineText)] public string Description { get; set; } = "";
+    public string LocalizedName => L10n.Text(DisplayName);
+    public string LocalizedDescription => L10n.Text(Description);
     [Export] public PackedScene Model { get; set; }
     [Export(PropertyHint.Range, "1,999")] public int MaxStackSize { get; set; } = 20;
     [Export(PropertyHint.Range, "0,1000,0.1")] public float Weight { get; set; }
