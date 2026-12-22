@@ -1,0 +1,10 @@
+[gd_resource type="Resource" script_class="LightingProfile" format=3 uid="uid://ddsnhq42ogs5h"]
+
+[ext_resource type="Script" uid="uid://bkj3e6c2ew60s" path="res://scenes/lighting/LightingProfile.cs" id="1"]
+
+[resource]
+script = ExtResource("1")
+SunColor = Color(0.7, 0.78, 1, 1)
+SunEnergy = 0.0
+SkyTop = Color(0.03, 0.05, 0.11, 1)
+Horizon = Color(0.1, 0.14, 0.23, 1)

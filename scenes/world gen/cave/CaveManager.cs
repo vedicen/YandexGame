@@ -1131,7 +1131,12 @@ public partial class CaveInstance : Node3D
 		while (_chunks.TryDequeue(out var chunk))
 		{
 			var key = chunk.Key;
-			var node = new MeshInstance3D { Name = $"Chunk_{key.X}_{key.Y}_{key.Z}_{chunk.Part}" };
+			var node = new MeshInstance3D
+			{
+				Name = $"Chunk_{key.X}_{key.Y}_{key.Z}_{chunk.Part}",
+				// Tunnel ceilings are single surfaces with their normals facing inward.
+				CastShadow = GeometryInstance3D.ShadowCastingSetting.DoubleSided
+			};
 			if (chunk.Vertices.Length > 0)
 			{
 				using var arrays = new Godot.Collections.Array();

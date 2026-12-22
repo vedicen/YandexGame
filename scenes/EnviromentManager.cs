@@ -3,11 +3,16 @@ using Godot;
 public partial class EnviromentManager : Node
 {
 	public const int DayLength = 2400;
-	[Export(PropertyHint.Range, "0,1,0.01")] public float NightAmbientEnergy { get; set; } = 0.18f;
-	[Export] public Color NightAmbientColor { get; set; } = new(0.65f, 0.76f, 1f);
+	[Export] public LightingProfile Morning { get; set; }
+	[Export] public LightingProfile Day { get; set; }
+	[Export] public LightingProfile Evening { get; set; }
+	[Export] public LightingProfile Night { get; set; }
+	[Export(PropertyHint.Range, "0,1,0.01")] public float AmbientEnergy { get; set; } = 0.08f;
+	[Export] public Color AmbientColor { get; set; } = new(0.65f, 0.76f, 1f);
 	public double Seconds { get; private set; } = DayLength / 2;
 	private DirectionalLight3D _sun;
 	private Godot.Environment _sky;
+	private ProceduralSkyMaterial _skyMaterial;
 	private double _syncElapsed;
 	private bool _running;
 
@@ -15,13 +20,17 @@ public partial class EnviromentManager : Node
 	{
 		_sun = GetNode<DirectionalLight3D>("../DirectionalLight3D");
 		_sky = GetNode<WorldEnvironment>("../WorldEnvironment").Environment;
-		_sky.AmbientLightSource = Godot.Environment.AmbientSource.Sky;
-		_sky.AmbientLightColor = NightAmbientColor;
+		_skyMaterial = (ProceduralSkyMaterial)_sky.Sky.SkyMaterial;
+		// Sky radiance and reflections bypass the shadows of roofs and terrain.
+		_sky.AmbientLightSource = Godot.Environment.AmbientSource.Color;
+		_sky.AmbientLightColor = AmbientColor;
+		_sky.AmbientLightEnergy = AmbientEnergy;
+		_sky.AmbientLightSkyContribution = 0f;
+		_sky.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
 		_sky.FogMode = Godot.Environment.FogModeEnum.Depth;
 		_sky.FogDensity = 1f;
 		_sky.FogSkyAffect = 0f;
-		if (_sky.Sky?.SkyMaterial is ProceduralSkyMaterial material)
-			_sky.FogLightColor = material.SkyHorizonColor;
+		UpdateLighting();
 		SetFogEnabled(GraphicsSettings.FogEnabled);
 		GraphicsSettings.FogChanged += SetFogEnabled;
 	}
@@ -73,13 +82,28 @@ public partial class EnviromentManager : Node
 
 	private void UpdateLighting()
 	{
-		float angle = Mathf.Tau * ((float)Seconds / DayLength - 0.25f);
-		float light = Mathf.SmoothStep(-0.15f, 0.35f, Mathf.Sin(angle));
+		float time = (float)Seconds;
+		float angle = Mathf.Tau * (time / DayLength - 0.25f);
 		_sun.Rotation = new Vector3(-angle, -0.5f, 0);
-		_sun.LightEnergy = light;
-		_sky.BackgroundEnergyMultiplier = Mathf.Lerp(0.06f, 1f, light);
-		_sky.FogLightEnergy = _sky.BackgroundEnergyMultiplier;
-		_sky.AmbientLightSkyContribution = light;
-		_sky.AmbientLightEnergy = Mathf.Lerp(NightAmbientEnergy, 1f, light);
+		// Hold midday and midnight steady. Sunrise and sunset are at 600 and 1800.
+		(LightingProfile from, LightingProfile to, float blend) = time switch
+		{
+			< 675 => (Night, Morning, Mathf.SmoothStep(450, 675, time)),
+			< 1200 => (Morning, Day, Mathf.SmoothStep(675, 900, time)),
+			< 1725 => (Day, Evening, Mathf.SmoothStep(1500, 1725, time)),
+			_ => (Evening, Night, Mathf.SmoothStep(1725, 1950, time))
+		};
+		_sun.LightColor = from.SunColor.Lerp(to.SunColor, blend);
+		// Do not shine through the ground when the sun is below the horizon.
+		_sun.LightEnergy = Mathf.Lerp(from.SunEnergy, to.SunEnergy, blend)
+			* Mathf.SmoothStep(0f, 0.15f, Mathf.Sin(angle));
+		var horizon = from.Horizon.Lerp(to.Horizon, blend);
+		_skyMaterial.SkyTopColor = from.SkyTop.Lerp(to.SkyTop, blend);
+		_skyMaterial.SkyHorizonColor = horizon;
+		_skyMaterial.GroundHorizonColor = horizon;
+		_skyMaterial.GroundBottomColor = horizon;
+		_sky.BackgroundEnergyMultiplier = Mathf.Lerp(from.SkyEnergy, to.SkyEnergy, blend);
+		_sky.FogLightColor = horizon;
+		_sky.FogLightEnergy = Mathf.Lerp(from.FogEnergy, to.FogEnergy, blend);
 	}
 }
