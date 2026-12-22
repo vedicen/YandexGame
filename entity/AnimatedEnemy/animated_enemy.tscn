@@ -13,7 +13,6 @@ radius = 15.0
 
 [node name="AnimatedEnemy" unique_id=757652966 instance=ExtResource("0_entity")]
 script = ExtResource("1_script")
-Race = 1
 Skills = Array[int]([])
 ModelScene = ExtResource("3_imrdp")
 
@@ -22,7 +21,6 @@ script = ExtResource("8_ai")
 DetectionArea = NodePath("../DetectionArea")
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
-DropOnDeath = 4
 EquippedWeapon = ExtResource("4_nlck5")
 
 [node name="AttributesComponent" parent="." index="4" unique_id=850477259]

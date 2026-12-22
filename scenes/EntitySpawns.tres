@@ -3,6 +3,7 @@
 [ext_resource type="Script" uid="uid://badbvudam1v8i" path="res://scenes/EntitySpawnTable.cs" id="1_table"]
 [ext_resource type="Script" uid="uid://claku8l2q0rhh" path="res://scenes/EntitySpawnRule.cs" id="2_rule"]
 [ext_resource type="PackedScene" uid="uid://dq2lah44pfx1o" path="res://entity/AnimatedEnemy/Enemys/Buvol/buvol.tscn" id="3_cbp4v"]
+[ext_resource type="PackedScene" uid="uid://d3k8peq6plaus" path="res://entity/AnimatedEnemy/Enemys/Goblin/enemy_goblin.tscn" id="4_iq315"]
 [ext_resource type="PackedScene" uid="uid://cy3gqhpnhp0mf" path="res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn" id="4_skeleton"]
 
 [sub_resource type="Resource" id="Spawn_skeleton"]
@@ -19,6 +20,12 @@ Scene = ExtResource("3_cbp4v")
 Biomes = 1
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
+[sub_resource type="Resource" id="Resource_qnxdt"]
+script = ExtResource("2_rule")
+Scene = ExtResource("4_iq315")
+AllBiomes = true
+metadata/_custom_type_script = "uid://claku8l2q0rhh"
+
 [resource]
 script = ExtResource("1_table")
-Rules = Array[ExtResource("2_rule")]([SubResource("Spawn_skeleton"), SubResource("Resource_3be46")])
+Rules = Array[ExtResource("2_rule")]([SubResource("Spawn_skeleton"), SubResource("Resource_3be46"), SubResource("Resource_qnxdt")])

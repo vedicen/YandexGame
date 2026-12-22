@@ -19,7 +19,7 @@ public partial class EnemyAIComponent : Node
     [Export] public int RepairPriority { get; set; } = 5;
 
     private readonly record struct Candidate(Entity Target, TaskData.TaskTypes Type,
-        int Priority, float DistanceSquared, TaskData Work)
+        int Priority, bool IsAttacker, float DistanceSquared, TaskData Work)
     {
         // Preserve the original Kill → Collect → Loot order on exact ties.
         private int TieOrder => Type switch
@@ -32,6 +32,7 @@ public partial class EnemyAIComponent : Node
         public bool IsBetterThan(Candidate other)
         {
             if (Priority != other.Priority) return Priority > other.Priority;
+            if (IsAttacker != other.IsAttacker) return IsAttacker;
             if (DistanceSquared != other.DistanceSquared) return DistanceSquared < other.DistanceSquared;
             return TieOrder < other.TieOrder;
         }
@@ -201,11 +202,9 @@ public partial class EnemyAIComponent : Node
 
     internal void OnAttacked(AnimatedEntity attacker)
     {
-        if (!IsServerAuthority() || attacker == _owner ||
-            _combatAI?.Aggression != EnemyCombatAIComponent.AggressionMode.Neutral)
+        if (!IsServerAuthority() || _combatAI?.TryProvoke(attacker) != true)
             return;
 
-        _combatAI.Provoke(attacker);
         if (_activeTask?.Data.Type == TaskData.TaskTypes.Kill && _activeTask.Target != attacker)
             ReleaseActiveTask(completed: false);
         _rescanTimer = 0;
@@ -254,7 +253,8 @@ public partial class EnemyAIComponent : Node
 
             int priority = GetPriority(type);
             if (_activeTask != null && priority <= activePriority) continue;
-            var next = new Candidate(target, type, priority, origin.DistanceSquaredTo(target.GlobalPosition), work);
+            var next = new Candidate(target, type, priority, _combatAI?.IsAttacker(target) == true,
+                origin.DistanceSquaredTo(target.GlobalPosition), work);
             if (best == null || next.IsBetterThan(best.Value)) best = next;
         }
 

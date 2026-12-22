@@ -33,11 +33,10 @@ MouseSensitivity = 0.003
 MinPitch = -80.0
 MaxPitch = 60.0
 DeathScreenScene = ExtResource("20_death")
-Race = 1
+Race = 4
 Skills = Array[int]([])
 ModelScene = ExtResource("8_a2od4")
 IdleAnimationScene = ExtResource("5_vuud8")
-DeathSinkDepth = 2.0
 
 [node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.125, 0)
@@ -110,6 +109,7 @@ VisualHandItemRotationDegrees = Vector3(0, 0, -135)
 VisualHandItemScale = Vector3(0.7, 0.7, 0.7)
 VisualUseItemPosition = Vector3(0.16, 0.05, -0.06)
 VisualUseItemScale = Vector3(0.2, 0.2, 0.2)
+DropOnDeath = 0
 MinSlotsForDeathChest = 1
 
 [node name="AttributesComponent" parent="." index="6" unique_id=850477259]

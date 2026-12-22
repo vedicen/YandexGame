@@ -6,7 +6,9 @@ public partial class EnemyCombatAIComponent : Node
     {
         Peaceful,
         Neutral,
-        KillRaces
+        KillRaces,
+        Angry,
+        ExceptOwnRace
     }
 
     [Export]
@@ -70,13 +72,19 @@ public partial class EnemyCombatAIComponent : Node
     public override void _ValidateProperty(Godot.Collections.Dictionary property)
     {
         if (property["name"].AsString() == nameof(Aggression))
-            property["hint_string"] = "Мирный,Нейтральный,Убивает расы";
+            property["hint_string"] = "Мирный,Нейтральный,Убивает расы,Яростный,Все кроме своей расы";
     }
 
-    internal void Provoke(AnimatedEntity attacker)
+    internal bool TryProvoke(AnimatedEntity attacker)
     {
+        if (Aggression is not (AggressionMode.Neutral or AggressionMode.KillRaces) ||
+            attacker == _owner || !IsInstanceValid(attacker))
+            return false;
         _provokedBy = attacker;
+        return true;
     }
+
+    internal bool IsAttacker(Entity actor) => actor == _provokedBy;
 
     internal void ForgetAttacker(AnimatedEntity actor)
     {
@@ -87,9 +95,11 @@ public partial class EnemyCombatAIComponent : Node
     public bool CanTarget(AnimatedEntity target) =>
         IsInstanceValid(target) && target != _owner && Aggression switch
         {
-            AggressionMode.Neutral => target == _provokedBy,
-            AggressionMode.KillRaces => target.Race != TaskData.Races.None &&
-                                        TargetRaces?.Contains(target.Race) == true,
+            AggressionMode.Neutral => IsAttacker(target),
+            AggressionMode.KillRaces => IsAttacker(target) ||
+                (target.Race != TaskData.Races.None && TargetRaces?.Contains(target.Race) == true),
+            AggressionMode.Angry => true,
+            AggressionMode.ExceptOwnRace => target.Race != _owner.Race,
             _ => false
         };
 
