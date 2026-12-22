@@ -7,8 +7,8 @@ public partial class AnimatedEntity : Entity
 	private const string RuntimeLibraryPrefix = RuntimeLibraryName + "/";
 
 	[ExportGroup("AI")]
-    [Export] public TaskData.Races Race { get; set; } = TaskData.Races.None;
-    [Export] public Godot.Collections.Array<TaskData.Skills> Skills { get; set; } = null;
+	[Export] public TaskData.Races Race { get; set; } = TaskData.Races.None;
+	[Export] public Godot.Collections.Array<TaskData.Skills> Skills { get; set; } = null;
 
 	[ExportGroup("Model")]
 	[Export] public PackedScene ModelScene { get; set; }

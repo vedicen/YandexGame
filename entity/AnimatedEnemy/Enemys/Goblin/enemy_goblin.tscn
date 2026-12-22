@@ -17,6 +17,7 @@ RunAnimationScene = ExtResource("3_qnxdt")
 RunWithSwordAnimationScene = ExtResource("4_qnxdt")
 Attack1AnimationScene = ExtResource("4_eg82d")
 Attack2AnimationScene = ExtResource("4_eg82d")
+dispawn = 2
 
 [node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
 Aggression = 2

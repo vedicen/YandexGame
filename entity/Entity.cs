@@ -5,7 +5,49 @@ public partial class Entity : CharacterBody3D
 {
 	public HealthComponent Health { get; private set; }
 	[Export] public bool ApplyGravity = true;
-	[Export] public bool can_dispawn = false;
+	public enum Dispawn
+	{
+		Cant = 0,
+		TimeAndDistance = 1,
+		IfHasNotCollected = 2
+	}
+
+	private Dispawn _dispawn;
+	[Export] public Dispawn dispawn
+	{
+		get => _dispawn;
+		set
+		{
+			if (_dispawn != value) _secondsAway = 0;
+			_dispawn = value;
+		}
+	}
+	private const double DespawnDelay = 180;
+	private double _secondsAway;
+
+	internal void UpdateDespawn(bool nearby, double seconds)
+	{
+		if (nearby || dispawn == Dispawn.Cant)
+		{
+			_secondsAway = 0;
+			return;
+		}
+
+		_secondsAway += seconds;
+		if (_secondsAway < DespawnDelay) return;
+		if (dispawn == Dispawn.IfHasNotCollected)
+		{
+			// EquipmentComponent stores the held item, backpack and armor in one array.
+			foreach (var child in GetChildren())
+			{
+				if (child is not InventoryComponent inventory) continue;
+				foreach (var stack in inventory.Slots)
+					if (stack is { Item: not null, ItemCount: > 0, Collected: > 0 }) return;
+			}
+		}
+		QueueFree();
+	}
+
 	private string _displayName = "";
 	[Export]
 	public string DisplayName

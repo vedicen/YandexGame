@@ -15,6 +15,7 @@ radius = 15.0
 script = ExtResource("1_script")
 Skills = Array[int]([])
 ModelScene = ExtResource("3_imrdp")
+dispawn = 2
 
 [node name="EnemyAIComponent" type="Node" parent="." index="1" unique_id=1704726324 node_paths=PackedStringArray("DetectionArea")]
 script = ExtResource("8_ai")

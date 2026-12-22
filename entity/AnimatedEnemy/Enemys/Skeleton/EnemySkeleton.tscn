@@ -23,7 +23,7 @@ Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("3_model")
 DeathSinkDepth = 2.0
-can_dispawn = true
+dispawn = 2
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
 VisualHandItemPosition = null

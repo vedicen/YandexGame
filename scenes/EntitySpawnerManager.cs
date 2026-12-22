@@ -79,7 +79,7 @@ public partial class EntitySpawnerManager : Node
         var world = WorldSaveStore.ActiveWorld;
         int radius = world.SimulationDistance;
         var players = GetPlayerPositions();
-        DespawnDistantEntities(players, radius + 100);
+        DespawnDistantEntities(players, radius + 100, 1);
 
         if (!world.Rules.AllowMobSpawning ||
             SpawnTable == null || SpawnTable.Rules.Count == 0 || _spawnElapsed < SpawnInterval) return;
@@ -98,12 +98,13 @@ public partial class EntitySpawnerManager : Node
         return count == positions.Length ? positions : positions[..count];
     }
 
-    private void DespawnDistantEntities(Vector3[] players, float distance)
+    internal void DespawnDistantEntities(Vector3[] players, float distance, double elapsed)
     {
         float keepSquared = distance * distance;
         foreach (var node in GetTree().GetNodesInGroup("entities"))
         {
-            if (node is not Entity { can_dispawn: true } entity || entity is Player) continue;
+            if (node is not Entity entity || entity is Player || entity.dispawn == Entity.Dispawn.Cant ||
+                entity.IsQueuedForDeletion()) continue;
             var position = entity.GlobalPosition;
             bool nearby = false;
             foreach (var player in players)
@@ -112,7 +113,7 @@ public partial class EntitySpawnerManager : Node
                 nearby = true;
                 break;
             }
-            if (!nearby) entity.QueueFree();
+            entity.UpdateDespawn(nearby, elapsed);
         }
     }
 

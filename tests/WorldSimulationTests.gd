@@ -140,6 +140,33 @@ func _check_spawn(world, manager) -> void:
 		assert(absf(body.global_position.y - capsule.height / 2.0 - ground) < 0.01,
 			"Every skeleton must stay on the heightmap without a collider.")
 		assert(is_zero_approx(body.velocity.y))
+	_check_despawn(manager, enemies)
+
+
+func _check_despawn(manager, enemies: Node3D) -> void:
+	var mobs := enemies.get_children()
+	var far := PackedVector3Array([Vector3(5000, 0, 5000)])
+	mobs[0].dispawn = 0 # Cant
+	mobs[1].dispawn = 1 # TimeAndDistance
+	var helmet = preload("res://inventory/items/equips/bronze_helmet.tres")
+	for i in [1, 2, 3]:
+		var bag = mobs[i].get_node("EquipmentComponent")
+		assert(bag.AddCollected(helmet, 1) == 0)
+		if i == 3:
+			var slot: int = bag.Slots.find_custom(func(stack): return stack != null and stack.Item == helmet)
+			assert(slot >= 1)
+			bag.Slots[bag.GetArmorSlotIndex(0)] = bag.Slots[slot]
+			bag.Slots[slot] = null
+	manager.DespawnDistantEntities(far, 200, 179)
+	manager.DespawnDistantEntities(PackedVector3Array([far[0], mobs[1].global_position]), 200, 1)
+	manager.DespawnDistantEntities(far, 200, 179)
+	assert(not mobs.any(func(mob): return mob.is_queued_for_deletion()), "Nearby player must reset timer")
+	manager.DespawnDistantEntities(far, 200, 1)
+	assert(not mobs[0].is_queued_for_deletion())
+	assert(mobs[1].is_queued_for_deletion(), "TimeAndDistance ignores loot")
+	assert(not mobs[2].is_queued_for_deletion(), "Collected inventory must protect mob")
+	assert(not mobs[3].is_queued_for_deletion(), "Equipped loot must protect mob")
+	assert(mobs[4].is_queued_for_deletion(), "Starting gear must not protect mob")
 
 
 func _check_surface(generator) -> void:
