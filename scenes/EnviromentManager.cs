@@ -7,7 +7,7 @@ public partial class EnviromentManager : Node
 	[Export] public LightingProfile Day { get; set; }
 	[Export] public LightingProfile Evening { get; set; }
 	[Export] public LightingProfile Night { get; set; }
-	[Export(PropertyHint.Range, "0,1,0.01")] public float AmbientEnergy { get; set; } = 0.08f;
+	[Export(PropertyHint.Range, "0,1,0.01")] public float AmbientEnergy { get; set; } = 0.16f;
 	[Export] public Color AmbientColor { get; set; } = new(0.65f, 0.76f, 1f);
 	public double Seconds { get; private set; } = DayLength / 2;
 	private DirectionalLight3D _sun;
