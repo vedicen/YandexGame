@@ -84,7 +84,7 @@ public partial class EnemyCombatAIComponent : Node
         return true;
     }
 
-    internal bool IsAttacker(Entity actor) => actor == _provokedBy;
+    internal bool IsAttacker(PhysicsBody3D actor) => actor == _provokedBy;
 
     internal void ForgetAttacker(AnimatedEntity actor)
     {

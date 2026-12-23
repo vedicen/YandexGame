@@ -119,7 +119,11 @@ public partial class WeaponProjectileScene : Entity
                 if (collider.AsGodotObject() is BoneHitbox hitbox)
                     ApplyHit(hitbox);
                 else
+                {
+                    if (collider.AsGodotObject() is BuildingBatch blocks)
+                        blocks.Hit(blocks.FromShape(result["shape"].AsInt32()), _damage, ToolType.None);
                     RemoveFromPeers();
+                }
             }
 
             _lifetime += (float)delta;
@@ -281,14 +285,14 @@ public partial class WeaponProjectileScene : Entity
         if (_resolved)
             return;
 
-        Entity target = hitbox.TargetEntity;
-        if (target == null || target == _attacker || target.Health == null ||
-            target.Health.CurrentHealth <= 0)
+        PhysicsBody3D target = hitbox.TargetEntity;
+        if (target == null || target == _attacker || target.State().Health == null ||
+            target.State().Health.CurrentHealth <= 0)
             return;
         if (_attacker is Player && target is Player && !WorldSaveStore.FriendlyFireEnabled)
             return;
 
-        target.Health.TakeDamageFrom(_attacker, _damage);
+        target.State().Health.TakeDamageFrom(_attacker, _damage);
         InventoryService.Instance?.Publish();
         RemoveFromPeers();
     }

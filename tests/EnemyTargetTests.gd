@@ -9,8 +9,9 @@ func _run() -> void:
 	var world := preload("res://scenes/base_scene.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
-	var actor = preload("res://entity/AnimatedEnemy/Enemys/EnemyGolem.tscn").instantiate()
+	var actor = preload("res://entity/AnimatedEnemy/Enemys/Goblin/enemy_goblin.tscn").instantiate()
 	actor.ApplyGravity = false
+	actor.Skills.append(4) # Gathering
 	world.add_child(actor)
 	var ai = actor.get_node("EnemyAIComponent")
 	ai.set_physics_process(false)
@@ -56,6 +57,6 @@ func _pickup(world: Node, x: float):
 	var pickup = preload("res://entity/interact/PickUp_obj.tscn").instantiate()
 	pickup.position.x = x
 	pickup.AIGatherable = true
-	pickup.ApplyGravity = false
+	pickup.SettleOnSpawn = false
 	world.add_child(pickup)
 	return pickup

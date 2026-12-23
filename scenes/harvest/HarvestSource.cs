@@ -1,11 +1,8 @@
 using Godot;
 
 [GlobalClass]
-public partial class HarvestSource : MeshInstance3D
+public partial class HarvestSource : InstanceSource
 {
-	[ExportGroup("Размещение")]
-	[Export] public bool AlignToTerrain { get; set; }
-
 	[ExportGroup("Добыча")]
 	[Export] public Item Drop { get; set; }
 	[Export(PropertyHint.Range, "1,999")] public int MinDrop { get; set; } = 1;

@@ -244,13 +244,13 @@ func _check_tile(key: Vector2i, tile: Tile) -> void:
 
 
 func _is_solid(body: PhysicsBody3D) -> bool:
+	if body.is_in_group("pickups"):
+		return false
 	if body is StaticBody3D or _buildings.is_ancestor_of(body) or body.is_in_group("navigation_solids"):
 		return true
 	if body is RigidBody3D:
 		return body.freeze or body.sleeping
-	# Non-moving interactables such as placed chests are CharacterBody3D too.
-	return body.is_in_group("entities") and not body.is_in_group("animated_entities") \
-		and not body.is_in_group("pickups") and body.get("ApplyGravity") == false
+	return false
 
 
 func _baked(key: Vector2i, tile: Tile, mesh: NavigationMesh) -> void:

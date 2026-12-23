@@ -10,7 +10,6 @@ size = Vector3(1.2, 1.2, 1.2)
 size = Vector3(1.2, 1.2, 1.2)
 
 [node name="CraftStation" instance=ExtResource("1")]
-ApplyGravity = false
 
 [node name="CollisionShape3D" parent="." index="0"]
 position = Vector3(0, 0.6, 0)

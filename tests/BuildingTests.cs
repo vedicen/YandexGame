@@ -1,0 +1,85 @@
+using Godot;
+using System;
+using System.Linq;
+
+public partial class BuildingTests : Node
+{
+	public override async void _Ready()
+	{
+		try
+		{
+			Check(OS.GetUserDataDir().StartsWith("/tmp/yg-test-", StringComparison.Ordinal), "Use isolated test profile");
+			await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+			var scene = GD.Load<PackedScene>("res://scenes/base_scene.tscn");
+			var world = scene.Instantiate<NetworkManager>();
+			AddChild(world);
+			WorldSaveStore.PrepareNewWorld(1, seed: 1538972647);
+			WorldSaveStore.ConsumeStartupAction();
+			var window = GD.Load<PackedScene>("res://entity/buildings/StoneWindow.tscn");
+			for (int i = 0; i < 6; i++)
+				Check(world.SpawnBuilding(window, Vector3.Right * (i * 3 + 1), 0), "Window placement");
+			var batch = world.Blocks.Instances.First().Batch;
+			Check(batch.FromShape(23).Id == "Building_6", "Window parts mapped to wrong ID");
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			batch.Hit(batch.FromShape(4), 100, ToolType.None);
+			batch.Hit(batch.FromShape(5), 100, ToolType.None);
+			batch.Hit(batch.FromShape(23), 12, ToolType.None);
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			Check(batch.FromShape(4).Id == "Building_6" && batch.FromShape(7).Health == 38, "Compaction or deferred hit");
+			Check(batch.GetParent<MultiMeshInstance3D>().Multimesh.VisibleInstanceCount == 5, "Renderer count");
+			Check(Ray(world, 4) == null && Ray(world, 16)?.Id == "Building_6", "Stale physics after removal");
+			var wall = GD.Load<PackedScene>("res://entity/buildings/StoneWall.tscn");
+			Check(world.SpawnBuilding(wall, new Vector3(-32.1f, 0, 0), 0), "Negative chunk");
+			Check(world.Blocks.TrySnap(new Transform3D(Basis.Identity, new Vector3(-30, 0, 0)),
+				[Vector3.Left], out var delta) && delta.DistanceTo(Vector3.Left * 0.1f) < 0.00001f, $"Cross-boundary snap: {delta}");
+			foreach (string name in new[] { "entity/buildings/stolb", "entity/buildings/platform",
+				"entity/buildings/stayers", "building/blueprints/WoodenHighRoof" })
+				Check(world.SpawnBuilding(GD.Load<PackedScene>($"res://{name}.tscn"),
+					Vector3.Back * (world.Blocks.Instances.Count() * 4), 0.25f), name);
+			Check(WorldSaveStore.SaveWorld(world, null), "Save");
+			world.Free();
+			Check(WorldSaveStore.PrepareSavedWorld(1), "Read");
+			WorldSaveStore.ConsumeStartupAction();
+			world = scene.Instantiate<NetworkManager>();
+			AddChild(world);
+			WorldSaveStore.RestoreWorld(world);
+			var saved = world.CaptureBuildings().ToDictionary(b => b.Name);
+			Check(saved.Count == 10 && !saved.ContainsKey("Building_2") && saved["Building_6"].Health == 38 &&
+				Mathf.IsEqualApprox(saved["Building_11"].RotationY, 0.25f), "Block state round trip");
+			Check(world.SpawnBuilding(wall, Vector3.Zero, 0) && world.Blocks.Contains("Building_12"), "Restored ID counter");
+			var pickup = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn").Instantiate<PickUpObj>();
+			var stone = GD.Load<Item>("res://inventory/items/stone.tres");
+			pickup.Slot = new Stack { Item = stone, ItemCount = 3 };
+			pickup.Position = Vector3.Up * 5;
+			world.AddChild(pickup);
+			for (int i = 0; i < 3; i++) await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			Check(pickup.GlobalPosition.Y is > 2 and < 2.2f && !pickup.IsPhysicsProcessing(), "Pickup landing on wall");
+			var actor = GD.Load<PackedScene>("res://entity/AnimatedEnemy/Enemys/Goblin/enemy_goblin.tscn").Instantiate<AnimatedEnemy>();
+			actor.Position = pickup.Position + Vector3.Right;
+			world.AddChild(actor);
+			var before = InventoryService.CountItem(actor.Inventory, stone);
+			Check(InventoryService.Instance.PickupForEntity(actor, pickup) &&
+				InventoryService.CountItem(actor.Inventory, stone) == before + 3 && !pickup.IsInsideTree(), "NPC pickup");
+			GD.Print("BuildingTests: all checks passed.");
+			GetTree().Quit();
+		}
+		catch (Exception error)
+		{
+			GD.PushError(error.ToString());
+			GetTree().Quit(1);
+		}
+	}
+
+	private static BuildingInstance Ray(NetworkManager world, float x)
+	{
+		using var ray = PhysicsRayQueryParameters3D.Create(new(x, 0.25f, 1), new(x, 0.25f, -1));
+		var hit = world.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+		return hit.Count == 0 ? null : ((BuildingBatch)hit["collider"].AsGodotObject()).FromShape(hit["shape"].AsInt32());
+	}
+
+	private static void Check(bool success, string message)
+	{
+		if (!success) throw new InvalidOperationException(message);
+	}
+}

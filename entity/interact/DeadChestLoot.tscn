@@ -2,7 +2,10 @@
 
 [ext_resource type="PackedScene" uid="uid://cbelhyrwa5v86" path="res://entity/interact/chest.tscn" id="1_chest"]
 
+[ext_resource type="Script" path="res://entity/interact/DeadChestLoot.cs" id="2_loot"]
+
 [node name="DeadChestLoot" unique_id=1784368466 instance=ExtResource("1_chest")]
+script = ExtResource("2_loot")
 DeadLoot = true
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469]

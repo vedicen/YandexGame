@@ -19,7 +19,7 @@ func _run() -> void:
 	var tree := body.shape_owner_get_transform(body.shape_find_owner(0))
 	assert(tree.basis.y.normalized().is_equal_approx(Vector3.UP))
 	tree.origin.y -= tree.basis.y.length() * 2.98
-	var actor = preload("res://entity/AnimatedEnemy/Enemys/EnemyGolem.tscn").instantiate()
+	var actor = preload("res://entity/AnimatedEnemy/Enemys/Goblin/enemy_goblin.tscn").instantiate()
 	actor.ApplyGravity = false
 	actor.position = batch.to_global(tree.origin) + Vector3.RIGHT * 2
 	world.add_child(actor)

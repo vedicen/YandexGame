@@ -18,7 +18,7 @@ public partial class EnemyAIComponent : Node
     [Export] public int LootPriority { get; set; } = 20;
     [Export] public int RepairPriority { get; set; } = 5;
 
-    private readonly record struct Candidate(Entity Target, TaskData.TaskTypes Type,
+    private readonly record struct Candidate(PhysicsBody3D Target, TaskData.TaskTypes Type,
         int Priority, bool IsAttacker, float DistanceSquared, TaskData Work)
     {
         // Preserve the original Kill → Collect → Loot order on exact ties.
@@ -47,7 +47,7 @@ public partial class EnemyAIComponent : Node
     private double _idleTimer;
 
     private readonly List<AITask> _tasks = new();
-    private readonly Dictionary<Entity, ulong> _ignoredUntilMsec = new();
+    private readonly Dictionary<PhysicsBody3D, ulong> _ignoredUntilMsec = new();
 
     public IReadOnlyList<AITask> Tasks => _tasks;
 
@@ -197,7 +197,7 @@ public partial class EnemyAIComponent : Node
     private void OnBodyEntered(Node3D body)
     {
         // Several bodies can enter during a single physics step.
-        if (body is Entity) _rescanTimer = 0;
+        if (body is Entity or StaticEntity) _rescanTimer = 0;
     }
 
     internal void OnAttacked(AnimatedEntity attacker)
@@ -234,7 +234,7 @@ public partial class EnemyAIComponent : Node
         Vector3 origin = _owner.GlobalPosition;
         foreach (var body in DetectionArea.GetOverlappingBodies())
         {
-            if (body is not Entity target || ReferenceEquals(target, _owner) || target.IsQueuedForDeletion())
+            if (body is not PhysicsBody3D target || target.State() == null || ReferenceEquals(target, _owner) || target.IsQueuedForDeletion())
                 continue;
 
             TaskData work = null;
@@ -265,17 +265,17 @@ public partial class EnemyAIComponent : Node
             AssignKillTask((AnimatedEntity)candidate.Target);
             return;
         }
-        candidate.Target.CurrentTaskOwner = _owner;
+        candidate.Target.State().CurrentTaskOwner = _owner;
         candidate.Work.State = TaskData.TaskStates.InProgress;
         SetActiveTask(new AITask(candidate.Target, candidate.Work));
         GameLogger.Info("EnemyAIComponent", $"{_owner.Name} accepted {candidate.Type} task from {candidate.Target.Name}");
     }
 
-    private TaskData AvailableWork(Entity target)
+    private TaskData AvailableWork(PhysicsBody3D target)
     {
         if (target is not (PickUpObj { AIGatherable: true } or Chest) ||
-            target.CurrentTaskOwner != null || IsIgnored(target)) return null;
-        TaskData data = target.GetTask();
+            target.State().CurrentTaskOwner != null || IsIgnored(target)) return null;
+        TaskData data = target.State().GetTask();
         if (data == null || !HasRequiredSkills(data)) return null;
         return target switch
         {
@@ -315,7 +315,7 @@ public partial class EnemyAIComponent : Node
             return;
         _combatAI?.StopCombat();
 
-        Entity target = _activeTask.Target;
+        PhysicsBody3D target = _activeTask.Target;
         TaskData data = _activeTask.Data;
         bool isOwnedTask =
             data.Type == TaskData.TaskTypes.Collect ||
@@ -323,8 +323,8 @@ public partial class EnemyAIComponent : Node
 
         if (IsInstanceValid(target) && isOwnedTask)
         {
-            if (ReferenceEquals(target.CurrentTaskOwner, _owner))
-                target.CurrentTaskOwner = null;
+            if (ReferenceEquals(target.State().CurrentTaskOwner, _owner))
+                target.State().CurrentTaskOwner = null;
 
             data.State = completed
                 ? TaskData.TaskStates.Completed
@@ -337,7 +337,7 @@ public partial class EnemyAIComponent : Node
 
     private void ProcessActiveTask(double delta)
     {
-        Entity target = _activeTask.Target;
+        PhysicsBody3D target = _activeTask.Target;
         bool isKill = _activeTask.Data.Type == TaskData.TaskTypes.Kill;
         if (isKill)
         {
@@ -384,7 +384,7 @@ public partial class EnemyAIComponent : Node
         _owner.PlayRunForEquippedWeapon();
     }
 
-    private void CompleteCollectionTask(Entity target)
+    private void CompleteCollectionTask(PhysicsBody3D target)
     {
         if (target is not PickUpObj pickup)
         {
@@ -416,7 +416,7 @@ public partial class EnemyAIComponent : Node
         GameLogger.Info("EnemyAIComponent", $"{_owner.Name} collected {targetName}");
     }
 
-    private void LootChest(Entity target)
+    private void LootChest(PhysicsBody3D target)
     {
         if (target is not Chest chest || chest.IsInventoryEmpty())
         {
@@ -456,7 +456,7 @@ public partial class EnemyAIComponent : Node
         data.RequiredRace == TaskData.Races.None ||
         (_owner.Race != TaskData.Races.None && data.RequiredRace != _owner.Race);
 
-    private bool IsIgnored(Entity target)
+    private bool IsIgnored(PhysicsBody3D target)
     {
         if (!_ignoredUntilMsec.TryGetValue(target, out ulong until))
             return false;

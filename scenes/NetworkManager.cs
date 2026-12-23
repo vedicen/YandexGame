@@ -12,6 +12,7 @@ public partial class NetworkManager : Node3D
 	[Export] public Node3D EnemiesContainer;
 	[Export] public Node3D SpawnPointsContainer;
 	[Export] public Node3D BuildingsContainer;
+	public BuildingSystem Blocks { get; private set; }
 	[Export] public Node TerrainGenerator;
 	[Export] public MultiplayerSpawner PlayerSpawner;
 
@@ -131,6 +132,8 @@ public partial class NetworkManager : Node3D
 			SpawnPointsContainer = GetNodeOrNull<Node3D>("SpawnPoints");
 		if (BuildingsContainer == null)
 			BuildingsContainer = GetNodeOrNull<Node3D>("Buildings");
+		Blocks = new BuildingSystem { Name = "BuildingSystem" };
+		AddChild(Blocks);
 		if (TerrainGenerator == null)
 			TerrainGenerator = GetNodeOrNull<Node>("TerrainGenerator");
 		if (PlayerSpawner == null)
@@ -168,7 +171,7 @@ public partial class NetworkManager : Node3D
 
 	private void OnNodeAdded(Node node)
 	{
-		if (node is not Entity entity)
+		if (node is not PhysicsBody3D entity || entity.State() == null)
 			return;
 
 		if (entity is Player player)
@@ -234,21 +237,21 @@ public partial class NetworkManager : Node3D
 		if (!Multiplayer.IsServer())
 			return;
 
-		// Entity._Ready registers every subclass, including stationary buildings.
+		// Both static and moving bodies register in the entities group.
 		foreach (Node node in GetTree().GetNodesInGroup("entities"))
 		{
-			if (node is Entity entity)
+			if (node is PhysicsBody3D entity)
 				RegisterEntity(entity);
 		}
 	}
 
-	private void RegisterEntity(Entity entity)
+	private void RegisterEntity(PhysicsBody3D entity)
 	{
 		if (!IsInsideTree() || !Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity) ||
 			!entity.IsInsideTree() || entity.IsQueuedForDeletion())
 			return;
 
-		var health = entity.Health;
+		var health = entity.State()?.Health;
 		if (health == null) return;
 		ulong instanceId = entity.GetInstanceId();
 		if (!_registeredEntities.Add(instanceId)) return;
@@ -264,7 +267,7 @@ public partial class NetworkManager : Node3D
 		entity.TreeExited += Unregister;
 	}
 
-	private void OnEntityDied(Entity entity)
+	private void OnEntityDied(PhysicsBody3D entity)
 	{
 		if (entity is Player || !Multiplayer.IsServer() || !GodotObject.IsInstanceValid(entity))
 			return;

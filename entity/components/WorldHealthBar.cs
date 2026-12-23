@@ -3,7 +3,7 @@ using Godot;
 public partial class WorldHealthBar : Node3D
 {
     private HealthComponent _health;
-    private Entity _entity;
+    private PhysicsBody3D _entity;
     private ProgressBar _bar;
     private Sprite3D _sprite;
     private Label _nameLabel;
@@ -19,7 +19,7 @@ public partial class WorldHealthBar : Node3D
         _sprite.Visible = false;
     }
 
-    public void Bind(HealthComponent health, Entity entity)
+    public void Bind(HealthComponent health, PhysicsBody3D entity)
     {
         _health = health;
         _entity = entity;
@@ -64,9 +64,9 @@ public partial class WorldHealthBar : Node3D
         bool canShowName = _health?.ToDisplayName == true &&
             !isLocalPlayer &&
             _entity != null &&
-            NicknameManager.IsValidNickname(_entity.DisplayName);
+            NicknameManager.IsValidNickname(_entity.State().DisplayName);
 
-        _nameLabel.Text = canShowName ? _entity.DisplayName : "";
+        _nameLabel.Text = canShowName ? _entity.State().DisplayName : "";
         _nameLabel.Visible = canShowName;
         _sprite.Visible = canShowName || (!_health.HideHealthBar && _health.CurrentHealth < _health.MaxHealth);
     }

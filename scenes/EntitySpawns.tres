@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://fsw3tbtke2iw"]
+[gd_resource type="Resource" script_class="EntitySpawnTable" format=3 uid="uid://fsw3tbtke2iw"]
 
 [ext_resource type="Script" uid="uid://badbvudam1v8i" path="res://scenes/EntitySpawnTable.cs" id="1_table"]
 [ext_resource type="Script" uid="uid://claku8l2q0rhh" path="res://scenes/EntitySpawnRule.cs" id="2_rule"]
@@ -23,9 +23,9 @@ metadata/_custom_type_script = "uid://claku8l2q0rhh"
 [sub_resource type="Resource" id="Resource_qnxdt"]
 script = ExtResource("2_rule")
 Scene = ExtResource("4_iq315")
-AllBiomes = true
+Biomes = 2
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
 [resource]
 script = ExtResource("1_table")
-Rules = [SubResource("Spawn_skeleton"), SubResource("Resource_3be46"), SubResource("Resource_qnxdt")]
+Rules = Array[ExtResource("2_rule")]([SubResource("Spawn_skeleton"), SubResource("Resource_3be46"), SubResource("Resource_qnxdt")])

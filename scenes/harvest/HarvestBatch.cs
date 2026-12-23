@@ -2,7 +2,7 @@ using Godot;
 using static HarvestSystem;
 
 // One body per MultiMesh. Shape indices never change: felled owners are disabled.
-public partial class HarvestBatch : StaticBody3D, IHarvestBatch
+public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 {
 	public string Key { get; private set; }
 	internal ToolType RequiredTool { get; private set; }
@@ -13,11 +13,9 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 	internal PackedScene Stump { get; private set; }
 	internal float RegrowthDays { get; private set; }
 	private HarvestSystem _system;
-	protected MultiMesh Instances { get; private set; }
 	private Texture2D _particleTexture;
 	private int[] _attempts;
 	private Transform3D[] _original;
-	private int _parts;
 
 	public void Configure(HarvestSystem system, string key, BaseHarvest source,
 		int[] attempts, Godot.Collections.Array<Transform3D> original, int parts)
@@ -35,12 +33,12 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 		_attempts = attempts;
 		_original = new Transform3D[original.Count];
 		original.CopyTo(_original, 0);
-		_parts = parts;
+		Parts = parts;
 	}
 
 	public override void _Ready()
 	{
-		Instances = GetParent<MultiMeshInstance3D>().Multimesh;
+		base._Ready();
 		_system.Register(this);
 	}
 
@@ -65,7 +63,7 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 
 	internal bool TryHit(long shape, StaticBody3D stump, Tool tool, Vector3 attacker)
 	{
-		int index = stump == null ? (int)shape / _parts : stump.GetMeta("index").AsInt32();
+		int index = stump == null ? SlotForShape(shape) : stump.GetMeta("index").AsInt32();
 		if (index < 0 || index >= _attempts.Length || RequiredTool != tool.ToolKind) return false;
 		// Jolt is flushing contact signals. Change shapes and spawn loot after the flush.
 		CallDeferred(MethodName.ResolveHit, index, stump != null, tool, attacker);
@@ -80,9 +78,8 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 
 	protected bool HitStanding(int shape, ToolType toolKind, float damage, Vector3 attacker)
 	{
-		if (shape < 0 || _parts <= 0) return false;
-		int index = shape / _parts;
-		return index < _attempts.Length &&
+		int index = SlotForShape(shape);
+		return index >= 0 && index < _attempts.Length &&
 			_system.Hit(this, _attempts[index], false, toolKind, damage, attacker);
 	}
 
@@ -92,9 +89,7 @@ public partial class HarvestBatch : StaticBody3D, IHarvestBatch
 		if (index < 0) return;
 		var original = _original[index];
 		bool standing = change.Stage == Stage.Standing;
-		for (int i = 0; i < _parts; i++)
-			ShapeOwnerSetDisabled(ShapeFindOwner(index * _parts + i), !standing);
-		Instances.SetInstanceTransform(index, standing ? original : new Transform3D(default, original.Origin));
+		SetEnabled(index, original, standing);
 		ApplyVisuals(index, original, change.Stage, direction);
 		if (direction != Vector3.Zero)
 			Chips(ParticlePosition(original, change.Stage, direction));

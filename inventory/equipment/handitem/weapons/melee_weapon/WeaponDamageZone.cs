@@ -29,7 +29,7 @@ public partial class WeaponDamageZone : Area3D
     {
         _attacker = attacker;
         _weapon = weapon;
-        CollisionMask = weapon is Tool ? 3u | TreeHarvestBatch.StumpLayer : 2u;
+        CollisionMask = weapon is Tool ? 3u | TreeHarvestBatch.StumpLayer : 3u;
     }
 
     public void BeginSwing()
@@ -78,7 +78,14 @@ public partial class WeaponDamageZone : Area3D
 
     private void OnHarvestContact(Rid rid, Node3D body, long shape, long localShape)
     {
-        if (!_swingActive || _harvested || _weapon is not Tool tool || !IsServerAuthority()) return;
+        if (!_swingActive || _harvested || !IsServerAuthority()) return;
+        if (body is BuildingBatch blocks)
+        {
+            blocks.Hit(blocks.FromShape(shape), _weapon.Damage, (_weapon as Tool)?.ToolKind ?? ToolType.None);
+            _harvested = true;
+            return;
+        }
+        if (_weapon is not Tool tool) return;
         if (body is HarvestBatch batch)
             _harvested = batch.TryHit(shape, null, tool, _attacker.GlobalPosition);
         else if (body is StaticBody3D stump && stump.GetParent() is HarvestBatch parent)
@@ -96,13 +103,13 @@ public partial class WeaponDamageZone : Area3D
         if (area is not BoneHitbox boneHitbox)
             return;
 
-        Entity target = boneHitbox.TargetEntity;
+        PhysicsBody3D target = boneHitbox.TargetEntity;
         if (target == null || target == _attacker)
             return;
         if (_attacker is Player && target is Player && !WorldSaveStore.FriendlyFireEnabled)
             return;
 
-        HealthComponent health = target.Health;
+        HealthComponent health = target.State().Health;
 
         if (health == null || health.CurrentHealth <= 0)
             return;

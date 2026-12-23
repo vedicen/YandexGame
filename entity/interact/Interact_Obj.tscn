@@ -1,16 +1,19 @@
 [gd_scene format=3 uid="uid://dlbkq3q66tapy"]
 
-[ext_resource type="PackedScene" uid="uid://bq7iql7r6fjci" path="res://entity/entity.tscn" id="1_mrvl3"]
 [ext_resource type="Script" uid="uid://b1jycfqoxoccj" path="res://entity/interact/interact_obj.cs" id="2_dw4fg"]
+[sub_resource type="CapsuleShape3D" id="Capsule_body"]
 
 [sub_resource type="SphereShape3D" id="SphereShape3D_5htkn"]
 radius = 2.0
 
-[node name="InteractObj" unique_id=1924824913 node_paths=PackedStringArray("zone_using") instance=ExtResource("1_mrvl3")]
+[node name="InteractObj" unique_id=1924824913 node_paths=PackedStringArray("zone_using") type="StaticBody3D"]
 script = ExtResource("2_dw4fg")
 zone_using = NodePath("zone_using")
 disable_input_on_interact = false
 interaction_name = "INTERACT"
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=772218702]
+shape = SubResource("Capsule_body")
 
 [node name="zone_using" type="Area3D" parent="." index="1" unique_id=1613733364]
 

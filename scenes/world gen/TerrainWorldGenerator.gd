@@ -11,6 +11,8 @@ const ContinentalMap := preload("res://scenes/world gen/ContinentalMap.cs")
 const BiomeMap := preload("res://scenes/world gen/BiomeMap.cs")
 const OceanManager := preload("res://scenes/world gen/OceanManager.cs")
 const HarvestSource := preload("res://scenes/harvest/HarvestSource.cs")
+const InstanceTemplate := preload("res://scenes/InstanceSource.cs")
+const StructureBatch := preload("res://scenes/PhysicalInstanceBatch.cs")
 const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
 const PickupTemplate := preload("res://scenes/harvest/PickupHarvest.cs")
 const PickupBatch := preload("res://scenes/harvest/PickupHarvestBatch.cs")
@@ -646,7 +648,7 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 			var batch := MultiMeshInstance3D.new()
 			# The editor may not know C# inheritance while reloading the .NET assembly.
 			var is_pickup := is_instance_of(source, PickupTemplate)
-			if is_instance_of(source, HarvestSource):
+			if is_instance_of(source, InstanceTemplate):
 				batch.material_override = source.material_override
 				if source.AlignToTerrain or source.transform != Transform3D.IDENTITY:
 					_apply_harvest_pose(multi_mesh, transforms, region_origin, source.transform, source.AlignToTerrain)
@@ -804,7 +806,7 @@ func _add_structure_collisions(batch: MultiMeshInstance3D, shapes: Array[Structu
 		body = source.BatchScript.new()
 		body.call("Configure", get_node("../HarvestSystem"), key, source, attempts, transforms, shapes.size())
 	else:
-		body = StaticBody3D.new()
+		body = StructureBatch.new()
 	body.name = "StructureCollisions"
 	for instance_transform in transforms:
 		for part in shapes:

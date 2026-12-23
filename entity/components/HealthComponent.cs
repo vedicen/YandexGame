@@ -16,8 +16,7 @@ public partial class HealthComponent : Node
         set
         {
             _toDisplayName = value;
-            if (GetParent() is Entity entity)
-                entity.RefreshDisplayName();
+            (GetParent() as PhysicsBody3D)?.State()?.RefreshDisplayName();
         }
     }
     public float CurrentHealth { get; private set; }

@@ -22,17 +22,18 @@ public partial class EnemyLootTests : Node
             var potion = GD.Load<UsableItem>("res://inventory/items/regeneration_potion.tres");
             Check(bag.DropOnDeath == InventoryDeathDropMode.LootTableAndCollected, "Enemy mode");
             var entries = bag.LootTable.Get("entries").AsGodotArray<Resource>();
-            Check(entries.Count == 1 && entries[0].Get("chance").AsDouble() == 30, "Skeleton chance");
+            var bow = GD.Load<Item>("res://inventory/items/equips/bow.tres");
+            Check(entries.Count == 1 && entries[0].Get("chance").AsDouble() == 25, "Skeleton chance");
             int drops = 0;
             for (int i = 0; i < 5000; i++)
             {
                 var loot = bag.RollDeathLoot();
                 if (loot.Count == 0) continue;
-                Check(loot.Count == 1 && loot[0].Item == potion && loot[0].ItemCount == 1, "Starting gear dropped");
+                Check(loot.Count == 1 && loot[0].Item == bow && loot[0].ItemCount == 1, "Starting gear dropped");
                 drops++;
             }
-            GD.Print($"Skeleton potions: {drops}/5000");
-            Check(drops is > 1250 and < 1750, "Unexpected drop frequency");
+            GD.Print($"Skeleton bows: {drops}/5000");
+            Check(drops is > 1000 and < 1500, "Unexpected drop frequency");
 
             var arrows = GD.Load<WeaponProjectile>("res://inventory/items/arrow.tres");
             bag.Add(arrows, 3);
@@ -66,14 +67,14 @@ public partial class EnemyLootTests : Node
             Check(bag.RollDeathLoot().Sum(s => s.ItemCount) == 7, "Collected loot after reload");
             entry.Set("chance", 100.0);
             bag.DropOnDeath = InventoryDeathDropMode.LootTable;
-            Check(bag.RollDeathLoot().Single().Item == potion, "Table only");
+            Check(bag.RollDeathLoot().Single().Item == bow, "Table only");
             bag.DropOnDeath = InventoryDeathDropMode.LootTableAndInventory;
             Check(bag.RollDeathLoot().Sum(s => s.ItemCount) == 11, "Table and full inventory");
             bag.DropOnDeath = InventoryDeathDropMode.LootTableAndCollected;
             skeleton.Health.TakeDamage(10000);
             var items = GetTree().GetNodesInGroup("pickups").OfType<PickUpObj>().Select(p => p.Slot).ToList();
             Check(items.Count == 3 && items.Single(s => s.Item == arrows).ItemCount == 6 &&
-                items.Single(s => s.Item == sword).ItemCount == 1 && items.Single(s => s.Item == potion).ItemCount == 1,
+                items.Single(s => s.Item == sword).ItemCount == 1 && items.Single(s => s.Item == bow).ItemCount == 1,
                 "Death must drop only collected items plus table");
             var player = GD.Load<PackedScene>("res://entity/Player/player.tscn").Instantiate<Player>();
             player.Name = "1";

@@ -3,10 +3,10 @@ using Godot;
 public partial class BoneHitbox : Area3D
 {
     public AnimatedEntity Target { get; private set; }
-    public Entity TargetEntity { get; private set; }
+    public PhysicsBody3D TargetEntity { get; private set; }
     public string BoneName { get; private set; }
 
-    public void Initialize(Entity target, string boneName, float radius)
+    public void Initialize(PhysicsBody3D target, string boneName, float radius)
     {
         TargetEntity = target;
         Target = target as AnimatedEntity;
@@ -14,7 +14,7 @@ public partial class BoneHitbox : Area3D
         ConfigureCollision(new SphereShape3D { Radius = Mathf.Max(radius, 0.001f) });
     }
 
-    public void Initialize(Entity target, string boneName, Shape3D shape, Transform3D transform)
+    public void Initialize(PhysicsBody3D target, string boneName, Shape3D shape, Transform3D transform)
     {
         TargetEntity = target;
         Target = target as AnimatedEntity;

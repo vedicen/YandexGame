@@ -1,6 +1,6 @@
 using Godot;
 
-public partial class interact_obj : Entity
+public partial class interact_obj : StaticEntity
 {
     [Export] public Area3D zone_using;
     [Export] public bool disable_input_on_interact { get; set; } = false;

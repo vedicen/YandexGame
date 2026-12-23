@@ -103,7 +103,7 @@ public partial class EntitySpawnerManager : Node
         float keepSquared = distance * distance;
         foreach (var node in GetTree().GetNodesInGroup("entities"))
         {
-            if (node is not Entity entity || entity is Player || entity.dispawn == Entity.Dispawn.Cant ||
+            if (node is not PhysicsBody3D entity || entity is Player || entity.State() is not { } state || state.dispawn == Entity.Dispawn.Cant ||
                 entity.IsQueuedForDeletion()) continue;
             var position = entity.GlobalPosition;
             bool nearby = false;
@@ -113,7 +113,7 @@ public partial class EntitySpawnerManager : Node
                 nearby = true;
                 break;
             }
-            entity.UpdateDespawn(nearby, elapsed);
+            state.UpdateDespawn(nearby, elapsed);
         }
     }
 

@@ -23,9 +23,8 @@ bottom_radius = 0.3
 height = 0.8
 radial_segments = 5
 
-[node name="CrystalQuest" type="CharacterBody3D" unique_id=877644948]
+[node name="CrystalQuest" type="StaticBody3D" unique_id=877644948]
 script = ExtResource("1_crystal")
-ApplyGravity = false
 Task = SubResource("TaskData_crystal")
 
 [node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=2104022028]

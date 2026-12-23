@@ -376,6 +376,7 @@ public partial class InventoryService : Node
             pickup.Slot = new Stack { Item = stack.Item, ItemCount = remaining };
             GetParent().AddChild(pickup);
             pickup.GlobalPosition = player.GlobalPosition - player.GlobalBasis.Z * 1.2f;
+            GetParent<NetworkManager>()?.PublishPickup(pickup);
             stand.SaleStorage.Slots[i] = null;
         }
         if (changed) stand.SaleStorage.NotifyChanged();

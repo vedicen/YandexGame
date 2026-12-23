@@ -1,7 +1,7 @@
 using Godot;
 using System;
 
-public partial class TaskObj : Entity
+public partial class TaskObj : StaticEntity
 {
 	public enum TaskStates
 	{

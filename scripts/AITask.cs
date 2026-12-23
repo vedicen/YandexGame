@@ -1,10 +1,12 @@
 
+using Godot;
+
 public class AITask
 {
-    public Entity Target { get; }
+    public PhysicsBody3D Target { get; }
     public TaskData Data { get; }
 
-    public AITask(Entity target, TaskData data)
+    public AITask(PhysicsBody3D target, TaskData data)
     {
         Target = target;
         Data = data;

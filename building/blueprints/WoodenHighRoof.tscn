@@ -2,18 +2,18 @@
 
 [ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_x41wr"]
 
-[node name="BaseBuilding" unique_id=1924824913 instance=ExtResource("1_x41wr")]
+[ext_resource type="Material" path="res://matetials/wood_material.tres" id="wood"]
 
-[node name="InventoryComponent" parent="." index="2" unique_id=1914823812]
-MaxSlots = 20
-Slots = []
-MinSlotsForDeathChest = 4
-DropOnDeath = 1
+[sub_resource type="PrismMesh" id="roof"]
+material = ExtResource("wood")
+size = Vector3(2, 1, 2)
 
-[node name="HealthComponent" parent="." index="3" unique_id=1182051469]
-RequiredToolType = 0
-HideHealthBar = false
+[sub_resource type="ConvexPolygonShape3D" id="shape"]
+points = PackedVector3Array(-1, 0, -1, 1, 0, -1, 0, 1, -1, -1, 0, 1, 1, 0, 1, 0, 1, 1)
 
-[node name="Pivot" type="Node3D" parent="." index="5" unique_id=1641156263]
-
-[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1039650940]
+[node name="WoodenHighRoof" unique_id=1924824913 instance=ExtResource("1_x41wr")]
+mesh = SubResource("roof")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
+Shapes = Array[Shape3D]([SubResource("shape")])
+ShapePoses = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)])
+Connections = PackedVector3Array(-1, 0, -1, 1, 0, -1, -1, 0, 1, 1, 0, 1)

@@ -17,7 +17,7 @@ public partial class InventoryComponent : Node
     private static uint _nextLootChestId;
     private static uint _nextLootPickupId;
 
-    private Entity _owner;
+    private PhysicsBody3D _owner;
     private bool _deathDropHandled;
 
     [Export(PropertyHint.Range, "1,100")] public int MaxSlots { get; set; } = 20;
@@ -46,8 +46,8 @@ public partial class InventoryComponent : Node
 
     public override void _ExitTree()
     {
-        if (GodotObject.IsInstanceValid(_owner?.Health))
-            _owner.Health.Died -= DropOnOwnerDeath;
+        if (GodotObject.IsInstanceValid(_owner?.State()?.Health))
+            _owner.State().Health.Died -= DropOnOwnerDeath;
     }
 
     private void ConnectOwnerDeath()
@@ -55,14 +55,14 @@ public partial class InventoryComponent : Node
         Node current = GetParent();
         while (current != null && _owner == null)
         {
-            _owner = current as Entity;
+            _owner = current is Entity or StaticEntity ? (PhysicsBody3D)current : null;
             current = current.GetParent();
         }
 
-        if (_owner?.Health == null)
+        if (_owner?.State()?.Health == null)
             return;
 
-        _owner.Health.Died += DropOnOwnerDeath;
+        _owner.State().Health.Died += DropOnOwnerDeath;
     }
 
     private void DropOnOwnerDeath()

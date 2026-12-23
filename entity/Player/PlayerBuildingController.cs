@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using Godot;
 
 public sealed class PlayerBuildingController
@@ -17,7 +16,8 @@ public sealed class PlayerBuildingController
     private float _snapLockRemaining;
     private bool _snapLocked;
     private bool _snapInputMoved;
-    private readonly HashSet<(ulong GhostAreaId, ulong BuildingAreaId)> _snapOverlaps = new();
+    private BuildingSource _block;
+    private BuildingSystem _blocks;
 
     public bool IsActive => _selectedBuilding != null;
     public Blueprint SelectedBuilding => _selectedBuilding;
@@ -179,7 +179,8 @@ public sealed class PlayerBuildingController
         _snapLocked = false;
         _snapInputMoved = false;
         _snapLockRemaining = 0;
-        _snapOverlaps.Clear();
+        _block = null;
+        _blocks = null;
     }
 
     private bool CreateGhost()
@@ -198,8 +199,28 @@ public sealed class PlayerBuildingController
             return false;
         }
 
-        if (_ghost is Entity ghostEntity)
-            ghostEntity.ApplyGravity = false;
+        if (_ghost is BuildingSource source)
+        {
+            _block = source;
+            _ghost = new Node3D();
+            _ghost.AddChild(source);
+            var pivot = new Node3D { Name = "Pivot" };
+            _ghost.AddChild(pivot);
+            pivot.AddChild(new Marker3D { Name = "StartPoint", Position = source.StartOffset });
+        }
+        else if (_ghost is interact_obj interactive)
+        {
+            // Preview only the model and anchor. A real chest would register
+            // its inventory, health hitbox and interaction area in the world.
+            _ghost = new Node3D();
+            foreach (Node child in interactive.GetChildren())
+            {
+                if (child is not GeometryInstance3D && child.Name != "Pivot") continue;
+                interactive.RemoveChild(child);
+                _ghost.AddChild(child);
+            }
+            interactive.Free();
+        }
         _ghost.Name = "LocalBuildingGhost";
         _ghost.SetPhysicsProcess(false);
         var ghostMaterial = new StandardMaterial3D
@@ -216,6 +237,7 @@ public sealed class PlayerBuildingController
             if (ancestor is NetworkManager manager)
             {
                 worldParent = manager;
+                _blocks = manager.Blocks;
                 break;
             }
         }
@@ -238,59 +260,11 @@ public sealed class PlayerBuildingController
 
     private void TrySnap()
     {
-        Node connectionMarkers = _ghost.GetNodeOrNull("ConnectionMarkers");
-        if (connectionMarkers == null)
+        if (_block == null || _blocks == null ||
+            !_blocks.TrySnap(_ghost.GlobalTransform, _block.Connections, out var offset))
             return;
 
-        Area3D bestGhostArea = null;
-        Area3D bestConnectionArea = null;
-        float bestDistanceSquared = 0.9f * 0.9f;
-        NetworkManager manager = null;
-        for (Node ancestor = _player; ancestor != null; ancestor = ancestor.GetParent())
-        {
-            if (ancestor is NetworkManager networkManager)
-            {
-                manager = networkManager;
-                break;
-            }
-        }
-        if (manager?.BuildingsContainer == null)
-            return;
-
-        foreach (Node markerNode in connectionMarkers.GetChildren())
-        {
-            if (markerNode is not Area3D ghostArea)
-                continue;
-
-            foreach (Node candidate in manager.BuildingsContainer.GetChildren())
-            {
-                if (candidate is not Node3D building || building == _ghost)
-                    continue;
-
-                Node buildingMarkers = building.GetNodeOrNull("ConnectionMarkers");
-                if (buildingMarkers == null)
-                    continue;
-
-                foreach (Node targetNode in buildingMarkers.GetChildren())
-                {
-                    if (targetNode is not Area3D connectionArea)
-                        continue;
-
-                    float distanceSquared = ghostArea.GlobalPosition.DistanceSquaredTo(connectionArea.GlobalPosition);
-                    if (distanceSquared >= bestDistanceSquared)
-                        continue;
-
-                    bestDistanceSquared = distanceSquared;
-                    bestGhostArea = ghostArea;
-                    bestConnectionArea = connectionArea;
-                }
-            }
-        }
-
-        if (bestConnectionArea == null)
-            return;
-
-        _ghost.GlobalPosition += bestConnectionArea.GlobalPosition - bestGhostArea.GlobalPosition;
+        _ghost.GlobalPosition += offset;
         _snapLocked = true;
         _snapLockRemaining = SnapMinimumLockDuration;
         _snapInputMoved = false;

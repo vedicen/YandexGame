@@ -360,7 +360,7 @@ public static class WorldSaveStore
         return true;
     }
 
-    public static void MarkEntityDead(Entity entity)
+    public static void MarkEntityDead(PhysicsBody3D entity)
     {
         if (ActiveSlot < 1 || entity == null || !GodotObject.IsInstanceValid(entity))
             return;
@@ -653,6 +653,7 @@ public static class WorldSaveStore
 
         foreach (EntityData savedEntity in ActiveWorld.Entities)
         {
+            if (savedEntity.ScenePath == "res://entity/interact/PickUp_obj.tscn") continue;
             Node savedParent = string.IsNullOrEmpty(savedEntity.ParentPath)
                 ? worldRoot
                 : worldRoot.GetNodeOrNull(new NodePath(savedEntity.ParentPath));
@@ -660,7 +661,7 @@ public static class WorldSaveStore
                 IsWithinNode(savedParent, manager.BuildingsContainer))
                 continue;
 
-            Entity entity = worldRoot.GetNodeOrNull<Entity>(new NodePath(savedEntity.Path));
+            PhysicsBody3D entity = worldRoot.GetNodeOrNull<PhysicsBody3D>(new NodePath(savedEntity.Path));
             if (entity == null && !string.IsNullOrEmpty(savedEntity.ScenePath))
                 entity = RecreateEntity(worldRoot, savedEntity);
             if (entity == null)
@@ -669,7 +670,7 @@ public static class WorldSaveStore
             entity.GlobalPosition = new Vector3(savedEntity.X, savedEntity.Y, savedEntity.Z);
             entity.GlobalRotation = new Vector3(savedEntity.RotX, savedEntity.RotY, savedEntity.RotZ);
             if (savedEntity.Health >= 0)
-                entity.Health?.SetReplicatedHealth(savedEntity.Health);
+                entity.State()?.Health?.SetReplicatedHealth(savedEntity.Health);
         }
 
         // Built containers must exist before resolving their saved inventory paths.
@@ -722,8 +723,8 @@ public static class WorldSaveStore
 
         foreach (Node node in manager.GetTree().GetNodesInGroup("entities"))
         {
-            if (node is not Entity entity || entity is Player || !entity.IsInsideTree() ||
-                entity.IsQueuedForDeletion() || entity.Health?.CurrentHealth <= 0 ||
+            if (node is not PhysicsBody3D entity || entity.State() == null || entity is Player or PickUpObj || !entity.IsInsideTree() ||
+                entity.IsQueuedForDeletion() || entity.State()?.Health?.CurrentHealth <= 0 ||
                 manager.BuildingsContainer != null &&
                 IsWithinNode(entity, manager.BuildingsContainer))
                 continue;
@@ -742,7 +743,7 @@ public static class WorldSaveStore
                 RotX = rotation.X,
                 RotY = rotation.Y,
                 RotZ = rotation.Z,
-                Health = entity.Health?.CurrentHealth ?? -1
+                Health = entity.State()?.Health?.CurrentHealth ?? -1
             });
         }
 
@@ -785,7 +786,7 @@ public static class WorldSaveStore
     private static bool IsWithinNode(Node node, Node ancestor) =>
         node == ancestor || ancestor.IsAncestorOf(node);
 
-    private static Entity RecreateEntity(Node worldRoot, EntityData savedEntity)
+    private static PhysicsBody3D RecreateEntity(Node worldRoot, EntityData savedEntity)
     {
         if (string.IsNullOrEmpty(savedEntity.ScenePath))
             return null;
@@ -800,7 +801,7 @@ public static class WorldSaveStore
             return null;
         }
 
-        Entity entity = scene.Instantiate<Entity>();
+        var entity = scene.Instantiate<PhysicsBody3D>();
         if (entity == null)
             return null;
 

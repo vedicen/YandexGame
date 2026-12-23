@@ -29,7 +29,6 @@ DeadLoot = false
 DeadLootLifetime = 60.0
 disable_input_on_interact = true
 interaction_name = "BUILD_CHEST"
-ApplyGravity = false
 Task = SubResource("LootTask")
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="2" unique_id=153940313]
@@ -46,7 +45,5 @@ mesh = SubResource("Mesh")
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469 instance=ExtResource("7_hgbel")]
 MaxHealth = 10.0
-RequiredToolType = null
-HideHealthBar = null
 
 [editable path="HealthComponent"]

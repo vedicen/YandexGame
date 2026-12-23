@@ -1,44 +1,6 @@
 [gd_scene format=3 uid="uid://dvpwq51gsbosr"]
 
-[ext_resource type="PackedScene" uid="uid://bq7iql7r6fjci" path="res://entity/entity.tscn" id="1_cc0pp"]
-[ext_resource type="Script" uid="uid://dphinbxpjrjsy" path="res://inventory/InventoryComponent.cs" id="2_u8o3v"]
-[ext_resource type="PackedScene" uid="uid://c6i0vrkllrs4g" path="res://entity/components/health_component.tscn" id="3_e4gia"]
+[ext_resource type="Script" path="res://building/BuildingSource.cs" id="1_source"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_s4xye"]
-size = Vector3(1.4960938, 1.2632446, 1.4882813)
-
-[sub_resource type="SceneReplicationConfig" id="BuildingReplication"]
-properties/0/path = NodePath(".:position")
-properties/0/spawn = true
-properties/0/replication_mode = 2
-properties/1/path = NodePath(".:rotation")
-properties/1/spawn = true
-properties/1/replication_mode = 2
-
-[node name="BaseBuilding" unique_id=1924824913 instance=ExtResource("1_cc0pp")]
-ApplyGravity = false
-
-[node name="CollisionShape3D" parent="." index="0" unique_id=772218702]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5804138, 0)
-shape = SubResource("BoxShape3D_s4xye")
-
-[node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="1" unique_id=1879392143]
-replication_config = SubResource("BuildingReplication")
-
-[node name="InventoryComponent" type="Node" parent="." index="2" unique_id=1914823812]
-script = ExtResource("2_u8o3v")
-MaxSlots = null
-Slots = null
-MinSlotsForDeathChest = 20
-
-[node name="HealthComponent" parent="." index="3" unique_id=1182051469 instance=ExtResource("3_e4gia")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.2545776, 0)
-MaxHealth = 50.0
-RequiredToolType = null
-HideHealthBar = null
-
-[node name="ConnectionMarkers" type="Node3D" parent="." index="4" unique_id=1156961845]
-
-[node name="Pivot" type="Node3D" parent="." index="5" unique_id=1432032460]
-
-[node name="StartPoint" type="Marker3D" parent="Pivot" index="0" unique_id=1635688995]
+[node name="BaseBuilding" type="MeshInstance3D" unique_id=1924824913]
+script = ExtResource("1_source")

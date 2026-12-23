@@ -51,6 +51,9 @@ func _run() -> void:
 		world.get_node("EnemySpawner").despawned.connect(func(mob): despawned.append(mob.name))
 	await generator.terrain_generated
 	assert(world.get_node("CaveManager").LargeCaves, "Cave size must survive join and reload")
+	if OS.get_environment("YG_TEST_BLOCKS") == "1":
+		await _check_blocks(world, args[0])
+		return
 	if OS.get_environment("YG_TEST_RESPAWN") == "1":
 		await _check_respawn(world, players, host)
 		return
@@ -315,6 +318,59 @@ func _dissolve(model: Node3D) -> float:
 		if material and material.shader == preload("res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part_fade.gdshader"):
 			return material.get_shader_parameter("dissolve_amount")
 	return -1
+
+
+func _check_blocks(world: Node, role: String) -> void:
+	var system := world.get_node("BuildingSystem")
+	var wall := preload("res://entity/buildings/StoneWall.tscn")
+	var point := Vector3(5, 120, 5)
+	var players := world.get_node("Players")
+	var deadline := Time.get_ticks_msec() + 45000
+	while not players.has_node(str(world.multiplayer.get_unique_id())) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(players.has_node(str(world.multiplayer.get_unique_id())))
+	if role == "host":
+		assert(world.SpawnBuilding(wall, point, 0))
+		print("HOST READY")
+		while players.get_child_count() < 2 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(players.get_child_count() == 2)
+		await create_timer(1).timeout
+		assert(world.SpawnBuilding(wall, point + Vector3.RIGHT * 4, 0))
+		var tool = preload("res://inventory/items/equips/axe.tres")
+		var axe = tool.HandItemScene.instantiate()
+		axe.position = point + Vector3.UP * 0.5
+		world.add_child(axe)
+		axe.ConfigureCombat(players.get_node("1"), tool)
+		for i in 7:
+			axe.BeginSwing()
+			await create_timer(0.18).timeout
+			axe.EndSwing()
+			await create_timer(0.12).timeout
+		axe.queue_free()
+		world.RequestSaveWorld()
+		await create_timer(2).timeout
+	elif role == "client":
+		while system.get_child_count() == 0 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(system.get_child(0).multimesh.visible_instance_count == 1, "Late join")
+		while system.get_child(0).multimesh.visible_instance_count == 1 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(system.get_child(0).multimesh.visible_instance_count == 2, "Live spawn")
+		while system.get_child(0).multimesh.visible_instance_count == 2 and Time.get_ticks_msec() < deadline:
+			await process_frame
+	assert(system.get_child_count() == 1)
+	var batch := system.get_child(0) as MultiMeshInstance3D
+	assert(batch.multimesh.visible_instance_count == 1)
+	var body := batch.get_child(0) as StaticBody3D
+	var pose := body.shape_owner_get_transform(body.shape_find_owner(0))
+	assert(is_equal_approx(body.to_global(pose.origin).x, 9.0))
+	# Dummy rendering has no instance buffer to read back.
+	if DisplayServer.get_name() != "headless":
+		var visual := batch.to_global(batch.multimesh.get_instance_transform(0).origin)
+		assert(is_equal_approx(visual.x, 9.0), "Misplaced mesh: %s" % visual)
+	print("PEER BLOCKS OK: ", role)
+	quit()
 
 
 func _tree_body(world: Node) -> StaticBody3D:

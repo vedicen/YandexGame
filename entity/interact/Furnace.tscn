@@ -9,7 +9,6 @@ albedo_color = Color(0, 0, 1, 1)
 [node name="Furnace" instance=ExtResource("1")]
 script = ExtResource("2")
 interaction_name = "BUILD_FURNACE"
-ApplyGravity = false
 
 [node name="Model" parent="." index="2"]
 material_override = SubResource("Blue")

@@ -1,5 +1,6 @@
 using Godot;
 using System.Collections.Generic;
+using System.Linq;
 
 public partial class NetworkManager
 {
@@ -77,6 +78,16 @@ public partial class NetworkManager
 	public List<WorldSaveStore.BuildingData> CaptureBuildings()
 	{
 		var savedBuildings = new List<WorldSaveStore.BuildingData>();
+		foreach (var block in Blocks.Instances)
+		{
+			var position = block.Pose.Origin;
+			savedBuildings.Add(new WorldSaveStore.BuildingData
+			{
+				Name = block.Id, ScenePath = block.Batch.Definition.Path,
+				X = position.X, Y = position.Y, Z = position.Z,
+				RotationY = block.Pose.Basis.GetEuler().Y, Health = block.Health
+			});
+		}
 		foreach (KeyValuePair<string, Node3D> entry in _buildings)
 		{
 			Node3D building = entry.Value;
@@ -85,7 +96,7 @@ public partial class NetworkManager
 				continue;
 
 			Vector3 position = building.GlobalPosition;
-			var health = building is Entity entity ? entity.Health : building.GetNodeOrNull<HealthComponent>("HealthComponent");
+			var health = building.GetNodeOrNull<HealthComponent>("HealthComponent");
 			WorldSaveStore.BuildingData savedBuilding = new()
 			{
 				Name = entry.Key,
@@ -105,7 +116,7 @@ public partial class NetworkManager
 	public void RestoreBuilding(WorldSaveStore.BuildingData savedBuilding)
 	{
 		if (!Multiplayer.IsServer() || savedBuilding == null || BuildingsContainer == null ||
-			BuildingsContainer.GetNodeOrNull(savedBuilding.Name) != null)
+			Blocks.Contains(savedBuilding.Name) || BuildingsContainer.GetNodeOrNull(savedBuilding.Name) != null)
 			return;
 
 		if (savedBuilding.Name.StartsWith("Building_", System.StringComparison.Ordinal) &&
@@ -120,7 +131,8 @@ public partial class NetworkManager
 		}
 
 		Node3D building = CreateBuilding(scene, savedBuilding.Name,
-			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY);
+			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY, savedBuilding.Health);
+		if (building is BuildingBatch) return;
 		if (building is Furnace furnace) furnace.Apply(savedBuilding.Furnace);
 		if (building != null && savedBuilding.Health >= 0)
 			building.GetNodeOrNull<HealthComponent>("HealthComponent")?
@@ -136,13 +148,17 @@ public partial class NetworkManager
 	private PickUpObj CreatePickup(string name, string itemPath, int count, Vector3 position)
 	{
 		if (_pickups.TryGetValue(name, out PickUpObj existing) && GodotObject.IsInstanceValid(existing))
+		{
+			existing.GlobalPosition = position;
+			existing.Slot.ItemCount = count;
 			return existing;
+		}
 		PackedScene scene = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn");
 		Item item = GD.Load<Item>(itemPath);
 		if (scene == null || item == null) return null;
 		PickUpObj pickup = scene.Instantiate<PickUpObj>();
 		pickup.Name = name;
-		if (name.StartsWith("Harvest_", System.StringComparison.Ordinal)) pickup.ApplyGravity = false;
+		pickup.SettleOnSpawn = false;
 		pickup.Slot = new Stack { Item = item, ItemCount = count };
 		AddChild(pickup, true);
 		pickup.GlobalPosition = position;
@@ -198,7 +214,7 @@ public partial class NetworkManager
 	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY)
 	{
 		if (!Multiplayer.IsServer() || scene == null || BuildingsContainer == null ||
-			string.IsNullOrEmpty(scene.ResourcePath))
+			string.IsNullOrEmpty(scene.ResourcePath) || !position.IsFinite() || !float.IsFinite(rotationY))
 			return false;
 
 		string buildingId = $"Building_{++_nextBuildingId}";
@@ -206,15 +222,25 @@ public partial class NetworkManager
 		if (building == null)
 			return false;
 
-		float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
-		Rpc(nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health);
+		float health = building is BuildingBatch batch ? batch.Definition.MaxHealth :
+			building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
+		foreach (long peer in _worldReadyPeers)
+			RpcId(peer, nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health);
 		return true;
 	}
 
 	private void SendBuildingsToPeer(long peerId)
 	{
 		int sentCount = 0;
-		LogWorldFlow($"Sending building snapshot: peer={peerId}, tracked={_buildings.Count}.");
+		// Send the template path once per page, rather than one RPC per wall.
+		foreach (var type in Blocks.Instances.GroupBy(block => block.Batch.Definition.Path))
+		foreach (var page in type.Chunk(128))
+		{
+			RpcId(peerId, nameof(ReceiveBlockPage), type.Key, page.Select(b => b.Id).ToArray(),
+				page.Select(b => b.Pose.Origin).ToArray(),
+				page.Select(b => new Vector2(b.Pose.Basis.GetEuler().Y, b.Health)).ToArray());
+			sentCount += page.Length;
+		}
 		foreach (KeyValuePair<string, Node3D> entry in _buildings)
 		{
 			Node3D building = entry.Value;
@@ -242,12 +268,23 @@ public partial class NetworkManager
 		LogWorldFlow($"Building snapshot queued: peer={peerId}, sent={sentCount}.");
 	}
 
-	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY)
+	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveBlockPage(string path, string[] ids, Vector3[] positions, Vector2[] yawHealth)
 	{
-		if (BuildingsContainer.GetNodeOrNull(buildingId) != null)
+		if (Multiplayer.IsServer() || ids.Length != positions.Length || ids.Length != yawHealth.Length) return;
+		var scene = GD.Load<PackedScene>(path);
+		if (scene == null) return;
+		for (int i = 0; i < ids.Length; i++)
+			CreateBuilding(scene, ids[i], positions[i], yawHealth[i].X, yawHealth[i].Y);
+	}
+
+	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1)
+	{
+		if (Blocks.Contains(buildingId) || BuildingsContainer.GetNodeOrNull(buildingId) != null)
 			return null;
 
-		Node3D building = scene.Instantiate<Node3D>();
+		Node3D building = Blocks.Create(scene, buildingId, position, rotationY, savedHealth);
+		if (building is BuildingBatch) return building;
 		if (building == null)
 		{
 			GameLogger.Error("NetworkManager", $"Building scene '{scene.ResourcePath}' must have a Node3D root.");
@@ -289,7 +326,7 @@ public partial class NetworkManager
 		LogWorldFlow($"Received building snapshot entry: id={buildingId}, scene={scenePath}, position={position}.");
 		if (Multiplayer.IsServer())
 			return;
-		if (_buildings.ContainsKey(buildingId))
+		if (_buildings.ContainsKey(buildingId) || Blocks.Contains(buildingId))
 		{
 			LogWorldFlow($"Building snapshot entry already exists locally: id={buildingId}.");
 			return;
@@ -302,7 +339,8 @@ public partial class NetworkManager
 			return;
 		}
 
-		Node3D building = CreateBuilding(scene, buildingId, position, rotationY);
+		Node3D building = CreateBuilding(scene, buildingId, position, rotationY, health);
+		if (building is BuildingBatch) return;
 		if (building != null && health >= 0 &&
 			building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent healthComponent)
 			healthComponent.SetReplicatedHealth(health);
@@ -312,7 +350,8 @@ public partial class NetworkManager
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ReceiveBuildingHealth(string buildingId, float currentHealth)
 	{
-		if (Multiplayer.IsServer() || !_buildings.TryGetValue(buildingId, out Node3D building) ||
+		if (Multiplayer.IsServer() || Blocks.SetHealth(buildingId, currentHealth) ||
+			!_buildings.TryGetValue(buildingId, out Node3D building) ||
 			!GodotObject.IsInstanceValid(building))
 			return;
 
@@ -322,11 +361,20 @@ public partial class NetworkManager
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
 	private void ReceiveBuildingDestroyed(string buildingId)
 	{
-		if (Multiplayer.IsServer())
+		if (Multiplayer.IsServer() || Blocks.Remove(buildingId))
 			return;
 
 		_buildingScenePaths.Remove(buildingId);
 		if (_buildings.Remove(buildingId, out Node3D building) && GodotObject.IsInstanceValid(building))
 			building.QueueFree();
+	}
+
+	internal void BroadcastBlockHealth(string id, float health)
+	{
+		foreach (long peer in _worldReadyPeers)
+		{
+			if (health > 0) RpcId(peer, nameof(ReceiveBuildingHealth), id, health);
+			else RpcId(peer, nameof(ReceiveBuildingDestroyed), id);
+		}
 	}
 }

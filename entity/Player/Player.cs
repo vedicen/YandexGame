@@ -365,24 +365,38 @@ public partial class Player : AnimatedEntity
         {
             Shape = new SphereShape3D { Radius = 0.65f },
             Transform = new Transform3D(Basis.Identity, center),
-            CollisionMask = 2,
+            CollisionMask = 3,
             CollideWithAreas = true,
-            CollideWithBodies = false,
+            CollideWithBodies = true,
         };
-        Entity closest = null;
+        PhysicsBody3D closest = null;
+        BuildingInstance block = null;
         float best = float.PositiveInfinity;
         foreach (var hit in GetWorld3D().DirectSpaceState.IntersectShape(query))
         {
+            if (hit["collider"].AsGodotObject() is BuildingBatch batch)
+            {
+                int shape = hit["shape"].AsInt32();
+                var pose = batch.ShapeOwnerGetTransform(batch.ShapeFindOwner(shape));
+                float d = batch.ToGlobal(pose.Origin).DistanceSquaredTo(center);
+                if (d >= best) continue;
+                best = d;
+                block = batch.FromShape(shape);
+                closest = null;
+                continue;
+            }
             if (hit["collider"].AsGodotObject() is not BoneHitbox box) continue;
-            Entity target = box.TargetEntity;
-            if (target == this || target?.Health == null || target.Health.CurrentHealth <= 0 ||
+            PhysicsBody3D target = box.TargetEntity;
+            if (target == this || target?.State()?.Health == null || target.State().Health.CurrentHealth <= 0 ||
                 (target is Player && !WorldSaveStore.FriendlyFireEnabled)) continue;
             float distance = box.GlobalPosition.DistanceSquaredTo(center);
             if (distance >= best) continue;
             closest = target;
+            block = null;
             best = distance;
         }
-        if (closest?.Health.TakeDamageFrom(this, 5f) == true)
+        if (block != null) block.Batch.Hit(block, 5f, ToolType.None);
+        else if (closest?.State()?.Health.TakeDamageFrom(this, 5f) == true)
             InventoryService.Instance?.Publish();
     }
 
