@@ -59,6 +59,7 @@ var _hidden_behind_regions: Dictionary = {}
 var _collision_target: Node3D
 var _spawn_anchor: Node3D
 @onready var _caves := get_node_or_null("../CaveManager")
+@onready var _dungeons := get_node_or_null("../DungeonManager")
 var _streaming := false
 var _view_distance_changed_while_streaming := false
 var _view_distance_revision := 0
@@ -581,6 +582,12 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 	biome_root.position = region_origin
 	terrain.add_child(biome_root)
 	_biome_nodes[region_location] = biome_root
+	var clearing := Vector3.INF
+	var clearing_radius := 0.0
+	if _dungeons:
+		clearing = _dungeons.LoadRegion(region_location, generated_seed, REGION_SIZE, _surface, entrance)
+		if clearing.is_finite():
+			clearing_radius = _dungeons.Camp.MaxRadius + 2.0
 	_ocean.AddRegion(biome_root, heightmap, _surface, HEIGHT_SCALE)
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
 	for biome_index in range(biome_resources.size()):
@@ -621,6 +628,8 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 						(biome.zone == TerrainBiome.Zone.OCEAN and ground > sea_level):
 					continue
 				if entrance.is_finite() and candidate_position.distance_squared_to(entrance) < 121.0:
+					continue
+				if clearing.is_finite() and Vector2(candidate_position.x - clearing.x, candidate_position.z - clearing.z).length_squared() < clearing_radius * clearing_radius:
 					continue
 				transforms.append(transform)
 				attempts.append(_attempt)
@@ -950,6 +959,8 @@ func _unload_distant_regions(center: Vector2i) -> void:
 			var biome_root: Node3D = _biome_nodes[region_location]
 			biome_root.queue_free()
 			_biome_nodes.erase(region_location)
+			if _dungeons:
+				_dungeons.UnloadRegion(region_location)
 
 	if removed_region:
 		terrain.data.update_maps(Terrain3DRegion.TYPE_MAX, true, false)
@@ -1084,6 +1095,13 @@ func get_mob_floor(point: Vector3) -> float:
 	if is_finite(height) or data.has_regionp(sample):
 		return height
 	return _surface.HeightAt(point.x, point.z)
+
+
+func dungeon_biome(x: int, z: int) -> int:
+	var index: int = _biomes.BiomeAt(x, z, _surface.ZoneAt(x, z))
+	if index >= 0 and index < biome_resources.size() and biome_resources[index] != null:
+		return biome_resources[index].biome
+	return TerrainBiome.Biome.NONE
 
 
 func get_spawn_surface(point: Vector3) -> Vector2:

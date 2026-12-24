@@ -80,6 +80,7 @@ public partial class NetworkManager
 		var savedBuildings = new List<WorldSaveStore.BuildingData>();
 		foreach (var block in Blocks.Instances)
 		{
+			if (block.Id.StartsWith("Dungeon_")) continue; // Seeded blocks only save damage.
 			var position = block.Pose.Origin;
 			savedBuildings.Add(new WorldSaveStore.BuildingData
 			{
@@ -131,7 +132,7 @@ public partial class NetworkManager
 		}
 
 		Node3D building = CreateBuilding(scene, savedBuilding.Name,
-			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY, savedBuilding.Health);
+			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY, savedBuilding.Health, true);
 		if (building is BuildingBatch) return;
 		if (building is Furnace furnace) furnace.Apply(savedBuilding.Furnace);
 		if (building != null && savedBuilding.Health >= 0)
@@ -217,12 +218,16 @@ public partial class NetworkManager
 			string.IsNullOrEmpty(scene.ResourcePath) || !position.IsFinite() || !float.IsFinite(rotationY))
 			return false;
 
-		string buildingId = $"Building_{++_nextBuildingId}";
-		Node3D building = CreateBuilding(scene, buildingId, position, rotationY);
+		return SpawnNamedBuilding(scene, $"Building_{++_nextBuildingId}", position, rotationY);
+	}
+
+	internal bool SpawnNamedBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1)
+	{
+		Node3D building = CreateBuilding(scene, buildingId, position, rotationY, savedHealth);
 		if (building == null)
 			return false;
 
-		float health = building is BuildingBatch batch ? batch.Definition.MaxHealth :
+		float health = savedHealth >= 0 ? savedHealth : building is BuildingBatch batch ? batch.Definition.MaxHealth :
 			building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
 		foreach (long peer in _worldReadyPeers)
 			RpcId(peer, nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health);
@@ -278,7 +283,7 @@ public partial class NetworkManager
 			CreateBuilding(scene, ids[i], positions[i], yawHealth[i].X, yawHealth[i].Y);
 	}
 
-	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1)
+	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1, bool restoring = false)
 	{
 		if (Blocks.Contains(buildingId) || BuildingsContainer.GetNodeOrNull(buildingId) != null)
 			return null;
@@ -292,6 +297,13 @@ public partial class NetworkManager
 		}
 
 		building.Name = buildingId;
+		if (building is TreasureChest treasure)
+		{
+			treasure.Initialized = restoring;
+			// Static chests arrive with the building snapshot, after the peer is ready.
+			// The inherited loot spawner synchronizer would send positions before that.
+			treasure.GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer")?.Free();
+		}
 		BuildingsContainer.AddChild(building, true);
 		building.GlobalPosition = position;
 		building.GlobalRotation = new Vector3(0, rotationY, 0);
@@ -370,6 +382,17 @@ public partial class NetworkManager
 	}
 
 	internal void BroadcastBlockHealth(string id, float health)
+	{
+		if (id.StartsWith("Dungeon_")) WorldSaveStore.ActiveWorld.DungeonDamage[id] = health;
+		SendBlockHealth(id, health);
+	}
+
+	internal void UnloadDungeonBlock(string id)
+	{
+		if (Blocks.Remove(id)) SendBlockHealth(id, 0);
+	}
+
+	private void SendBlockHealth(string id, float health)
 	{
 		foreach (long peer in _worldReadyPeers)
 		{

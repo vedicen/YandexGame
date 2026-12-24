@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://entity/buildings/BaseBuilding.tscn" id="base"]
+[ext_resource type="ArrayMesh" path="res://entity/buildings/WoodenFence.obj" id="mesh"]
+[ext_resource type="Material" path="res://matetials/wood_material.tres" id="material"]
+
+[sub_resource type="BoxShape3D" id="box0"]
+size = Vector3(0.2, 1.8, 0.22)
+
+[sub_resource type="BoxShape3D" id="box1"]
+size = Vector3(0.2, 1.8, 0.22)
+
+[sub_resource type="BoxShape3D" id="box2"]
+size = Vector3(2, 0.22, 0.1)
+
+[sub_resource type="BoxShape3D" id="box3"]
+size = Vector3(2, 0.22, 0.1)
+
+[node name="WoodenFence" instance=ExtResource("base")]
+mesh = ExtResource("mesh")
+material_override = ExtResource("material")
+Shapes = Array[Shape3D]([SubResource("box0"), SubResource("box1"), SubResource("box2"), SubResource("box3")])
+ShapePoses = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1, 0.65, 0), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0.65, 0), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0.15), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.17, 0.15)])
+Connections = PackedVector3Array(-1, 0, 0, 1, 0, 0)

@@ -103,7 +103,13 @@ public partial class InventoryComponent : Node
         if (LootTable == null || DropOnDeath is InventoryDeathDropMode.None or InventoryDeathDropMode.AllInventory)
             return loot;
 
-        foreach (Resource entry in LootTable.Get("entries").AsGodotArray<Resource>())
+        RollTable(LootTable, loot);
+        return loot;
+    }
+
+    internal static void RollTable(Resource table, List<Stack> loot)
+    {
+        foreach (Resource entry in table.Get("entries").AsGodotArray<Resource>())
         {
             if (entry == null || entry.Get("item").As<Item>() is not Item item) continue;
             double chance = entry.Get("chance").AsDouble();
@@ -118,7 +124,6 @@ public partial class InventoryComponent : Node
                 remaining -= count;
             }
         }
-        return loot;
     }
 
     private void ClearDroppedPlayerSlots()

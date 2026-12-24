@@ -53,6 +53,9 @@ public static class WorldSaveStore
         public List<string> DeadEntities { get; set; } = new();
         public List<InventoryData> Inventories { get; set; } = new();
         public List<BuildingData> Buildings { get; set; } = new();
+        public Dictionary<string, DungeonState> Dungeons { get; set; } = new();
+        public double DungeonSeconds { get; set; }
+        public Dictionary<string, float> DungeonDamage { get; set; } = new();
         public List<PickupData> Pickups { get; set; } = new();
     }
 
@@ -718,6 +721,9 @@ public static class WorldSaveStore
             TimeSeconds = manager.Clock.Seconds,
             HarvestSeconds = manager.Harvest.Elapsed,
             Harvest = manager.Harvest.Capture(),
+            Dungeons = ActiveWorld?.Dungeons.ToDictionary(p => p.Key, p => p.Value with { }) ?? new(),
+            DungeonSeconds = ActiveWorld?.DungeonSeconds ?? 0,
+            DungeonDamage = ActiveWorld == null ? new() : new(ActiveWorld.DungeonDamage),
             FriendlyFireEnabled = FriendlyFireEnabled
         };
 
@@ -864,6 +870,8 @@ public static class WorldSaveStore
             data.DeadEntities ??= new();
             data.Inventories ??= new();
             data.Buildings ??= new();
+            data.Dungeons ??= new();
+            data.DungeonDamage ??= new();
             data.Pickups ??= new();
             return true;
         }

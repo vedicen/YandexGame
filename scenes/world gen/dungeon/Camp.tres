@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="CampData" format=3 uid="uid://o2uu7c1rbhfh"]
+
+[ext_resource type="Script" uid="uid://ddh47jtgeheui" path="res://scenes/world gen/dungeon/CampData.cs" id="camp"]
+[ext_resource type="PackedScene" path="res://entity/interact/TreasureChest.tscn" id="chest"]
+[ext_resource type="Script" uid="uid://dmmc2ujnx4yn" path="res://scenes/world gen/dungeon/FanceSettings.cs" id="fence"]
+[ext_resource type="PackedScene" uid="uid://d3k8peq6plaus" path="res://entity/AnimatedEnemy/Enemys/Goblin/enemy_goblin.tscn" id="goblin"]
+[ext_resource type="Script" uid="uid://ctdngpubuq135" path="res://scenes/world gen/dungeon/CampBuilding.cs" id="house"]
+[ext_resource type="PackedScene" path="res://entity/buildings/LargeHouse.tscn" id="large"]
+[ext_resource type="PackedScene" path="res://entity/buildings/LongFence.tscn" id="long"]
+[ext_resource type="PackedScene" path="res://entity/buildings/WoodenFence.tscn" id="short"]
+[ext_resource type="PackedScene" path="res://entity/buildings/SmallHouse.tscn" id="small"]
+[ext_resource type="Script" uid="uid://471bldh178t2" path="res://scenes/world gen/dungeon/DungeonSpawn.cs" id="spawn"]
+
+[sub_resource type="Resource" id="hall"]
+script = ExtResource("house")
+Footprint = Vector2(6.6, 4.6)
+Scene = ExtResource("large")
+
+[sub_resource type="Resource" id="hut"]
+script = ExtResource("house")
+Footprint = Vector2(4.6, 4.6)
+Scene = ExtResource("small")
+MinCount = 2
+MaxCount = 4
+
+[sub_resource type="Resource" id="guards"]
+script = ExtResource("spawn")
+Scene = ExtResource("goblin")
+MinCount = 10
+MaxCount = 10
+
+[sub_resource type="Resource" id="short_fence"]
+script = ExtResource("fence")
+Scene = ExtResource("short")
+
+[sub_resource type="Resource" id="long_fence"]
+script = ExtResource("fence")
+Scene = ExtResource("long")
+Length = 4.0
+
+[resource]
+script = ExtResource("camp")
+MinRadius = 20.0
+RadiusVariation = 0.4
+Fances = [SubResource("short_fence"), SubResource("long_fence")]
+FenceSpawnChance = 75.0
+Buildings = [SubResource("hall"), SubResource("hut")]
+Treasure = ExtResource("chest")
+EntitySpawns = [SubResource("guards")]

@@ -52,6 +52,7 @@ public partial class GameConsole : CanvasLayer
 		RegisterCommand("tp", "USAGE_TP", HandleTeleport);
 		RegisterCommand("give", "USAGE_GIVE", HandleGive, new List<string>(NetworkManager.GiveItems.Keys).ToArray());
 		_locators["cave"] = origin => _manager?.GetNodeOrNull<CaveManager>("CaveManager")?.NearestEntrance(origin);
+		_locators["camp"] = origin => _manager?.GetNodeOrNull<DungeonManager>("DungeonManager")?.NearestCamp(origin);
 		RegisterCommand("locate", "USAGE_LOCATE", HandleLocate, new List<string>(_locators.Keys).ToArray());
 		RegisterCommand("cavegraph", "cavegraph on|off", HandleCaveGraph, "on", "off");
 		RegisterCommand("shownavigation", "shownavigation on|off", HandleNavigation, "on", "off");

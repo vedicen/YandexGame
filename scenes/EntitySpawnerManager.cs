@@ -187,21 +187,27 @@ public partial class EntitySpawnerManager : Node
         foreach (var rule in SpawnTable.Rules)
             if (rule != null && rule.Matches((int)surface.Y, time)) _choices.Add(rule.Scene);
         if (_choices.Count == 0) return;
-        var node = _choices[GD.RandRange(0, _choices.Count - 1)].Instantiate();
+        SpawnMob(_choices[GD.RandRange(0, _choices.Count - 1)], point);
+    }
+
+    internal bool SpawnMob(PackedScene scene, Vector3 point)
+    {
+        var node = scene.Instantiate();
         if (node is not Entity entity)
         {
             GD.PushError($"Spawn scene must have an Entity root: {node.SceneFilePath}");
             node.Free();
-            return;
+            return false;
         }
         if (!entity.can_spawn(_world, point))
         {
             entity.Free();
-            return;
+            return false;
         }
         entity.Name = $"Mob_{System.Guid.NewGuid():N}";
         point.Y += GroundOffset(entity);
         entity.Position = _enemies.ToLocal(point);
         _enemies.AddChild(entity, true);
+        return true;
     }
 }

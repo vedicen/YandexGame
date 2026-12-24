@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://entity/interact/chest.tscn" id="base"]
+[ext_resource type="Script" path="res://entity/interact/TreasureChest.cs" id="script"]
+[ext_resource type="Script" path="res://inventory/loot/loot_table.gd" id="table"]
+[ext_resource type="Script" path="res://inventory/loot/loot_entry.gd" id="entry"]
+[ext_resource type="Resource" path="res://inventory/items/regeneration_potion.tres" id="potion"]
+[ext_resource type="Resource" path="res://inventory/items/wood.tres" id="wood"]
+
+[sub_resource type="Resource" id="supplies"]
+script = ExtResource("entry")
+item = ExtResource("wood")
+min_count = 3
+max_count = 8
+
+[sub_resource type="Resource" id="medicine"]
+script = ExtResource("entry")
+item = ExtResource("potion")
+chance = 60.0
+max_count = 2
+
+[sub_resource type="Resource" id="loot"]
+script = ExtResource("table")
+entries = Array[ExtResource("entry")]([SubResource("supplies"), SubResource("medicine")])
+
+[node name="TreasureChest" instance=ExtResource("base")]
+script = ExtResource("script")
+LootTable = SubResource("loot")

@@ -108,7 +108,7 @@ public partial class CaveManager : Node3D
 
 	// Outside the starting area, decide each site independently of visit order.
 	// Only loaded entrances need to stay in memory.
-	private bool TrySite(Vector2I key, out Vector3 point)
+	internal bool TrySite(Vector2I key, out Vector3 point)
 	{
 		if (_sites.TryGetValue(key, out point)) return true;
 		if (InStartArea(key) || Km2PerCave <= 0 || _regionSize == 0) return false;

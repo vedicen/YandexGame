@@ -18,6 +18,22 @@ public partial class ChestSaveTests : Node
             WorldSaveStore.ConsumeStartupAction();
             Check(world.SpawnBuilding(chest, Vector3.Zero, 0), "First chest");
             Check(world.SpawnBuilding(chest, Vector3.Right * 4, 0), "Second chest");
+            var treasure = GD.Load<PackedScene>("res://entity/interact/TreasureChest.tscn");
+            Check(world.SpawnBuilding(treasure, Vector3.Right * 8, 0), "Treasure spawn");
+            var bag = world.GetNode<TreasureChest>("Buildings/Building_3").Inventory;
+            Check(bag.Slots[0]?.ItemCount >= 3, "Missing first-spawn loot");
+            bag.Slots.Fill(null);
+            bag.NotifyChanged();
+            var camp = GD.Load<CampData>("res://scenes/world gen/dungeon/Camp.tres");
+            var state = new DungeonState { Built = true };
+            WorldSaveStore.ActiveWorld.Dungeons["Dungeon_1_2"] = state;
+            Check(state.CanSpawn(camp, 0, 0, true), "First visit");
+            state.FinishWave();
+            Check(!state.CanSpawn(camp, 5, 1, false), "Exactly half");
+            Check(!state.CanSpawn(camp, 4, 2, true) && !state.CanSpawn(camp, 4, 200, true),
+                "Must leave simulation before respawn");
+            Check(!state.CanSpawn(camp, 5, 201, true), "Reset threshold");
+            Check(!state.CanSpawn(camp, 4, 202, false), "No offscreen wave");
             var item = GD.Load<Item>("res://inventory/items/stone.tres");
             for (int id = 1; id <= 2; id++)
             {
@@ -36,6 +52,11 @@ public partial class ChestSaveTests : Node
                 AddChild(world);
                 WorldSaveStore.RestoreWorld(world);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
+                var restored = world.GetNode<TreasureChest>("Buildings/Building_3");
+                Check(restored.Initialized && restored.Inventory.Slots[0] == null, "Treasure refilled");
+                var saved = WorldSaveStore.ActiveWorld.Dungeons["Dungeon_1_2"];
+                Check(!saved.CanSpawn(camp, 4, 322, true) && saved.CanSpawn(camp, 4, 323, true),
+                    "Respawn must preserve strict cooldown and unload flag");
                 for (int id = 1; id <= 2; id++)
                 {
                     var slots = world.GetNode<Chest>($"Buildings/Building_{id}").Inventory.Slots;
