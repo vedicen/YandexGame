@@ -16,13 +16,13 @@
 [ext_resource type="Script" uid="uid://bav4u3xbwijka" path="res://scenes/world gen/WorldNavigation.gd" id="17_nav"]
 [ext_resource type="Resource" uid="uid://dh6tlf7gdsjsy" path="res://scenes/biomes/ocean_biome.tres" id="18_ocean"]
 [ext_resource type="Resource" uid="uid://pdfo6xl3atue" path="res://scenes/biomes/beach_biome.tres" id="19_beach"]
+[ext_resource type="Resource" path="res://scenes/lighting/day.tres" id="day"]
 [ext_resource type="Resource" uid="uid://dae2iqbpf5mtg" path="res://scenes/biomes/caves/deep.tres" id="deep"]
 [ext_resource type="Resource" uid="uid://b5valjxwkmsi1" path="res://scenes/biomes/caves/earth.tres" id="earth"]
+[ext_resource type="Resource" path="res://scenes/lighting/evening.tres" id="evening"]
 [ext_resource type="Resource" uid="uid://cpqabtdefsimb" path="res://scenes/biomes/caves/iron.tres" id="iron"]
 [ext_resource type="Resource" path="res://scenes/lighting/morning.tres" id="morning"]
-[ext_resource type="Resource" path="res://scenes/lighting/day.tres" id="day"]
-[ext_resource type="Resource" path="res://scenes/lighting/evening.tres" id="evening"]
-[ext_resource type="Resource" path="res://scenes/lighting/night.tres" id="night"]
+[ext_resource type="Resource" uid="uid://ddsnhq42ogs5h" path="res://scenes/lighting/night.tres" id="night"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_qcxwf"]
 sky_horizon_color = Color(0.7053326, 0.87120414, 0.9295673, 1)
@@ -98,7 +98,7 @@ Night = ExtResource("night")
 script = ExtResource("15_spawn")
 SpawnTable = ExtResource("16_table")
 SpawnInterval = 5
-LocalLimit = 2
+LocalLimit = 3
 
 [node name="LootChestSpawner" type="MultiplayerSpawner" parent="." unique_id=153940311]
 _spawnable_scenes = PackedStringArray("uid://cbelhyrwa5v86", "uid://dx4xdnijeow2k")
