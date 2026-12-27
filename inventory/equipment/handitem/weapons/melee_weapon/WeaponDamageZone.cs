@@ -8,6 +8,7 @@ public partial class WeaponDamageZone : Area3D
     private Weapon _weapon;
     private float _impulse;
     private bool _swingActive;
+    private double _windupRemaining;
     private long _attackId;
     private bool _harvested;
 
@@ -18,6 +19,7 @@ public partial class WeaponDamageZone : Area3D
 
         Monitoring = false;
         Monitorable = false;
+        SetPhysicsProcess(false);
 
         AreaEntered += OnAreaEntered;
         BodyShapeEntered += OnHarvestContact;
@@ -34,16 +36,14 @@ public partial class WeaponDamageZone : Area3D
 
     public void BeginSwing()
     {
-        _swingActive = false;
-        _impulse = 0;
+        EndSwing();
 
         if (!IsServerAuthority())
             return;
 
-        if (_attacker == null || _weapon is not MeleeWeapon)
+        if (_attacker == null || _weapon is not MeleeWeapon melee)
         {
             GameLogger.Info("WeaponDamageZone", "[Combat] Swing rejected: missing attacker or melee weapon.");
-            SetActive(false);
             return;
         }
 
@@ -52,17 +52,33 @@ public partial class WeaponDamageZone : Area3D
         if (_impulse <= 0)
         {
             GameLogger.Info("WeaponDamageZone", "[Combat] Swing rejected: non-positive impulse.");
-            SetActive(false);
             return;
         }
 
-        _swingActive = true;
         _harvested = false;
         _attackId = ++_nextAttackId;
-        SetActive(true);
+        _windupRemaining = melee.WindupTime;
+        if (_windupRemaining > 0)
+            SetPhysicsProcess(true);
+        else
+            OpenDamageZone();
 
         GameLogger.Info("WeaponDamageZone", $"[Combat] Swing started: attacker={_attacker.Name}, " +
             $"weapon={_weapon.DisplayName}, impulse={_impulse:0.##}.");
+    }
+
+    public override void _PhysicsProcess(double delta)
+    {
+        _windupRemaining -= delta;
+        if (_windupRemaining <= 0)
+            OpenDamageZone();
+    }
+
+    private void OpenDamageZone()
+    {
+        SetPhysicsProcess(false);
+        _swingActive = true;
+        SetActive(true);
     }
 
     public void EndSwing()
@@ -70,6 +86,8 @@ public partial class WeaponDamageZone : Area3D
         if (_swingActive)
             GameLogger.Info("WeaponDamageZone", $"[Combat] Swing ended: remaining impulse={_impulse:0.##}.");
 
+        SetPhysicsProcess(false);
+        _windupRemaining = 0;
         _swingActive = false;
         _impulse = 0;
 
@@ -83,6 +101,7 @@ public partial class WeaponDamageZone : Area3D
         {
             blocks.Hit(blocks.FromShape(shape), _weapon.Damage, (_weapon as Tool)?.ToolKind ?? ToolType.None);
             _harvested = true;
+            if (_weapon is NaturalWeapon) EndSwing();
             return;
         }
         if (_weapon is not Tool tool) return;
@@ -119,7 +138,7 @@ public partial class WeaponDamageZone : Area3D
             ? tool.ToolKind
             : ToolType.None;
 
-        if (!health.TakeDamageFrom(_attacker, damage, sourceToolType))
+        if (!health.TakeDamageFrom(_attacker, damage, sourceToolType, boneHitbox))
             return;
 
         if (target is AnimatedEntity animatedTarget)
@@ -141,6 +160,12 @@ public partial class WeaponDamageZone : Area3D
             $"damage={damage:0.##}, remainingImpulse={_impulse:0.##}.");
 
         InventoryService.Instance?.Publish();
+
+        if (_weapon is NaturalWeapon)
+        {
+            EndSwing();
+            return;
+        }
 
         if (_impulse <= 0)
         {

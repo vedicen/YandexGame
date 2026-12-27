@@ -67,6 +67,7 @@ public partial class Player : AnimatedEntity
     public override void _Ready()
     {
         base._Ready();
+        Stamina = GetNode<StaminaComponent>("StaminaComponent");
         if (GodotObject.IsInstanceValid(Inventory))
             Inventory.Changed += ReconcileHotbarItems;
         
@@ -111,6 +112,7 @@ public partial class Player : AnimatedEntity
             _deathScreen = DeathScreenScene.Instantiate<DeathScreen>();
             // Terrain3D streams around the camera. Preload the spawn under black.
             _deathScreen.BlackedOut += () => _camera.GlobalPosition = RespawnPosition;
+            _deathScreen.RespawnRequested += () => (GetTree().CurrentScene as NetworkManager)?.RequestInstantRespawn();
             AddChild(_deathScreen);
             _gameConsole = GameConsoleScene.Instantiate<GameConsole>();
             AddChild(_gameConsole);
@@ -250,6 +252,8 @@ public partial class Player : AnimatedEntity
 
         if (!States.CanMove)
         {
+            CancelDash();
+            _bowController.Cancel();
             playerInputComponent.ClearAttack1Events();
             Velocity = new Vector3(0, Velocity.Y, 0);
             MoveEntity();
@@ -276,6 +280,14 @@ public partial class Player : AnimatedEntity
             ? CrouchSpeedMultiplier
             : running ? RunMultiplier : 1.0f);
 
+        bool dashing = IsDashing;
+        if (dashing)
+        {
+            direction = _dashDirection;
+            movementSpeed = DashDistance / DashDuration * (float)Mathf.Min(1, _dashRemaining / delta);
+            running = true;
+            crouching = false;
+        }
         if (direction != Vector3.Zero)
         {
             velocity.X = direction.X * movementSpeed;
@@ -290,6 +302,12 @@ public partial class Player : AnimatedEntity
         Velocity = velocity;
         MoveEntity();
         if (AwaitingRespawn) return;
+        if (dashing) TickDash(delta);
+        if (dashing && (!IsDashing || IsOnWall()))
+        {
+            _dashRemaining = 0;
+            Velocity = new Vector3(0, Velocity.Y, 0);
+        }
 
         States.UpdateMotion(IsOnFloor(), direction != Vector3.Zero, crouching, running);
 
@@ -343,67 +361,7 @@ public partial class Player : AnimatedEntity
         }
     }
 
-    private Tween _unarmedHit;
-
-    internal void StartUnarmedHit()
-    {
-        if (!Multiplayer.IsServer() || AwaitingRespawn || _unarmedHit?.IsRunning() == true)
-            return;
-
-        _unarmedHit = CreateTween().SetProcessMode(Tween.TweenProcessMode.Physics);
-        _unarmedHit.TweenInterval(0.15);
-        _unarmedHit.TweenCallback(Callable.From(ApplyUnarmedHit));
-        _unarmedHit.TweenInterval(0.3);
-    }
-
-    private void ApplyUnarmedHit()
-    {
-        if (AwaitingRespawn || EquippedHandItem != null || EquippedWeapon != null) return;
-        Vector3 forward = GlobalBasis * Vector3.Forward.Rotated(Vector3.Up, ReplicatedModelFacing);
-        Vector3 center = GlobalPosition + forward * 0.9f;
-        var query = new PhysicsShapeQueryParameters3D
-        {
-            Shape = new SphereShape3D { Radius = 0.65f },
-            Transform = new Transform3D(Basis.Identity, center),
-            CollisionMask = 3,
-            CollideWithAreas = true,
-            CollideWithBodies = true,
-        };
-        PhysicsBody3D closest = null;
-        BuildingInstance block = null;
-        float best = float.PositiveInfinity;
-        foreach (var hit in GetWorld3D().DirectSpaceState.IntersectShape(query))
-        {
-            if (hit["collider"].AsGodotObject() is BuildingBatch batch)
-            {
-                int shape = hit["shape"].AsInt32();
-                var pose = batch.ShapeOwnerGetTransform(batch.ShapeFindOwner(shape));
-                float d = batch.ToGlobal(pose.Origin).DistanceSquaredTo(center);
-                if (d >= best) continue;
-                best = d;
-                block = batch.FromShape(shape);
-                closest = null;
-                continue;
-            }
-            if (hit["collider"].AsGodotObject() is not BoneHitbox box) continue;
-            PhysicsBody3D target = box.TargetEntity;
-            if (target == this || target?.State()?.Health == null || target.State().Health.CurrentHealth <= 0 ||
-                (target is Player && !WorldSaveStore.FriendlyFireEnabled)) continue;
-            float distance = box.GlobalPosition.DistanceSquaredTo(center);
-            if (distance >= best) continue;
-            closest = target;
-            block = null;
-            best = distance;
-        }
-        if (block != null) block.Batch.Hit(block, 5f, ToolType.None);
-        else if (closest?.State()?.Health.TakeDamageFrom(this, 5f) == true)
-            InventoryService.Instance?.Publish();
-    }
-
-    private void pressed_interact_key()
-    {
-        _interactionController?.Interact();
-    }
+    internal void CancelBuildPlacement() => _buildingController?.Clear();
 
     public void interact_show(interact_obj interactable) => _interactionController?.Show(interactable);
 
@@ -442,6 +400,7 @@ public partial class Player : AnimatedEntity
         }
         if (playerInputComponent.IsInputEnabled && States.CanMove)
         {
+            if (ev.IsActionPressed("run")) HandleRunPress();
             for (int i = 0; i < 4; i++)
             {
                 if (!ev.IsActionPressed($"hotbar{i + 1}") || ev.IsEcho())
@@ -576,10 +535,8 @@ public partial class Player : AnimatedEntity
             else CloseInventory();
             GetViewport().SetInputAsHandled();
         }
-        else if (key.PhysicalKeycode == Key.E && States.Current == PlayerStateMachine.State.Locomotion &&
-            !IsBuildPlacementActive)
+        else if (key.PhysicalKeycode == Key.E && _interactionController?.Interact() == true)
         {
-            pressed_interact_key();
             GetViewport().SetInputAsHandled();
         }
     }

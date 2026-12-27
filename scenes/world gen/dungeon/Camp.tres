@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="CampData" format=3 uid="uid://o2uu7c1rbhfh"]
+[gd_resource type="Resource" format=3 uid="uid://o2uu7c1rbhfh"]
 
 [ext_resource type="Script" uid="uid://ddh47jtgeheui" path="res://scenes/world gen/dungeon/CampData.cs" id="camp"]
 [ext_resource type="PackedScene" path="res://entity/interact/TreasureChest.tscn" id="chest"]

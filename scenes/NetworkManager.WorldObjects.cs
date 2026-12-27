@@ -12,6 +12,8 @@ public partial class NetworkManager
 		["axe"] = "res://inventory/items/equips/axe.tres",
 		["hammer"] = "res://inventory/items/equips/hammer.tres",
 		["sword"] = "res://inventory/items/equips/iron_sword.tres",
+		["bow"] = "res://inventory/items/equips/bow.tres",
+		["arrow"] = "res://inventory/items/arrow.tres",
 		["helmet"] = "res://inventory/items/equips/bronze_helmet.tres",
 		["speed_potion"] = "res://inventory/items/speed_potion.tres",
 		["strength_potion"] = "res://inventory/items/strength_potion.tres",
@@ -20,34 +22,40 @@ public partial class NetworkManager
 		["wood"] = "res://inventory/items/wood.tres"
 	};
 
-	internal void RequestConsoleGive(string name)
+	internal void RequestConsoleGive(string name, int count)
 	{
 		if (Multiplayer.IsServer())
-			GiveToPlayer(1, name);
+			GiveToPlayer(1, name, count);
 		else
-			RpcId(1, nameof(RequestGiveFromClient), name);
+			RpcId(1, nameof(RequestGiveFromClient), name, count);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void RequestGiveFromClient(string name)
+	private void RequestGiveFromClient(string name, int count)
 	{
 		if (Multiplayer.IsServer())
-			GiveToPlayer(Multiplayer.GetRemoteSenderId(), name);
+			GiveToPlayer(Multiplayer.GetRemoteSenderId(), name, count);
 	}
 
-	private void GiveToPlayer(int peer, string name)
+	private void GiveToPlayer(int peer, string name, int count)
 	{
-		if (PlayersContainer.GetNodeOrNull<Player>(peer.ToString()) is not Player player ||
+		if (count <= 0 || PlayersContainer.GetNodeOrNull<Player>(peer.ToString()) is not Player player ||
 			player.AwaitingRespawn || string.IsNullOrEmpty(name) || !GiveItems.TryGetValue(name, out string path))
 			return;
 		var item = GD.Load<Item>(path);
-		if (item == null || player.Inventory.Add(item, 1) != 0)
+		if (item == null)
 		{
-			SendConsoleMessage(peer, item == null ? "ITEM_UNAVAILABLE" : "INVENTORY_FULL");
+			SendConsoleMessage(peer, "ITEM_UNAVAILABLE");
 			return;
 		}
-		InventoryService.Instance.Publish();
-		SendConsoleMessage(peer, "RECEIVED", item.DisplayName);
+		int remaining = player.Inventory.Add(item, count);
+		if (remaining < count)
+		{
+			InventoryService.Instance.Publish();
+			SendConsoleMessage(peer, "RECEIVED", item.DisplayName, count - remaining);
+		}
+		if (remaining > 0)
+			SendConsoleMessage(peer, "INVENTORY_FULL");
 	}
 
 	internal void BroadcastHarvest(string change, Vector3 direction)

@@ -53,9 +53,11 @@ public partial class AttributesTests : Node
             Check(stats.MoveSpeed == 21, "Flat, percent, multiply and refresh");
             stats.SetModifier("level", Stat.HealthRegen, ModifierOperation.Flat, 3);
             stats._PhysicsProcess(4);
+            Check(Mathf.IsEqualApprox(stats.RegenPreview(0), 2.4f), "Show progress toward the next heal");
             Check(hp.CurrentHealth == 70, "No early regen");
             stats._PhysicsProcess(1);
             Check(hp.CurrentHealth == 73, "Five-second regen");
+            Check(stats.RegenPreview(0) == 0, "Reset preview on heal");
             effects._PhysicsProcess(7);
             Check(WorldSaveStore.SavePlayer(player, "Tester"), "Save player");
             effects.Clear();

@@ -224,13 +224,15 @@ public partial class GameConsole : CanvasLayer
 
 	private void HandleGive(string[] args)
 	{
-		if (args.Length != 1 || !NetworkManager.GiveItems.ContainsKey(args[0]))
+		int count = 1;
+		if (args.Length is < 1 or > 2 || !NetworkManager.GiveItems.ContainsKey(args[0]) ||
+			(args.Length == 2 && (!int.TryParse(args[1], out count) || count <= 0)))
 		{
 			Write(L10n.Format("HELP_GIVE", string.Join(", ", NetworkManager.GiveItems.Keys)));
 			return;
 		}
 		if (_manager == null) { Write(Tr("WORLD_OFFLINE")); return; }
-		_manager.RequestConsoleGive(args[0]);
+		_manager.RequestConsoleGive(args[0], count);
 	}
 
 	private void HandleTime(string[] args)

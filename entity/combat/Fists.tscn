@@ -1,0 +1,17 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://inventory/equipment/handitem/weapons/melee_weapon/WeaponScene.cs" id="1_scene"]
+[ext_resource type="Script" path="res://inventory/equipment/handitem/weapons/melee_weapon/WeaponDamageZone.cs" id="2_zone"]
+
+[sub_resource type="SphereShape3D" id="Sphere_fist"]
+radius = 0.65
+
+[node name="Fists" type="Node3D"]
+script = ExtResource("1_scene")
+TrailPath = NodePath("")
+
+[node name="DamageZone" type="Area3D" parent="."]
+script = ExtResource("2_zone")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="DamageZone"]
+shape = SubResource("Sphere_fist")

@@ -2,6 +2,20 @@
 
 [ext_resource type="Script" path="res://entity/Player/DeathScreen.cs" id="1_screen"]
 
+[sub_resource type="StyleBoxFlat" id="Track"]
+bg_color = Color(0.09, 0.06, 0.13, 0.9)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
+[sub_resource type="StyleBoxFlat" id="Health"]
+bg_color = Color(0.78, 0.54, 1, 1)
+corner_radius_top_left = 5
+corner_radius_top_right = 5
+corner_radius_bottom_right = 5
+corner_radius_bottom_left = 5
+
 [node name="DeathScreen" type="CanvasLayer"]
 layer = 110
 script = ExtResource("1_screen")
@@ -45,3 +59,37 @@ theme_override_font_sizes/font_size = 28
 text = "RESPAWN"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="Instant" type="VBoxContainer" parent="Veil"]
+visible = false
+layout_mode = 1
+anchors_preset = -1
+anchor_left = 0.25
+anchor_top = 0.91
+anchor_right = 0.75
+anchor_bottom = 0.91
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 8
+
+[node name="Health" type="Label" parent="Veil/Instant"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 4
+text = "10% HP"
+horizontal_alignment = 1
+
+[node name="Bar" type="ProgressBar" parent="Veil/Instant"]
+custom_minimum_size = Vector2(0, 10)
+layout_mode = 2
+theme_override_styles/background = SubResource("Track")
+theme_override_styles/fill = SubResource("Health")
+step = 0.0
+show_percentage = false
+
+[node name="Hint" type="Label" parent="Veil/Instant"]
+layout_mode = 2
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.85)
+theme_override_constants/outline_size = 4
+text = "PRESS_SPACE_TO_RESPAWN_INSTANTLY"
+horizontal_alignment = 1

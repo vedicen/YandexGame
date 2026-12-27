@@ -51,6 +51,13 @@ func _run() -> void:
 	axe.ConfigureCombat(actor, preload("res://inventory/items/equips/pickaxe.tres"))
 	await _swing(axe)
 	axe.ConfigureCombat(actor, tool)
+	var zone := axe.get_node("DamageZone") as Area3D
+	axe.BeginSwing()
+	await create_timer(tool.WindupTime * 0.5, true, true).timeout
+	assert(not zone.monitoring, "Damage zone opened during windup")
+	axe.EndSwing()
+	await create_timer(tool.WindupTime, true, true).timeout
+	assert(not zone.monitoring, "Cancelled swing reopened the damage zone")
 	var source = preload("res://scenes/biomes/forest/forest_tree.tscn").instantiate()
 	var hits := ceili(source.Health / float(tool.Damage))
 	source.free()
@@ -195,6 +202,12 @@ func _check_branch_capacity(generator, player, inventory) -> void:
 
 func _swing(axe: Node3D) -> void:
 	axe.call("BeginSwing")
+	var zone := axe.get_node("DamageZone") as Area3D
+	for i in Engine.physics_ticks_per_second:
+		if zone.monitoring:
+			break
+		await physics_frame
+	assert(zone.monitoring, "Damage zone did not open after windup")
 	for i in 5:
 		await physics_frame
 	await process_frame

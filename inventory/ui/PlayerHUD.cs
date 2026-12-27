@@ -6,13 +6,15 @@ public partial class PlayerHUD : Control
 
     public Player Player { get; set; }
 
-    private ProgressBar _healthBar;
+    private ResourceBar _healthBar;
+    private ResourceBar _staminaBar;
     private Label _healthText;
 
     public override void _Ready()
     {
-        _healthBar = GetNode<ProgressBar>("TopRight/HealthBar");
-        _healthText = GetNode<Label>("TopRight/HealthText");
+        _healthBar = GetNode<ResourceBar>("TopRight/HealthBar");
+        _staminaBar = GetNode<ResourceBar>("TopRight/StaminaBar");
+        _healthText = GetNode<Label>("TopRight/HealthBar/HealthText");
         Player.Health.HealthChanged += UpdateHealth;
         Player.States.Changed += OnPlayerStateChanged;
         OnPlayerStateChanged(Player.States.Current);
@@ -41,10 +43,16 @@ public partial class PlayerHUD : Control
     private void OnPlayerStateChanged(PlayerStateMachine.State state) =>
         Visible = state == PlayerStateMachine.State.Locomotion;
 
+    public override void _Process(double delta)
+    {
+        var health = Player.Health;
+        _healthBar.UpdateBar(health.CurrentHealth, health.MaxHealth, Player.Attributes.RegenPreview(delta));
+        var stamina = Player.Stamina;
+        _staminaBar.UpdateBar(stamina.Charges, stamina.Capacity, stamina.Progress, stamina.Capacity);
+    }
+
     private void UpdateHealth(float current, float maximum)
     {
-        _healthBar.MaxValue = maximum;
-        _healthBar.Value = current;
         _healthText.Text = $"{Mathf.CeilToInt(current)} / {Mathf.CeilToInt(maximum)}";
     }
 }

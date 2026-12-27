@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="Bow" format=3 uid="uid://dsfneviu7f7nf"]
+[gd_resource type="Resource" format=3 uid="uid://dsfneviu7f7nf"]
 
 [ext_resource type="Script" uid="uid://dcqaxgkdrn6lg" path="res://inventory/equipment/handitem/weapons/ranged_weapon/Bow.cs" id="1_bow"]
 [ext_resource type="PackedScene" uid="uid://chp3ubiab22fp" path="res://inventory/models/bow_model.tscn" id="2_bow_model"]
@@ -15,13 +15,14 @@ HeldProjectileRotationDegrees = Vector3(90, 0, 0)
 BowPullAnimationScene = ExtResource("5_bow_pull")
 BowHoldAnimationScene = ExtResource("6_bow_hold")
 BowShootAnimationScene = ExtResource("7_bow_shoot")
-ProjectileSpeed = 30.01
+ProjectileSpeed = 60.01
 RequiredProjectile = ExtResource("3_arrow")
 ProjectileScene = ExtResource("4_projectile_scene")
 MinChargeTime = 0.4
+MaxChargeTime = 1.5
 Damage = 20.0
-RequiredHand = 0
 HandItemScene = ExtResource("8_ranged_scene")
+RequiredHand = 0
 EquipRotationDegrees = Vector3(180, 180, 90)
 DisplayName = "ITEM_BOW"
 Description = "ITEM_BOW_DESC"

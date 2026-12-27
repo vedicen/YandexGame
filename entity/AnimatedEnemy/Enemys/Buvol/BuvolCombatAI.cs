@@ -143,7 +143,7 @@ public partial class BuvolCombatAI : EnemyCombatAIComponent
             return;
         }
 
-        if (offset.Length() > MeleeAttackRange)
+        if (offset.Length() > ActiveMeleeRange)
         {
             MoveToward(target.GlobalPosition);
             return;
@@ -154,9 +154,7 @@ public partial class BuvolCombatAI : EnemyCombatAIComponent
         if (_meleeCooldown > 0 || !string.IsNullOrEmpty(buvol.ReplicatedAttack) ||
             !HasLineOfSight(buvol, target)) return;
 
-        _meleeCooldown = AttackCooldown;
         buvol.PlayAttack1();
-        target.Health?.TakeDamageFrom(buvol, buvol.Attributes.Strength);
     }
 
     private void RunStraight(AnimatedEntity buvol)

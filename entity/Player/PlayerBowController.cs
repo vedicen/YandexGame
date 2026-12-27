@@ -4,6 +4,7 @@ using Godot;
 
 public partial class PlayerBowController : Node
 {
+    private const float FallbackAimDistance = 70f;
     private Player _player;
     private Camera3D _camera;
     private RangedWeapon _chargingBow;
@@ -11,7 +12,15 @@ public partial class PlayerBowController : Node
     private float _chargeTime;
     private int _nextProjectileId;
 
-    public bool IsCharging => _isCharging;
+    public bool IsCharging
+    {
+        get => _isCharging;
+        private set
+        {
+            _isCharging = value;
+            (_camera?.GetParent() as CameraArm)?.SetBowAiming(value);
+        }
+    }
 
     public void Configure(Player player, Camera3D camera)
     {
@@ -61,7 +70,7 @@ public partial class PlayerBowController : Node
         if (!_isCharging)
             return;
 
-        _isCharging = false;
+        IsCharging = false;
         _chargingBow = null;
         _chargeTime = 0;
         _player?.BroadcastBowAnimationState("Idle");
@@ -84,7 +93,7 @@ public partial class PlayerBowController : Node
             return;
         }
 
-        _isCharging = true;
+        IsCharging = true;
         _chargingBow = bow;
         _chargeTime = 0;
         _player.BroadcastBowAnimationState("Pulling");
@@ -93,7 +102,7 @@ public partial class PlayerBowController : Node
     private void Release(RangedWeapon bow)
     {
         float chargeTime = _chargeTime;
-        _isCharging = false;
+        IsCharging = false;
         _chargingBow = null;
         _chargeTime = 0;
 
@@ -105,29 +114,41 @@ public partial class PlayerBowController : Node
         }
 
         _player.BroadcastBowAnimationState("Shooting");
-        Vector3 direction = GetBowShotDirection();
+        Vector3 forward = _camera != null
+            ? _camera.ProjectRayNormal(_camera.GetViewport().GetVisibleRect().GetCenter())
+            : -_player.GlobalBasis.Z.Normalized();
         Marker3D projectileSpawn = _player.Equipment?.GetEquippedProjectileSpawn();
         Vector3 origin = projectileSpawn != null
             ? projectileSpawn.GlobalPosition
-            : _player.GlobalPosition + Vector3.Up * 1.35f + direction * 0.8f;
+            : _player.GlobalPosition + Vector3.Up * 1.35f + forward * 0.8f;
 
+        Vector3 direction = _camera == null ? forward : GetBowShotDirection(_camera, _player, origin, forward);
         RequestBowShot(chargeTime, origin, direction);
     }
 
-    private Vector3 GetBowShotDirection()
+    private Vector3 GetBowShotDirection(Camera3D camera, PhysicsBody3D shooter, Vector3 origin, Vector3 forward)
     {
-        if (_camera == null)
-            return -_player.GlobalTransform.Basis.Z.Normalized();
+        Vector3 eye = camera.ProjectRayOrigin(camera.GetViewport().GetVisibleRect().GetCenter());
+        var excluded = new Godot.Collections.Array<Rid> { shooter.GetRid() };
+        var ray = PhysicsRayQueryParameters3D.Create(eye, eye + forward * camera.Far, 0b11, excluded);
+        ray.CollideWithAreas = true;
+        var space = camera.GetWorld3D().DirectSpaceState;
+        while (true)
+        {
+            var hit = space.IntersectRay(ray);
+            // Converge on the camera's center line even when aiming into open sky.
+            if (hit.Count == 0)
+                return origin.DirectionTo(eye + forward * FallbackAimDistance);
+            if (hit["collider"].AsGodotObject() is BoneHitbox bone && bone.TargetEntity == shooter)
+            {
+                excluded.Add(bone.GetRid());
+                ray.Exclude = excluded;
+                continue;
+            }
 
-        Vector3 cameraDirection = -_camera.GlobalTransform.Basis.Z.Normalized();
-        Vector3 horizontalDirection = new(cameraDirection.X, 0, cameraDirection.Z);
-        float pitch = Mathf.Clamp(
-            Mathf.Atan2(cameraDirection.Y, horizontalDirection.Length()),
-            -Mathf.DegToRad(45.0f),
-            Mathf.DegToRad(45.0f));
-
-        return horizontalDirection.Normalized() * Mathf.Cos(pitch) +
-            Vector3.Up * Mathf.Sin(pitch);
+            Vector3 target = hit["position"].AsVector3();
+            return (target - origin).Dot(forward) > 0 ? origin.DirectionTo(target) : forward;
+        }
     }
 
     private string DescribeInventory()

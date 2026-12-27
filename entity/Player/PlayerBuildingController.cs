@@ -67,13 +67,18 @@ public sealed class PlayerBuildingController
 
     public void Update(float delta)
     {
-        if (!GodotObject.IsInstanceValid(_ghost) || _selectedBuilding == null)
+        if (_selectedBuilding == null)
             return;
+        if (!GodotObject.IsInstanceValid(_ghost))
+        {
+            Clear();
+            return;
+        }
         if (!CanAfford(_selectedBuilding))
         {
             GameLogger.Info("PlayerBuildingController",
                 $"[BuildDebug][Ghost] removed because materials are exhausted for '{_selectedBuilding.DisplayName}'.");
-            ClearGhost();
+            Clear();
             return;
         }
 

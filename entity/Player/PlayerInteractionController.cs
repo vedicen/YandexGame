@@ -116,27 +116,31 @@ public partial class PlayerInteractionController : Node
         RefreshButtons();
     }
 
-    public void Interact()
+    public bool Interact()
     {
         if (_player.States.Current != PlayerStateMachine.State.Locomotion ||
-            _player.IsBuildPlacementActive || _nearbyInteractables.Count == 0)
-            return;
+            !_player.playerInputComponent.IsInputEnabled || _nearbyInteractables.Count == 0)
+            return false;
 
         var target = _nearbyInteractables[_selectedIndex];
-        if (!GodotObject.IsInstanceValid(target.Source)) return;
+        if (!GodotObject.IsInstanceValid(target.Source) || target.Source.IsQueuedForDeletion())
+            return false;
+        if (_player.IsBuildPlacementActive)
+            _player.CancelBuildPlacement();
         if (target.Source is PickupHarvestBatch batch)
         {
             batch.Collect(target.Attempt);
             _pickupCheck = 0;
-            return;
+            return true;
         }
         var interactable = (interact_obj)target.Source;
         if (interactable.disable_input_on_interact &&
             interactable is not Chest &&
             !_player.BeginInteraction(interactable))
-            return;
+            return false;
 
         interactable.interact(_player);
+        return true;
     }
 
     public override void _ExitTree()

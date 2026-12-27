@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" uid="uid://b3qj4v0jgak45" path="res://entity/AnimatedEnemy/animated_enemy.tscn" id="1_328yt"]
 [ext_resource type="Script" path="res://entity/AnimatedEnemy/Enemys/Buvol/Buvol.cs" id="1_buvol"]
+[ext_resource type="Resource" path="res://entity/combat/Horns.tres" id="2_horns"]
 [ext_resource type="Script" uid="uid://dosu6hvg4nhfj" path="res://entity/AnimatedEnemy/Enemys/Buvol/BuvolCombatAI.cs" id="2_combat"]
 [ext_resource type="PackedScene" uid="uid://docvn1pjke85g" path="res://animations/buvol/BuvolModel.fbx" id="3_model"]
 [ext_resource type="PackedScene" uid="uid://ciawgbah37k6r" path="res://animations/buvol/BuvolSleep.fbx" id="4_idle"]
@@ -21,6 +22,7 @@ properties/1/replication_mode = 2
 
 [node name="Buvol" unique_id=757652966 instance=ExtResource("1_328yt")]
 script = ExtResource("1_buvol")
+DefaultMeleeWeapon = ExtResource("2_horns")
 Race = 5
 Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")

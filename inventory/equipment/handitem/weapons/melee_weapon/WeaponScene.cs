@@ -13,10 +13,12 @@ public partial class WeaponScene : Node3D
 
     private WeaponDamageZone _damageZone;
     private SwordTrail _trail;
+    internal Weapon Weapon { get; private set; }
 
     public override void _Ready()
     {
         _damageZone = GetNodeOrNull<WeaponDamageZone>("DamageZone");
+        if (TrailPath.IsEmpty) return;
         _trail = GetNodeOrNull<SwordTrail>(TrailPath);
 
         Node3D bladeBase = GetNodeOrNull<Node3D>(
@@ -50,6 +52,7 @@ public partial class WeaponScene : Node3D
         Weapon weapon
     )
     {
+        Weapon = weapon;
         _damageZone ??= GetNodeOrNull<WeaponDamageZone>("DamageZone");
         _damageZone?.Configure(attacker, weapon);
     }

@@ -8,13 +8,13 @@ HELP_ATTRIBUTE,attribute list <ник> | get/remove <ник> <атрибут> | 
 HELP_EFFECT,effect list <ник> | give <ник> <эффект> [сек] | clear <ник> [эффект],effect list <name> | give <name> <effect> [sec] | clear <name> [effect]
 NO_EFFECTS,Нет активных эффектов.,No active effects.
 USAGE_TP,tp [ник] [x] [y] [z],tp [nickname] [x] [y] [z]
-USAGE_GIVE,give <предмет>,give <item>
+USAGE_GIVE,give <предмет> [количество],give <item> [count]
 USAGE_LOCATE,locate <имя структуры>,locate <structure name>
 COMPLETE_HINT,↑/↓ — выбрать · Tab — дополнить,↑/↓ to select · Tab to complete
 HISTORY_FAILED,Не удалось сохранить историю команд.,Could not save command history.
 UNKNOWN_COMMAND,Неизвестная команда: {0},Unknown command: {0}
 COMMAND_ERROR,Ошибка: {0},Error: {0}
-HELP_GIVE,Использование: give <предмет>. Доступно: {0}.,Usage: give <item>. Available: {0}.
+HELP_GIVE,Использование: give <предмет> [количество]. Доступно: {0}.,Usage: give <item> [count]. Available: {0}.
 WORLD_OFFLINE,Мир недоступен.,World unavailable.
 TIME_HOST,Только хост может менять время.,Only the host can change the time.
 HELP_TIME,Использование: time get | time set <0–2400>,Usage: time get | time set <0–2400>
@@ -31,4 +31,4 @@ COORD_INVALID,Некорректная координата: {0},Invalid coordin
 NETWORK_OFFLINE,Сетевая сцена недоступна.,Network scene unavailable.
 ITEM_UNAVAILABLE,Предмет недоступен.,Item unavailable.
 INVENTORY_FULL,Инвентарь заполнен.,Inventory full.
-RECEIVED,Получено: {0} × 1.,Received: {0} × 1.
+RECEIVED,Получено: {0} × {1}.,Received: {0} × {1}.

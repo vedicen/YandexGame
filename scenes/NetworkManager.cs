@@ -378,17 +378,17 @@ public partial class NetworkManager : Node3D
 		player.Velocity = Vector3.Zero;
 	}
 
-	private void SendConsoleMessage(long peerId, string key, string argument = "")
+	private void SendConsoleMessage(long peerId, string key, string argument = "", int count = 1)
 	{
 		if (!Multiplayer.HasMultiplayerPeer() || peerId == Multiplayer.GetUniqueId())
-			ReceiveConsoleMessage(key, argument);
+			ReceiveConsoleMessage(key, argument, count);
 		else
-			RpcId(peerId, nameof(ReceiveConsoleMessage), key, argument);
+			RpcId(peerId, nameof(ReceiveConsoleMessage), key, argument, count);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveConsoleMessage(string key, string argument) =>
-		FindLocalConsole()?.Write(L10n.Format(key, key == "RECEIVED" ? Tr(argument) : argument));
+	private void ReceiveConsoleMessage(string key, string argument, int count) =>
+		FindLocalConsole()?.Write(L10n.Format(key, key == "RECEIVED" ? Tr(argument) : argument, count));
 
 	private GameConsole FindLocalConsole()
 	{
@@ -872,14 +872,15 @@ public partial class NetworkManager : Node3D
 	private void SendAttributes(long peer, AnimatedEntity actor)
 	{
 		RpcId(peer, nameof(ReceiveAttributes), GetPathTo(actor), actor.Attributes.Snapshot(),
-			actor.Health.CurrentHealth, System.Text.Json.JsonSerializer.Serialize(actor.StatusEffects.Capture()));
+			actor.Health.CurrentHealth, actor.Attributes.RegenTime, System.Text.Json.JsonSerializer.Serialize(actor.StatusEffects.Capture()));
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveAttributes(NodePath path, float[] values, float health, string effects)
+	private void ReceiveAttributes(NodePath path, float[] values, float health, double regenTime, string effects)
 	{
 		if (GetNodeOrNull<AnimatedEntity>(path) is not { } actor) return;
 		actor.Attributes.ApplySnapshot(values);
+		actor.Attributes.SyncRegenPreview(regenTime);
 		actor.StatusEffects.Restore(System.Text.Json.JsonSerializer.Deserialize<List<StatusEffectsComponent.State>>(effects));
 		actor.Health.SetReplicatedHealth(health);
 	}
@@ -1055,27 +1056,50 @@ public partial class NetworkManager : Node3D
 		return spawnPosition;
 	}
 
-	internal void ScheduleRespawn(Player player)
+	internal Tween ScheduleRespawn(Player player)
 	{
 		// Keep the last world preview: GPU readback and PNG encoding stall the death animation.
 		_ = SaveActiveWorldWithPreview(false);
 		var timer = player.CreateTween();
 		timer.TweenInterval(Player.RespawnDelay);
-		timer.TweenCallback(Callable.From(() =>
-		{
-			if (!IsActiveServer || player.IsQueuedForDeletion()) return;
-			int id = player.GetMultiplayerAuthority();
-			Vector3 spawn = player.RespawnPosition;
-			foreach (long peer in _worldReadyPeers)
-				if (peer != 1) RpcId(peer, nameof(ReceiveRespawn), id, spawn);
-			player.Respawn(spawn);
-		}));
+		timer.TweenCallback(Callable.From(() => FinishRespawn(player, player.Health.MaxHealth)));
+		return timer;
+	}
+
+	internal void RequestInstantRespawn()
+	{
+		if (IsActiveServer) TryInstantRespawn(1);
+		else RpcId(1, nameof(ReceiveInstantRespawnRequest));
+	}
+
+	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
+	private void ReceiveInstantRespawnRequest()
+	{
+		int sender = Multiplayer.GetRemoteSenderId();
+		if (IsActiveServer && _worldReadyPeers.Contains(sender)) TryInstantRespawn(sender);
+	}
+
+	private void TryInstantRespawn(int id)
+	{
+		var player = PlayersContainer.GetNodeOrNull<Player>(id.ToString());
+		if (player?.AwaitingRespawn == true)
+			FinishRespawn(player, player.AvailableRespawnHealth);
+	}
+
+	private void FinishRespawn(Player player, float health)
+	{
+		if (!IsActiveServer || player.IsQueuedForDeletion() || !player.AwaitingRespawn) return;
+		int id = player.GetMultiplayerAuthority();
+		Vector3 spawn = player.RespawnPosition;
+		foreach (long peer in _worldReadyPeers)
+			if (peer != 1) RpcId(peer, nameof(ReceiveRespawn), id, spawn, health);
+		player.Respawn(spawn, health);
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveRespawn(int id, Vector3 spawn)
+	private void ReceiveRespawn(int id, Vector3 spawn, float health)
 	{
-		PlayersContainer.GetNodeOrNull<Player>(id.ToString())?.Respawn(spawn);
+		PlayersContainer.GetNodeOrNull<Player>(id.ToString())?.Respawn(spawn, health);
 	}
 
 	private bool CreatePlayer(long id, Vector3 spawnPosition)

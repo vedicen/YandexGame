@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://inventory/ui/PlayerHUD.cs" id="1_script"]
 [ext_resource type="PackedScene" path="res://inventory/ui/HotbarSlot.tscn" id="2_hotbar_slot"]
+[ext_resource type="PackedScene" path="res://inventory/ui/ResourceBar.tscn" id="3_bar"]
 
 [node name="PlayerHUD" type="Control"]
 layout_mode = 3
@@ -26,16 +27,25 @@ offset_bottom = 84.0
 grow_horizontal = 0
 theme_override_constants/separation = 4
 
-[node name="HealthBar" type="ProgressBar" parent="TopRight"]
-custom_minimum_size = Vector2(258, 24)
+[node name="HealthBar" parent="TopRight" instance=ExtResource("3_bar")]
 layout_mode = 2
-max_value = 1000.0
-show_percentage = false
 
-[node name="HealthText" type="Label" parent="TopRight"]
-layout_mode = 2
+[node name="HealthText" type="Label" parent="TopRight/HealthBar"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_font_sizes/font_size = 14
+theme_override_constants/outline_size = 4
+theme_override_colors/font_outline_color = Color(0.06, 0.04, 0.08, 0.85)
 text = "100 / 100"
-horizontal_alignment = 2
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="StaminaBar" parent="TopRight" instance=ExtResource("3_bar")]
+custom_minimum_size = Vector2(258, 14)
+layout_mode = 2
+FillColor = "stamina"
 
 [node name="BottomCenter" type="CenterContainer" parent="."]
 layout_mode = 1

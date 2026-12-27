@@ -316,6 +316,8 @@ public partial class EquipmentComponent : InventoryComponent
 
     public void Unequip(Slot slot)
     {
+        if (slot is Slot.Weapon or Slot.RangedWeapon)
+            (GetParent() as AnimatedEntity)?.EndMeleeSwing();
         if (!_equipped.TryGetValue(slot, out Node clothing))
             return;
 
@@ -465,6 +467,7 @@ public partial class EquipmentComponent : InventoryComponent
 
     public WeaponScene GetEquippedWeaponScene()
     {
+        if (EquippedWeapon is not MeleeWeapon) return null;
         Slot weaponSlot = GetHandSlot(EquippedHandItem ?? (HandItem)EquippedWeapon);
         if (_equipped.TryGetValue(weaponSlot, out Node equipped) &&
             GodotObject.IsInstanceValid(equipped) &&
@@ -480,7 +483,8 @@ public partial class EquipmentComponent : InventoryComponent
 
             foreach (Node child in slotNode.GetChildren())
             {
-                if (child is WeaponScene attachedWeapon && !child.IsQueuedForDeletion())
+                if (child is WeaponScene attachedWeapon && attachedWeapon.Weapon == EquippedWeapon &&
+                    !child.IsQueuedForDeletion())
                 {
                     _equipped[slot] = attachedWeapon;
                     GameLogger.Warning("EquipmentComponent", $"[Combat] Recovered equipped weapon reference from slot: {attachedWeapon.GetPath()}.");

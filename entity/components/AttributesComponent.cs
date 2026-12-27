@@ -23,6 +23,19 @@ public partial class AttributesComponent : Node
     private readonly float[] _values = new float[(int)Stat.FallDamageMultiplier + 1];
     private HealthComponent _health;
     private double _regenTime;
+    private const double RegenInterval = 5;
+    private double _previewTime;
+    internal double RegenTime => _regenTime;
+    internal void SyncRegenPreview(double elapsed) => _previewTime = elapsed;
+
+    internal float RegenPreview(double delta)
+    {
+        if (HealthRegen <= 0 || _health.CurrentHealth <= 0) return 0;
+        if (Multiplayer.IsServer()) _previewTime = _regenTime;
+        else _previewTime = (_previewTime + delta) % RegenInterval;
+        float next = Mathf.Min(HealthRegen, _health.MaxHealth - _health.CurrentHealth);
+        return next * (float)(_previewTime / RegenInterval);
+    }
     internal event Action Changed;
 
     public float Strength => GetValue(Stat.Strength);
@@ -118,9 +131,9 @@ public partial class AttributesComponent : Node
     {
         if (_health.CurrentHealth <= 0) return;
         _regenTime += delta;
-        while (_regenTime + 1e-8 >= 5)
+        while (_regenTime + 1e-8 >= RegenInterval)
         {
-            _regenTime -= 5;
+            _regenTime -= RegenInterval;
             if (_health.CurrentHealth < _health.MaxHealth) _health.Heal(HealthRegen);
         }
     }

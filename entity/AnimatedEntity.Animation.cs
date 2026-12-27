@@ -235,7 +235,7 @@ public partial class AnimatedEntity : Entity
 	private double _meleeCooldown;
 
 	private bool IsMeleeCoolingDown(string animationName) =>
-		_meleeCooldown > 0 && EquippedWeapon is MeleeWeapon && animationName is "Attack1" or "Attack2";
+		_meleeCooldown > 0 && ActiveWeapon is MeleeWeapon && animationName is "Attack1" or "Attack2";
 
 	[Export]
 	public string ReplicatedAttack
@@ -436,30 +436,15 @@ public partial class AnimatedEntity : Entity
 		_animationTree.Set("parameters/OneShotClip/animation", qualifiedName);
 		_animationTree.Set("parameters/OneShot/request", (int)AnimationNodeOneShot.OneShotRequest.Abort);
 		_animationTree.Set("parameters/OneShot/request", (int)AnimationNodeOneShot.OneShotRequest.Fire);
-		if (animationName is "Attack1" or "Attack2")
+		EndMeleeSwing();
+		if (animationName is "Attack1" or "Attack2" && ActiveWeapon is MeleeWeapon melee)
 		{
-			if (EquippedWeapon is MeleeWeapon melee)
-				_meleeCooldown = melee.AttackTime;
-			if (EquippedHandItem == null && EquippedWeapon == null)
-			{
-				if (this is Player player)
-					player.StartUnarmedHit();
-				return;
-			}
-			WeaponDamageZone damageZone = GetWeaponDamageZone();
-			GameLogger.Info("AnimatedEntity.Animation", $"[Combat] Applying attack: entity={Name}, attack={animationName}, " +
-				$"authority={GetMultiplayerAuthority()}, localPeer={(Multiplayer.HasMultiplayerPeer() ? Multiplayer.GetUniqueId() : 1)}, " +
-				$"damageZone={damageZone?.GetPath().ToString() ?? "<missing>"}, animationTreeReady=True.");
-			if (damageZone == null)
-				GameLogger.Warning("AnimatedEntity.Animation", $"[Combat] Cannot start attack: entity '{GetPath()}' has no WeaponDamageZone under it.");
+			_meleeCooldown = melee.AttackTime;
+			_swingScene = melee is NaturalWeapon natural ? GetNaturalWeaponScene(natural) : EquippedWeaponScene;
+			if (_swingScene == null)
+				GameLogger.Warning("AnimatedEntity.Animation", $"Missing melee scene for {Name}: {melee.DisplayName}.");
 			else
-			{
-				WeaponScene weaponScene = EquippedWeaponScene;
-				if (weaponScene != null)
-					weaponScene.BeginSwing();
-				else
-					damageZone.BeginSwing();
-			}
+				_swingScene.BeginSwing();
 		}
 	}
 

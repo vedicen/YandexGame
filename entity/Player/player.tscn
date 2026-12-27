@@ -12,6 +12,11 @@
 [ext_resource type="PackedScene" path="res://UI/InteractButton.tscn" id="18_interact_button"]
 [ext_resource type="PackedScene" path="res://entity/Player/DeathScreen.tscn" id="20_death"]
 [ext_resource type="PackedScene" path="res://entity/Player/GameConsole.tscn" id="21_console"]
+[ext_resource type="Script" path="res://entity/components/StaminaComponent.cs" id="22_stamina"]
+[ext_resource type="Script" path="res://entity/Player/CameraArm.cs" id="23_arm"]
+
+[sub_resource type="SphereShape3D" id="CameraSphere"]
+radius = 0.25
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_8udm0"]
 radius = 0.44921875
@@ -44,12 +49,17 @@ shape = SubResource("CapsuleShape3D_8udm0")
 
 [node name="PlayerInputComponent" parent="." index="1" unique_id=1285831222 instance=ExtResource("4_1y8k7")]
 
+[node name="StaminaComponent" type="Node" parent="."]
+script = ExtResource("22_stamina")
+
 [node name="CameraPivot" type="Node3D" parent="." index="2" unique_id=1929924156]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6096302, 0)
 
 [node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot" index="0" unique_id=64500905]
+script = ExtResource("23_arm")
+shape = SubResource("CameraSphere")
 spring_length = 3.0
-margin = 0.2
+margin = 0.03
 
 [node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D" index="0" unique_id=82150786]
 

@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="EntitySpawnTable" format=3 uid="uid://fsw3tbtke2iw"]
+[gd_resource type="Resource" format=3 uid="uid://fsw3tbtke2iw"]
 
 [ext_resource type="Script" uid="uid://badbvudam1v8i" path="res://scenes/EntitySpawnTable.cs" id="1_table"]
 [ext_resource type="Script" uid="uid://claku8l2q0rhh" path="res://scenes/EntitySpawnRule.cs" id="2_rule"]

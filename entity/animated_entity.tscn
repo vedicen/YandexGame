@@ -14,6 +14,7 @@
 [ext_resource type="Script" uid="uid://btyu6mcn5yv45" path="res://entity/components/AttributesComponent.cs" id="11_attributes"]
 [ext_resource type="PackedScene" uid="uid://c6i0vrkllrs4g" path="res://entity/components/health_component.tscn" id="12_2dmw2"]
 [ext_resource type="Script" uid="uid://dc2lriwfotaye" path="res://entity/components/StatusEffectsComponent.cs" id="13_effects"]
+[ext_resource type="Resource" path="res://entity/combat/Fists.tres" id="14_fists"]
 
 [sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_animated_entity"]
 properties/0/path = NodePath(".:position")
@@ -43,6 +44,7 @@ properties/7/replication_mode = 2
 
 [node name="AnimatedEntity" unique_id=1252529603 instance=ExtResource("1_entity")]
 script = ExtResource("2_uiq6r")
+DefaultMeleeWeapon = ExtResource("14_fists")
 ReplicatedAttack = ""
 BowDebugLogging = false
 BowBodyYawDegrees = -60.0

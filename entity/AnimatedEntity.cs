@@ -12,6 +12,7 @@ public partial class AnimatedEntity : Entity
 
 	[ExportGroup("Model")]
 	[Export] public PackedScene ModelScene { get; set; }
+	[Export] public NaturalWeapon DefaultMeleeWeapon { get; set; }
 
 	[ExportGroup("Animation Sources")]
 	[Export] public PackedScene IdleAnimationScene { get; set; }
@@ -47,6 +48,9 @@ public partial class AnimatedEntity : Entity
 	public Weapon EquippedWeapon => _equipmentComponent?.EquippedWeapon;
 	public HandItem EquippedHandItem => _equipmentComponent?.EquippedHandItem;
 	public WeaponScene EquippedWeaponScene => _equipmentComponent?.GetEquippedWeaponScene();
+	public Weapon ActiveWeapon => EquippedWeapon ??
+		(EquippedHandItem == null && DefaultMeleeWeapon != null && CanUseHandItem(DefaultMeleeWeapon)
+			? DefaultMeleeWeapon : null);
 
 	/// <summary>Called after a weapon hit has been applied to one of this entity's bone hitboxes.</summary>
 	public virtual void OnBoneHit(string boneName, long attackId, Vector3 knockbackDirection) { }
@@ -86,7 +90,7 @@ public partial class AnimatedEntity : Entity
 		Attributes.Changed += SyncAttributes;
 		AddToGroup("animated_entities");
 		if (Health != null)
-			Health.HealthChanged += ReplicateHealth;
+			Health.HealthUpdated += ReplicateHealth;
 		_modelRoot = GetNodeOrNull<Node3D>("Model");
 		if (_modelRoot == null)
 			return;
@@ -116,7 +120,7 @@ public partial class AnimatedEntity : Entity
 		AddAnimation(runtimeLibrary, RunWithSwordAnimationScene, "RunWithSword");
 		AddAnimation(runtimeLibrary, CrouchedIdleAnimationScene, "CrouchedIdle");
 		AddAnimation(runtimeLibrary, CrouchedWalkAnimationScene, "CrouchedWalk");
-		MeleeWeapon meleeWeapon = EquippedWeapon as MeleeWeapon;
+		MeleeWeapon meleeWeapon = ActiveWeapon as MeleeWeapon;
 		AddWeaponAttackAnimation(runtimeLibrary, Attack1AnimationScene, "Attack1",
 			meleeWeapon?.Attack1AnimationScene);
 		AddWeaponAttackAnimation(runtimeLibrary, Attack2AnimationScene, "Attack2",
@@ -144,7 +148,7 @@ public partial class AnimatedEntity : Entity
 			_equipmentComponent.Changed -= OnEquipmentChanged;
 		if (Health != null)
 		{
-			Health.HealthChanged -= ReplicateHealth;
+			Health.HealthUpdated -= ReplicateHealth;
 		}
 	}
 
@@ -182,11 +186,7 @@ public partial class AnimatedEntity : Entity
 
 		_attackWasActive = false;
 		GameLogger.Info("AnimatedEntity", $"[Combat] Attack animation finished: entity={Name}, attack={_replicatedAttack}.");
-		WeaponScene weaponScene = EquippedWeaponScene;
-		if (weaponScene != null)
-			weaponScene.EndSwing();
-		else
-			GetWeaponDamageZone()?.EndSwing();
+		EndMeleeSwing();
 		if (!Multiplayer.HasMultiplayerPeer() || GetMultiplayerAuthority() == Multiplayer.GetUniqueId())
 			ReplicatedAttack = "";
 		else
@@ -211,8 +211,4 @@ public partial class AnimatedEntity : Entity
 		ReplicatedAnimation = animationName;
 	}
 
-	private WeaponDamageZone GetWeaponDamageZone()
-	{
-		return FindChild("DamageZone", true, false) as WeaponDamageZone;
-	}
 }

@@ -20,13 +20,21 @@ public partial class HealthComponent : Node
         }
     }
     public float CurrentHealth { get; private set; }
+    internal event System.Action<float, float, bool> HealthUpdated;
+
+    private void PublishHealth(float change = 0, bool critical = false)
+    {
+        HealthUpdated?.Invoke(CurrentHealth, change, critical);
+        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+    }
 
     public override void _Ready()
     {
         CurrentHealth = MaxHealth;
     }
 
-    public bool TakeDamageFrom(AnimatedEntity attacker, float amount, ToolType sourceToolType = ToolType.None)
+    public bool TakeDamageFrom(AnimatedEntity attacker, float amount, ToolType sourceToolType = ToolType.None,
+        BoneHitbox hitbox = null)
     {
         var victim = GetParent() as AnimatedEntity;
         if (IsInstanceValid(attacker) && victim != null &&
@@ -34,25 +42,32 @@ public partial class HealthComponent : Node
             !combat.CanTarget(victim))
             return false;
 
-        if (!TakeDamage(amount, sourceToolType)) return false;
+        bool critical = victim != null && hitbox?.TargetEntity == victim &&
+            hitbox.BoneName.Contains("head", System.StringComparison.OrdinalIgnoreCase);
+        if (!ApplyDamage(amount, sourceToolType, critical)) return false;
         if (CurrentHealth > 0 && IsInstanceValid(attacker))
             victim?.GetNodeOrNull<EnemyAIComponent>("EnemyAIComponent")?.OnAttacked(attacker);
         return true;
     }
 
-    public bool TakeDamage(float amount, ToolType sourceToolType = ToolType.None)
+    public bool TakeDamage(float amount, ToolType sourceToolType = ToolType.None) =>
+        ApplyDamage(amount, sourceToolType, false);
+
+    private bool ApplyDamage(float amount, ToolType sourceToolType, bool critical)
     {
         if (RequiredToolType != ToolType.None && sourceToolType != RequiredToolType)
             return false;
         float defense = (GetParent() as AnimatedEntity)?.Attributes?.Defense ?? 0;
-        return TakeDirectDamage(amount * (20f / (20f + defense)));
+        return TakeDirectDamage(amount * (critical ? 2f : 1f) * (20f / (20f + defense)), critical);
     }
 
-    internal bool TakeDirectDamage(float amount)
+    internal bool TakeDirectDamage(float amount, bool critical = false)
     {
         if (CurrentHealth <= 0 || amount <= 0) return false;
-        CurrentHealth = Mathf.Max(CurrentHealth - amount, 0);
-        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+        if (GetParent() is Player { IsDashing: true }) return false;
+        float previous = CurrentHealth;
+        CurrentHealth = Mathf.Max(previous - amount, 0);
+        PublishHealth(CurrentHealth - previous, critical);
 
         if (CurrentHealth <= 0)
         {
@@ -64,14 +79,15 @@ public partial class HealthComponent : Node
 
     public void Heal(float amount)
     {
-        CurrentHealth = Mathf.Min(CurrentHealth + amount, MaxHealth);
-        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+        float previous = CurrentHealth;
+        CurrentHealth = Mathf.Min(previous + amount, MaxHealth);
+        PublishHealth(CurrentHealth - previous);
     }
     public void SetReplicatedHealth(float amount)
     {
         float previousHealth = CurrentHealth;
         CurrentHealth = Mathf.Clamp(amount, 0, MaxHealth);
-        EmitSignal(SignalName.HealthChanged, CurrentHealth, MaxHealth);
+        PublishHealth();
 
         if (previousHealth > 0 && CurrentHealth <= 0)
             EmitSignal(SignalName.Died);

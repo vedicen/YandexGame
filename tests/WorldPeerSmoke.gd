@@ -50,6 +50,19 @@ func _run() -> void:
 		enemies.child_entered_tree.connect(func(mob): mob.DeathDissolveDuration = 0.1)
 		world.get_node("EnemySpawner").despawned.connect(func(mob): despawned.append(mob.name))
 	await generator.terrain_generated
+	if OS.get_environment("YG_TEST_FEEDBACK") == "1":
+		await _check_feedback(world, players, host)
+		return
+	if OS.get_environment("YG_TEST_BOW") == "1":
+		await create_timer(0.5).timeout
+		await _check_bow(world, players.get_node("1"))
+		return
+	if OS.get_environment("YG_TEST_GIVE") == "1":
+		await _check_give(world, players, host)
+		return
+	if OS.get_environment("YG_TEST_DASH") == "1":
+		await _check_dash(world, players, host)
+		return
 	assert(world.get_node("CaveManager").LargeCaves, "Cave size must survive join and reload")
 	if OS.get_environment("YG_TEST_BLOCKS") == "1":
 		await _check_blocks(world, args[0])
@@ -218,6 +231,159 @@ func _give_tools(player) -> void:
 		input.text_submitted.emit("give wood")
 
 
+func _check_feedback(world, players, host: bool) -> void:
+	if host:
+		print("HOST READY")
+	var deadline := Time.get_ticks_msec() + 15000
+	while players.get_child_count() < 2 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(players.get_child_count() == 2)
+	var guest = players.get_node(str(world.multiplayer.get_peers()[0] if host else world.multiplayer.get_unique_id()))
+	var hp = guest.get_node("HealthComponent")
+	var camera = players.get_node(str(world.multiplayer.get_unique_id())).get_node("CameraPivot/SpringArm3D/Camera3D")
+	var numbers := []
+	world.child_entered_tree.connect(func(n):
+		if n is Label3D: numbers.append(n))
+	if host:
+		await create_timer(2.0).timeout
+		var head = guest.find_children("HitboxAttachment_*", "BoneAttachment3D", true, false).filter(
+			func(n): return n.bone_name.to_lower().ends_with("head"))[0]
+		assert(hp.TakeDamageFrom(null, 10, 0, head.get_child(0)))
+	while numbers.is_empty() and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(numbers.size() == 1 and numbers[0].text == "20" and numbers[0].font_size == 54)
+	assert(numbers[0].modulate.r > numbers[0].modulate.g)
+	assert(guest.find_children("*", "MeshInstance3D", true, false).any(func(n): return n.material_overlay is ShaderMaterial))
+	await create_timer(0.05).timeout
+	assert(Vector2(camera.h_offset, camera.v_offset).is_zero_approx() == host)
+	await create_timer(0.3).timeout
+	assert(Vector2(camera.h_offset, camera.v_offset).is_zero_approx())
+	if host:
+		hp.TakeDamage(5, 0)
+		hp.Heal(100)
+	while numbers.size() < 3 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(numbers[1].text == "5" and numbers[1].font_size == 36)
+	assert(numbers[2].text == "+25" and numbers[2].modulate.g > numbers[2].modulate.r)
+	await create_timer(1.0).timeout
+	assert(not is_instance_valid(numbers[2]))
+	print("FEEDBACK OK: ", "host" if host else "client")
+	if host:
+		await create_timer(0.5).timeout
+	quit()
+
+
+func _check_bow(world, player) -> void:
+	var bow := preload("res://inventory/items/equips/bow.tres")
+	var arrow := preload("res://inventory/items/arrow.tres")
+	var bag = player.get_node("EquipmentComponent")
+	assert(bag.Add(arrow, 2) == 0)
+	bag.EquipWeapon(bow)
+	var attack := InputEventAction.new()
+	attack.action = "attack1"
+	attack.pressed = true
+	Input.parse_input_event(attack)
+	await create_timer(0.65, true, true).timeout
+	assert(player.get_node("CameraPivot/SpringArm3D/Camera3D").position.x > 0, "Bow draw started")
+	attack.pressed = false
+	Input.parse_input_event(attack)
+	await physics_frame
+	await physics_frame
+	assert(player.CountInInventory(arrow) == 1, "Release consumes one arrow")
+	assert(world.has_node("1_Arrow_1"), "Release spawns a projectile")
+	print("BOW SHOT OK")
+	quit()
+
+
+func _check_give(world, players, host: bool) -> void:
+	var deadline := Time.get_ticks_msec() + 20000
+	if host:
+		print("HOST READY")
+	while players.get_child_count() < 2 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(players.get_child_count() == 2)
+	await create_timer(0.5).timeout
+	var player = players.get_node(str(world.multiplayer.get_unique_id()))
+	var console = player.get_node("GameConsole")
+	console.Open()
+	var input := console.get_node("%CommandInput") as LineEdit
+	var output := console.get_node("%Output") as RichTextLabel
+	var arrows := preload("res://inventory/items/arrow.tres")
+	input.text_submitted.emit("give bow")
+	input.text_submitted.emit("give arrow 0")
+	input.text_submitted.emit("give arrow 100")
+	while player.CountInInventory(arrows) < 100 and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(player.CountInInventory(preload("res://inventory/items/equips/bow.tres")) == 1)
+	assert(player.CountInInventory(arrows) == 100)
+	assert(output.get_parsed_text().contains("× 100."))
+	assert(output.get_parsed_text().contains("Использование:" if host else "Usage:"))
+	print("PEER GIVE OK: ", "host" if host else "client")
+	if host:
+		await create_timer(4.0).timeout
+	quit()
+
+
+func _tap_shift() -> void:
+	var key := InputEventKey.new()
+	key.physical_keycode = KEY_SHIFT
+	key.keycode = KEY_SHIFT
+	key.pressed = true
+	root.push_input(key)
+	key.echo = true
+	root.push_input(key)
+	key.echo = false
+	key.pressed = false
+	root.push_input(key)
+
+
+func _check_dash_damage(actor) -> void:
+	var stamina = actor.get_node("StaminaComponent")
+	var hp = actor.get_node("HealthComponent")
+	while stamina.Charges == 3:
+		await physics_frame
+	var before: float = hp.CurrentHealth
+	assert(not hp.TakeDamage(10, 0) and hp.CurrentHealth == before)
+	await create_timer(0.24).timeout
+	assert(hp.TakeDamage(10, 0) and hp.CurrentHealth < before)
+	print("DASH DAMAGE OK: ", actor.name)
+
+
+func _check_dash(world, players, host: bool) -> void:
+	if host:
+		print("HOST READY")
+	while players.get_child_count() < 2:
+		await process_frame
+	await create_timer(1).timeout
+	var local = players.get_node(str(world.multiplayer.get_unique_id()))
+	var stamina = local.get_node("StaminaComponent")
+	if host:
+		for actor in players.get_children():
+			_check_dash_damage(actor)
+	var bar = local.get_node("UI/PlayerHUD/TopRight/StaminaBar")
+	assert(bar.FillColor == "stamina" and bar.get_theme_color("stamina", "ResourceBar").b < 0.4)
+	_tap_shift()
+	await create_timer(0.4).timeout
+	assert(stamina.Charges == 3)
+	var start: Vector3 = local.global_position
+	for remaining in [2, 1, 0, 0]:
+		_tap_shift()
+		_tap_shift()
+		await create_timer(0.45).timeout
+		assert(stamina.Charges == remaining)
+		if remaining == 2:
+			var moved: Vector3 = local.global_position - start
+			assert(absf(Vector2(moved.x, moved.z).length() - 4.0) < 0.25)
+	assert(stamina.Progress > 0.4 and stamina.Progress < 0.55)
+	await create_timer(2.6).timeout
+	assert(stamina.Charges == 1)
+	if host:
+		assert(players.get_node(str(world.multiplayer.get_peers()[0])).get_node("StaminaComponent").Charges == 1)
+	print("DASH OK: ", "host" if host else "client")
+	await create_timer(1.5 if host else 1).timeout
+	quit()
+
+
 func _check_respawn(world, players, host: bool) -> void:
 	if host:
 		print("HOST READY")
@@ -273,6 +439,34 @@ func _check_respawn(world, players, host: bool) -> void:
 	assert(veil.get_node("Title").text == "DEATH")
 	assert(absf(veil.get_node("Title").get_rect().get_center().y / veil.size.y - 0.46) < 0.02)
 	var initial_fade := _dissolve(model)
+	var instant = veil.get_node("Instant")
+	assert(not instant.visible)
+	if OS.get_environment("YG_TEST_INSTANT") == "1":
+		var key := InputEventKey.new()
+		key.pressed = true
+		key.keycode = KEY_A if host else KEY_SPACE
+		root.push_input(key)
+		assert(instant.visible and local.AwaitingRespawn)
+		key.keycode = KEY_SPACE
+		key.echo = true
+		root.push_input(key)
+		await create_timer(0.9).timeout
+		var preview: float = instant.get_node("Bar").value
+		assert(local.AwaitingRespawn and preview > 36 and preview < 44)
+		key.echo = false
+		root.push_input(key)
+		await create_timer(0.5).timeout
+		assert(not local.AwaitingRespawn and not camera.top_level and not instant.visible)
+		assert(absf(hp.CurrentHealth / hp.MaxHealth * 100 - preview) < 6)
+		assert(model.visible and is_equal_approx(model.position.y, rest_y))
+		await create_timer(8.7).timeout
+		for actor in [local, other]:
+			var health = actor.get_node("HealthComponent")
+			assert(not actor.AwaitingRespawn and health.CurrentHealth < health.MaxHealth)
+		print("INSTANT RESPAWN OK: ", "host" if host else "client", " ", preview, "% -> ", hp.CurrentHealth, "/", hp.MaxHealth)
+		await create_timer(2 if host else 1.5).timeout
+		quit()
+		return
 	await create_timer(0.65).timeout
 	assert(model.visible and model.position.y < rest_y and _dissolve(model) > initial_fade)
 	await create_timer(1.55).timeout
@@ -344,7 +538,7 @@ func _check_blocks(world: Node, role: String) -> void:
 		axe.ConfigureCombat(players.get_node("1"), tool)
 		for i in 7:
 			axe.BeginSwing()
-			await create_timer(0.18).timeout
+			await create_timer(tool.WindupTime + 0.08).timeout
 			axe.EndSwing()
 			await create_timer(0.12).timeout
 		axe.queue_free()
@@ -387,7 +581,7 @@ func _chop(world: Node, hits := 4) -> void:
 	axe.ConfigureCombat(world.get_node("Players/1"), tool)
 	for i in hits:
 		axe.BeginSwing()
-		await create_timer(0.18).timeout
+		await create_timer(tool.WindupTime + 0.08).timeout
 		axe.EndSwing()
 		await create_timer(0.12).timeout
 	axe.queue_free()

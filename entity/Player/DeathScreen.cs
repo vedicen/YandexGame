@@ -9,6 +9,11 @@ public partial class DeathScreen : CanvasLayer
     [Export] public Color FinalTextColor { get; set; } = new("ad65ff");
     [Export(PropertyHint.Range, "0.1,1,0.01")] public float TitleWidth { get; set; } = 0.5f;
     public event Action BlackedOut;
+    public event Action RespawnRequested;
+    private Control _instant;
+    private ProgressBar _bar;
+    private Label _health;
+    private Tween _reveal;
     private Tween _timeline;
     private string _prefix;
 
@@ -17,6 +22,10 @@ public partial class DeathScreen : CanvasLayer
         var veil = GetNode<ColorRect>("Veil");
         var title = GetNode<Label>("Veil/Title");
         var counter = GetNode<Label>("Veil/Countdown");
+        _instant = veil.GetNode<Control>("Instant");
+        _bar = _instant.GetNode<ProgressBar>("Bar");
+        _health = _instant.GetNode<Label>("Health");
+        var hint = _instant.GetNode<Label>("Hint");
         _prefix = counter.Text;
         void Resize()
         {
@@ -25,6 +34,10 @@ public partial class DeathScreen : CanvasLayer
             int size = Mathf.Max(1, Mathf.RoundToInt(Mathf.Min(target, veil.Size.Y * 0.12f)));
             title.AddThemeFontSizeOverride("font_size", size);
             counter.AddThemeFontSizeOverride("font_size", Mathf.Max(14, size / 2));
+            float width = hint.GetThemeFont("font").GetStringSize(Tr(hint.Text), fontSize: 100).X;
+            int hintSize = Mathf.Clamp((int)Mathf.Min(size * 0.36f, 85 * veil.Size.X / Mathf.Max(width, 1)), 12, 32);
+            hint.AddThemeFontSizeOverride("font_size", hintSize);
+            _health.AddThemeFontSizeOverride("font_size", hintSize);
         }
         veil.Resized += Resize;
         VisibilityChanged += Resize;
@@ -35,12 +48,43 @@ public partial class DeathScreen : CanvasLayer
     public void Play()
     {
         Show();
+        SetProcessInput(true);
         _timeline.Play();
+    }
+
+    public override void _Input(InputEvent @event)
+    {
+        if (@event is not InputEventKey { Pressed: true, Echo: false } key) return;
+        if (!_instant.Visible)
+        {
+            _instant.Show();
+            _instant.Modulate = Colors.Transparent;
+            _reveal = CreateTween();
+            _reveal.TweenProperty(_instant, "modulate", Colors.White, 0.18);
+            SetProcess(true);
+        }
+        else if (key.Keycode == Key.Space || key.PhysicalKeycode == Key.Space)
+        {
+            SetProcessInput(false);
+            GetViewport().SetInputAsHandled();
+            RespawnRequested?.Invoke();
+        }
+    }
+
+    public override void _Process(double delta)
+    {
+        float percent = 100f * Player.RespawnFraction(_timeline.GetTotalElapsedTime());
+        if ((int)_bar.Value != (int)percent) _health.Text = $"{(int)percent}% HP";
+        _bar.Value = percent;
     }
 
     public void Reset()
     {
         Hide();
+        SetProcessInput(false);
+        SetProcess(false);
+        _reveal?.Kill();
+        _instant.Hide();
         _timeline?.Kill();
         var veil = GetNode<ColorRect>("Veil");
         var title = GetNode<Label>("Veil/Title");

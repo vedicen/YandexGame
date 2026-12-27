@@ -3,8 +3,39 @@ using System;
 
 public partial class AnimatedEntity : Entity
 {
+	private WeaponScene _naturalWeaponScene;
+	private WeaponScene _swingScene;
+
+	private WeaponScene GetNaturalWeaponScene(NaturalWeapon weapon)
+	{
+		if (GodotObject.IsInstanceValid(_naturalWeaponScene))
+		{
+			if (_naturalWeaponScene.Weapon == weapon)
+				return _naturalWeaponScene;
+			_naturalWeaponScene.QueueFree();
+		}
+
+		Node3D attachment = weapon.AttachToHand ? Equipment.GetRightHandAttachment() : _modelRoot;
+		if (attachment == null || weapon.HandItemScene == null)
+			return null;
+
+		_naturalWeaponScene = weapon.HandItemScene.Instantiate<WeaponScene>();
+		attachment.AddChild(_naturalWeaponScene);
+		_naturalWeaponScene.ConfigureCombat(this, weapon);
+		return _naturalWeaponScene;
+	}
+
+	internal void EndMeleeSwing()
+	{
+		if (GodotObject.IsInstanceValid(_swingScene))
+			_swingScene.EndSwing();
+		_swingScene = null;
+	}
+
 	private void OnEquipmentChanged()
 	{
+		if (GodotObject.IsInstanceValid(_swingScene) && _swingScene.Weapon != ActiveWeapon)
+			EndMeleeSwing();
 		SyncEquippedArmor();
 		Stack weaponStack = _equipmentComponent?.Valid(0) == true
 			? _equipmentComponent.Slots[0]
@@ -51,7 +82,7 @@ public partial class AnimatedEntity : Entity
 		bool rangedWeaponStateChanged = _animationTree != null &&
 			_animationTreeHasRangedWeapon != (EquippedWeapon is RangedWeapon);
 
-		MeleeWeapon meleeWeapon = EquippedWeapon as MeleeWeapon;
+		MeleeWeapon meleeWeapon = ActiveWeapon as MeleeWeapon;
 		ReplaceWeaponAttackAnimation("Attack1", Attack1AnimationScene, meleeWeapon?.Attack1AnimationScene);
 		ReplaceWeaponAttackAnimation("Attack2", Attack2AnimationScene, meleeWeapon?.Attack2AnimationScene);
 		AddRangedWeaponAnimations(_runtimeAnimationLibrary, EquippedWeapon as RangedWeapon);

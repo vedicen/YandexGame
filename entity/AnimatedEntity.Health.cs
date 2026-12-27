@@ -129,7 +129,7 @@ public partial class AnimatedEntity : Entity
 
 	protected void PlayDeathAnimation()
 	{
-		EquippedWeaponScene?.EndSwing();
+		EndMeleeSwing();
 		_replicatedAttack = "";
 		_attackWasActive = false;
 		if (_animationPlayer?.HasAnimation(RuntimeLibraryPrefix + "Death") != true) return;
@@ -180,10 +180,11 @@ public partial class AnimatedEntity : Entity
 		return fadeMaterial;
 	}
 
-	private void ReplicateHealth(float currentHealth, float maxHealth)
+	private void ReplicateHealth(float currentHealth, float change, bool critical)
 	{
 		if (Multiplayer.HasMultiplayerPeer() && Multiplayer.IsServer())
-			Rpc(nameof(ReceiveReplicatedHealth), currentHealth);
+			Rpc(nameof(ReceiveReplicatedHealth), currentHealth, Attributes.RegenTime, change, critical);
+		ShowHealthChange(change, critical);
 	}
 
 	private void SyncAttributes()
@@ -193,7 +194,7 @@ public partial class AnimatedEntity : Entity
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.AnyPeer, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveReplicatedHealth(float currentHealth)
+	private void ReceiveReplicatedHealth(float currentHealth, double regenTime, float change, bool critical)
 	{
 		if (Multiplayer.IsServer() || Multiplayer.GetRemoteSenderId() != 1)
 		{
@@ -201,6 +202,8 @@ public partial class AnimatedEntity : Entity
 			return;
 		}
 
+		Attributes.SyncRegenPreview(regenTime);
+		ShowHealthChange(change, critical);
 		Health?.SetReplicatedHealth(currentHealth);
 	}
 
@@ -220,7 +223,7 @@ public partial class AnimatedEntity : Entity
 
 		long peerId = Multiplayer.GetRemoteSenderId();
 		if (peerId > 1)
-			RpcId(peerId, nameof(ReceiveReplicatedHealth), Health.CurrentHealth);
+			RpcId(peerId, nameof(ReceiveReplicatedHealth), Health.CurrentHealth, Attributes.RegenTime, 0f, false);
 	}
 
 	private void GenerateBoneHitboxes()

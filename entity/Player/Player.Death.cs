@@ -8,11 +8,18 @@ public partial class Player
     internal Vector3 RespawnPosition { get; private set; }
     private Transform3D _cameraLocal;
     private DeathScreen _deathScreen;
+    private Tween _respawnTimer;
+
+    internal static float RespawnFraction(double elapsed) =>
+        0.1f + 0.9f * Mathf.Sqrt(Mathf.Clamp((float)elapsed / RespawnDelay, 0f, 1f));
+
+    internal float AvailableRespawnHealth => Health.MaxHealth * RespawnFraction(_respawnTimer.GetTotalElapsedTime());
 
     public override void OnDied()
     {
         if (AwaitingRespawn) return;
         AwaitingRespawn = true;
+        CancelDash();
         var world = GetTree().CurrentScene as NetworkManager;
         RespawnPosition = world?.FreshSpawnPosition(GetMultiplayerAuthority()) ?? GlobalPosition;
         SetPhysicsProcess(false);
@@ -37,15 +44,19 @@ public partial class Player
         States.Transition(PlayerStateMachine.State.Disabled);
         PlayDeathAnimation();
         PlayDeathDissolve();
-        if (Multiplayer.IsServer()) world?.ScheduleRespawn(this);
+        if (Multiplayer.IsServer() && world != null)
+            _respawnTimer = world.ScheduleRespawn(this);
     }
 
-    internal void Respawn(Vector3 position)
+    internal void Respawn(Vector3 position, float health)
     {
+        _respawnTimer?.Kill();
+        _respawnTimer = null;
         GlobalPosition = position;
         Velocity = Vector3.Zero;
         AwaitingRespawn = false;
-        Health.SetReplicatedHealth(Health.MaxHealth);
+        Stamina.Refill();
+        Health.SetReplicatedHealth(health);
         ResumeAnimation();
         PlayAppearanceDissolve();
         States.Transition(PlayerStateMachine.State.Locomotion);

@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="NaturalWeapon" format=3]
+
+[ext_resource type="Script" path="res://inventory/equipment/handitem/weapons/melee_weapon/NaturalWeapon.cs" id="1_weapon"]
+[ext_resource type="PackedScene" path="res://entity/combat/Horns.tscn" id="2_scene"]
+
+[resource]
+script = ExtResource("1_weapon")
+HandItemScene = ExtResource("2_scene")
+DisplayName = "Horns"
+AttachToHand = false
+AttackRange = 1.6
+Damage = 10.0
+Weight = 0.0

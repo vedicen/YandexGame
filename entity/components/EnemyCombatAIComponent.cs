@@ -37,6 +37,8 @@ public partial class EnemyCombatAIComponent : Node
 
     private float MoveSpeed => _owner.Attributes.MoveSpeed;
     [Export] public float MeleeAttackRange { get; set; } = 1.6f;
+    protected float ActiveMeleeRange => _owner.ActiveWeapon is NaturalWeapon natural
+        ? natural.AttackRange : MeleeAttackRange;
     [Export] public float BowMinRange { get; set; } = 10.0f;
     [Export] public float BowMaxRange { get; set; } = 20.0f;
     [Export] public double AttackCooldown { get; set; } = 1.0;
@@ -118,7 +120,7 @@ public partial class EnemyCombatAIComponent : Node
 
         Vector3 offset = target.GlobalPosition - _owner.GlobalPosition;
         Vector3 horizontalOffset = new(offset.X, 0.0f, offset.Z);
-        Weapon weapon = _owner.EquippedWeapon;
+        Weapon weapon = _owner.ActiveWeapon;
 
         if (weapon is RangedWeapon bow &&
             HasSkill(TaskData.Skills.RangedCombat) &&
@@ -151,7 +153,7 @@ public partial class EnemyCombatAIComponent : Node
 
     private void ProcessMeleeCombat(AnimatedEntity target, Vector3 horizontalOffset)
     {
-        if (horizontalOffset.Length() > MeleeAttackRange)
+        if (horizontalOffset.Length() > ActiveMeleeRange)
         {
             MoveToward(target.GlobalPosition);
             return;

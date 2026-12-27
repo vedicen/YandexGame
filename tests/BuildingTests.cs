@@ -61,6 +61,7 @@ public partial class BuildingTests : Node
 			var before = InventoryService.CountItem(actor.Inventory, stone);
 			Check(InventoryService.Instance.PickupForEntity(actor, pickup) &&
 				InventoryService.CountItem(actor.Inventory, stone) == before + 3 && !pickup.IsInsideTree(), "NPC pickup");
+			CheckHammerInteractions(world, stone);
 			GD.Print("BuildingTests: all checks passed.");
 			GetTree().Quit();
 		}
@@ -69,6 +70,69 @@ public partial class BuildingTests : Node
 			GD.PushError(error.ToString());
 			GetTree().Quit(1);
 		}
+	}
+
+	private static void CheckHammerInteractions(NetworkManager world, Item stone)
+	{
+		var player = GD.Load<PackedScene>("res://entity/Player/player.tscn").Instantiate<Player>();
+		player.Name = "1";
+		world.GetNode("Players").AddChild(player);
+		var hammer = GD.Load<Hammer>("res://inventory/items/equips/hammer.tres");
+		player.Equipment.Slots[0] = new Stack { Item = hammer, ItemCount = 1 };
+		player.Equipment.NotifyChanged();
+		player.Inventory.Add(stone, 5);
+		using var key = new InputEventKey { PhysicalKeycode = Key.E, Pressed = true };
+		using var menu = new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true };
+		void StartPlacement()
+		{
+			player._Input(menu);
+			player.SelectBuilding(hammer.Blueprints[0]);
+			Check(player.IsBuildPlacementActive, "Hammer placement did not start");
+		}
+
+		foreach (string name in new[] { "Workbench", "Furnace", "chest" })
+		{
+			StartPlacement();
+			player._Input(key);
+			Check(player.IsBuildPlacementActive, "E without a target cancelled placement");
+			var target = GD.Load<PackedScene>($"res://entity/interact/{name}.tscn").Instantiate<interact_obj>();
+			world.AddChild(target);
+			player.interact_show(target);
+			player._Input(key);
+			Check(!player.IsBuildPlacementActive && player.InventoryUI.IsOpen &&
+				player.EquippedHandItem == hammer, $"E failed to open {name} with hammer");
+			player.CloseInventory();
+			player.interact_hide(target);
+		}
+
+		var stand = GD.Load<PackedScene>("res://entity/interact/trading_stand.tscn").Instantiate<TradingStand>();
+		stand.npc_owner = GD.Load<PackedScene>("res://entity/AnimatedEnemy/npc.tscn").Instantiate<NPC>();
+		// npc.tscn overrides both bow ranges with null, which fails combat validation.
+		stand.npc_owner.GetNode<EnemyCombatAIComponent>("EnemyCombatAIComponent").BowMaxRange = 20f;
+		world.AddChild(stand.npc_owner);
+		world.AddChild(stand);
+		StartPlacement();
+		player.interact_show(stand);
+		player._Input(key);
+		Check(!player.IsBuildPlacementActive && stand.npc_owner.IsTrading, "Hammer blocked trading");
+		player.CloseInventory();
+		player.interact_hide(stand);
+
+		var drop = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn").Instantiate<PickUpObj>();
+		drop.Slot = new Stack { Item = stone, ItemCount = 1 };
+		world.AddChild(drop);
+		int before = InventoryService.CountItem(player.Inventory, stone);
+		StartPlacement();
+		player.interact_show(drop);
+		player._Input(key);
+		Check(!player.IsBuildPlacementActive && InventoryService.CountItem(player.Inventory, stone) == before + 1,
+			"Hammer blocked pickup");
+
+		StartPlacement();
+		foreach (var slot in player.Inventory.Slots)
+			if (slot?.Item == stone) slot.ItemCount = 0;
+		player._PhysicsProcess(1.0 / 60);
+		Check(!player.IsBuildPlacementActive, "Empty materials left placement active");
 	}
 
 	private static BuildingInstance Ray(NetworkManager world, float x)
