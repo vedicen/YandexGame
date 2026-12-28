@@ -131,7 +131,7 @@ public partial class CaveInstance
             var scene = _scenes[index];
             string prefix = scene.ResourcePath == "res://scenes/harvest/Granite.tscn" ? "granite" : scene.ResourcePath;
             string key = $"{prefix}:{(int)_meshOrigin.X}:{(int)_meshOrigin.Z}";
-            _settings.GetNode("../TerrainGenerator").Call("spawn_cave_harvest",
+            _settings.GetNode("../TerrainGenerator").Call("spawn_harvest_batch",
                 this, scene, key, batch.Positions.ToArray(), batch.Ids.ToArray(), batch.Normals.ToArray());
         }
     }

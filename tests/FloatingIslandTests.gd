@@ -1,0 +1,105 @@
+extends SceneTree
+
+const SEED := 1843288680
+
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	var world := preload("res://scenes/base_scene.tscn").instantiate()
+	root.add_child(world)
+	current_scene = world
+	var terrain = world.get_node("TerrainGenerator")
+	terrain.set_view_distance_chunks(1)
+	terrain.island_groups_per_km2 = 16.0
+	terrain.generate_terrain(SEED)
+	assert(await terrain.terrain_generated)
+	await physics_frame
+	await physics_frame
+	var group: Node3D
+	var region: Vector2i
+	var heights: Array[float] = []
+	var sizes: Array[float] = []
+	assert(terrain._biome_nodes.size() == 9)
+	for location: Vector2i in terrain._biome_nodes:
+		var current := terrain._biome_nodes[location].get_node("IslandGroup") as Node3D
+		var anchor := current.global_position
+		var base: float = anchor.y - terrain._surface.HeightAt(anchor.x, anchor.z)
+		assert(base >= 40 and base <= 160)
+		assert(current.get_child_count() in range(1, 6))
+		if not group or current.get_child_count() > group.get_child_count():
+			group = current
+			region = location
+		var centers: Array[Vector2] = []
+		for child: Node3D in current.get_children():
+			assert(child.position.y >= 0 and child.position.y <= 40)
+			var local := Vector2(current.position.x + child.position.x, current.position.z + child.position.z)
+			for other in centers:
+				assert(other.distance_to(local) >= 50)
+			centers.append(local)
+			var bounds: AABB = child.get_node("IslandMesh").get_aabb()
+			assert(local.x + bounds.position.x >= 0 and local.x + bounds.end.x <= terrain.REGION_SIZE)
+			assert(local.y + bounds.position.z >= 0 and local.y + bounds.end.z <= terrain.REGION_SIZE)
+			sizes.append(bounds.size.x)
+			heights.append(child.position.y)
+	assert(sizes.max() - sizes.min() > 1 and heights.max() - heights.min() > 1)
+	print("Groups: 9, islands: ", sizes.size(), ", largest group: ", group.get_child_count(), " at ", group.global_position)
+	var island := group.get_child(0) as Node3D
+	var center := island.global_position
+	var ray := PhysicsRayQueryParameters3D.create(center + Vector3.UP * 5, center + Vector3.DOWN * 5)
+	var hit := island.get_world_3d().direct_space_state.intersect_ray(ray)
+	assert(hit.collider == island.get_node("IslandBody") and hit.position.distance_to(center) < 0.01)
+	assert(hit.normal.y > 0.99)
+	var structures := island.get_node("Structures")
+	assert(structures.get_node("ForestTree").multimesh.instance_count == 5)
+	assert(structures.get_node("TallTree").multimesh.instance_count == 2)
+	assert(structures.get_node("FallenBranch").multimesh.instance_count == 8)
+	assert(world.Harvest.HasStandingTrees(center, 25, 7))
+	var faces: PackedVector3Array = island.get_node("IslandMesh").mesh.get_faces()
+	assert(not faces.is_empty())
+	print("Island center: ", center, ", triangles: ", faces.size() / 3)
+	if OS.get_cmdline_user_args().has("capture"):
+		world.get_node("WorldLoading").hide()
+		world.get_node("EnviromentManager").Start(960, false)
+		world.get_node("EnviromentManager").SetFogDistance(terrain.REGION_SIZE * 2)
+		var camera := Camera3D.new()
+		world.add_child(camera)
+		camera.current = true
+		camera.fov = 48
+		var focus := Vector3.ZERO
+		for member: Node3D in group.get_children():
+			focus += member.global_position / group.get_child_count()
+		for offset in [Vector3(115, 64, 158), Vector3(-80, 145, 137)]:
+			camera.global_position = focus + offset
+			camera.look_at(focus)
+			for i in 6:
+				await RenderingServer.frame_post_draw
+			var path := "user://island%s.png" % offset.y
+			assert(root.get_texture().get_image().save_png(path) == OK)
+	var trees := structures.get_node("ForestTree/StructureCollisions") as StaticBody3D
+	var trunk := trees.shape_owner_get_transform(trees.shape_find_owner(0))
+	var key := "island:%d:%d:0:0" % [region.x, region.y]
+	world.Harvest.ReceiveSnapshot('[{"Batch":"%s","Attempt":0,"Stage":1,"RegrowAt":7200}]' % key)
+	assert(not world.Harvest.HasStandingTrees(center, 25, 7))
+	var parent := group.get_parent()
+	var positions := group.get_children().map(func(n): return n.position)
+	group.free()
+	for value in [SEED, SEED + 1]:
+		terrain.generated_seed = value
+		await terrain._generate_island_group(region, parent)
+		group = parent.get_node("IslandGroup")
+		var copy := group.get_child(0) as Node3D
+		assert((copy.global_position == center) == (value == SEED))
+		assert((faces == copy.get_node("IslandMesh").mesh.get_faces()) == (value == SEED))
+		if value == SEED:
+			assert(positions == group.get_children().map(func(n): return n.position))
+			var body := copy.get_node("Structures/ForestTree/StructureCollisions") as StaticBody3D
+			assert(trunk == body.shape_owner_get_transform(body.shape_find_owner(0)))
+			assert(not world.Harvest.HasStandingTrees(center, 25, 7))
+			world.Harvest.Advance(7200)
+			assert(world.Harvest.HasStandingTrees(center, 25, 7))
+		group.free()
+	print("FloatingIslandTests: all checks passed.")
+	quit()

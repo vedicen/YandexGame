@@ -16,6 +16,7 @@ const StructureBatch := preload("res://scenes/PhysicalInstanceBatch.cs")
 const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
 const PickupTemplate := preload("res://scenes/harvest/PickupHarvest.cs")
 const PickupBatch := preload("res://scenes/harvest/PickupHarvestBatch.cs")
+const FloatingIslandGenerator := preload("res://scenes/world gen/floating_island_generator.gd")
 const INITIAL_REGION_RADIUS := 1
 var stream_region_radius := 10
 var unload_region_radius := 11
@@ -43,6 +44,13 @@ const REGION_WORKER_COUNT := 3
 ## Horizontal metres per metre of elevation above the beach or below the shallows.
 @export_range(1.0, 10.0, 0.25) var coast_run_per_meter := 5.0
 @export var sea_level := 0.0
+@export_group("Floating Islands")
+@export var island_biomes: Array[IslandBiom] = [preload("res://scenes/biomes/islands/forest_island.tres")]
+## At most one group per 256 m region. Zero disables floating islands.
+@export_range(0, 16, 0.1) var island_groups_per_km2 := 1.0
+@export var island_group_height := Vector2(40, 160)
+@export_range(0, 100, 1, "suffix:m") var island_extra_height := 40.0
+@export_range(16, 128, 1) var island_resolution := 64
 
 var _surface: ContinentalMap
 var _ocean := OceanManager.new()
@@ -682,6 +690,68 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 				source.free()
 				batch.free()
 				return
+	if _is_biome_root_current(region_location, biome_root):
+		await _generate_island_group(region_location, biome_root)
+
+
+func _generate_island_group(region: Vector2i, biome_root: Node3D) -> void:
+	if island_groups_per_km2 <= 0 or island_biomes.is_empty() or not has_node("../HarvestSystem"):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(Vector3i(region.x, generated_seed, region.y)) ^ 0x49534c44
+	if rng.randf() >= island_groups_per_km2 * REGION_SIZE * REGION_SIZE / 1000000.0:
+		return
+	# Keep the entire footprint in its owning region, even at a streaming boundary.
+	var margin := 0.0
+	var depth := 0.0
+	var available: Array[IslandBiom] = []
+	for biome in island_biomes:
+		if biome:
+			available.append(biome)
+			# Include the rough rock overhang below the grassy rim.
+			margin = maxf(margin, biome.radius_range.y * (1.0 + biome.edge_noise) * 1.3)
+			depth = maxf(depth, biome.depth_range.y)
+	if margin <= 0 or margin >= REGION_SIZE * 0.5:
+		return
+	var x := rng.randi_range(ceili(margin), floori(REGION_SIZE - margin))
+	var z := rng.randi_range(ceili(margin), floori(REGION_SIZE - margin))
+	var ground: float = _surface.HeightAt(biome_root.position.x + x, biome_root.position.z + z)
+	# Over deep water, keep the rocky tip above sea level within the same height range.
+	var minimum := maxf(island_group_height.x, sea_level + depth + 5.0 - ground)
+	if minimum > island_group_height.y:
+		return
+	var group := Node3D.new()
+	group.name = "IslandGroup"
+	group.position = Vector3(x, ground + rng.randf_range(minimum, island_group_height.y), z)
+	biome_root.add_child(group)
+	var count := rng.randi_range(1, 5)
+	var spacing := 2.0 * margin + 5.0
+	var offsets: Array[Vector2] = []
+	for i in count:
+		var offset := Vector2.ZERO
+		if i > 0:
+			for attempt in 96:
+				var candidate := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(spacing, spacing * 1.7)
+				var local := Vector2(x, z) + candidate
+				if local.x < margin or local.y < margin or local.x > REGION_SIZE - margin or local.y > REGION_SIZE - margin:
+					continue
+				if offsets.any(func(other: Vector2) -> bool: return other.distance_to(candidate) < spacing):
+					continue
+				offset = candidate
+				break
+			if offset == Vector2.ZERO:
+				break
+			# Limit mesh and physics creation to one island per frame for this region.
+			await get_tree().process_frame
+			if not _is_biome_root_current(region, biome_root):
+				return
+		offsets.append(offset)
+		var island := FloatingIslandGenerator.new()
+		island.name = "Island_%d" % i
+		island.position = Vector3(offset.x, rng.randf_range(0, island_extra_height), offset.y)
+		group.add_child(island)
+		var key := "island:%d:%d:%d" % [region.x, region.y, i]
+		island.generate(rng.randi(), available, island_resolution, spawn_harvest_batch, key)
 
 
 func _apply_harvest_pose(multi_mesh: MultiMesh, transforms: Array[Transform3D],
@@ -765,13 +835,13 @@ func _collect_collision_shapes(current: Node, local: Transform3D, output: Array[
 		_collect_collision_shapes(child, local * child.transform if child is Node3D else local, output)
 
 
-func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
+func spawn_harvest_batch(parent: Node3D, scene: PackedScene, key: String,
 		placements: PackedVector3Array, attempts: PackedInt32Array, normals: PackedVector3Array) -> void:
 	if placements.is_empty():
 		return
 	var source := scene.instantiate()
 	if not is_instance_of(source, HarvestSource) or not source.mesh:
-		push_warning("Invalid cave harvest: " + scene.resource_path)
+		push_warning("Invalid harvest: " + scene.resource_path)
 		source.free()
 		return
 	var is_pickup := is_instance_of(source, PickupTemplate)
@@ -804,7 +874,7 @@ func spawn_cave_harvest(cave: Node3D, scene: PackedScene, key: String,
 	elif is_instance_of(source, HarvestTemplate):
 		_add_structure_collisions(batch, shapes, transforms, source, key, attempts)
 	source.free()
-	cave.add_child(batch)
+	parent.add_child(batch)
 
 
 func _add_structure_collisions(batch: MultiMeshInstance3D, shapes: Array[StructureShape],

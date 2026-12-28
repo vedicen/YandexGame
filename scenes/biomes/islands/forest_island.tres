@@ -1,0 +1,33 @@
+[gd_resource type="Resource" script_class="IslandBiom" format=3]
+
+[ext_resource type="Script" path="res://scenes/biomes/island_biom.gd" id="biom"]
+[ext_resource type="Script" path="res://scenes/biomes/biome_structure_res.gd" id="structure"]
+[ext_resource type="Texture2D" path="res://textures/grass.jpeg" id="grass"]
+[ext_resource type="Texture2D" path="res://textures/granite.tres" id="rock"]
+[ext_resource type="PackedScene" path="res://scenes/biomes/forest/forest_tree.tscn" id="tree"]
+[ext_resource type="PackedScene" path="res://scenes/biomes/forest/tall_tree.tscn" id="tall"]
+[ext_resource type="PackedScene" path="res://scenes/harvest/FallenBranch.tscn" id="branch"]
+
+[sub_resource type="Resource" id="trees"]
+script = ExtResource("structure")
+density = 5.0
+structure = ExtResource("tree")
+
+[sub_resource type="Resource" id="pines"]
+script = ExtResource("structure")
+density = 2.0
+structure = ExtResource("tall")
+
+[sub_resource type="Resource" id="branches"]
+script = ExtResource("structure")
+density = 8.0
+structure = ExtResource("branch")
+spawn_collisions = false
+
+[resource]
+script = ExtResource("biom")
+surface_texture = ExtResource("grass")
+texture_scale = 0.23
+rock_texture = ExtResource("rock")
+rock_tint = Color(0.65, 0.65, 0.68, 1)
+generated_structures = Array[ExtResource("structure")]([SubResource("trees"), SubResource("pines"), SubResource("branches")])
