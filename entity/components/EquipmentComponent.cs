@@ -421,6 +421,16 @@ public partial class EquipmentComponent : InventoryComponent
         RefreshInventoryVisuals();
     }
 
+    internal IEnumerable<(int Index, Node3D Visual)> WornVisuals()
+    {
+        if (EquippedHandItem != null && _equipped.TryGetValue(GetHandSlot(EquippedHandItem), out Node hand)
+            && hand is Node3D visual)
+            yield return (0, visual);
+        foreach (var (slot, pieces) in _armorNodes)
+            foreach (var piece in pieces)
+                yield return (GetArmorSlotIndex(slot), piece);
+    }
+
     private static Node3D CreateHandItemVisual(HandItem item)
     {
         Node3D visual;

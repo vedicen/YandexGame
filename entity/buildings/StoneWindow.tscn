@@ -14,6 +14,7 @@ size = Vector3(0.46520996, 0.87475586, 0.2548828)
 
 [node name="StoneWindow" unique_id=1924824913 instance=ExtResource("1_dg42t")]
 mesh = ExtResource("block_mesh")
+RequiredTool = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0361023, 0)
 Shapes = Array[Shape3D]([SubResource("BoxShape3D_fo7ta"), SubResource("BoxShape3D_mp0jw"), SubResource("BoxShape3D_8s10a"), SubResource("BoxShape3D_8s10a")])
 ShapePoses = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.30596924, 0.11694336), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.7444239, 0.11621094), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.7659302, 1.0465534, 0.12207031), Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.76934814, 1.0465534, 0.12207031)])

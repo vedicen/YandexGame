@@ -21,14 +21,42 @@ public partial class ItemUI : PanelContainer
     internal int MaxCrafts { get; private set; }
     internal InventoryService.Requirement[] Costs { get; private set; }
     internal event System.Action<ItemUI> RecipeSelected;
+    internal event System.Action<ItemUI> ItemSelected;
     private bool _selected;
+    private bool _hovered;
+    private bool _rotate = true;
+    private Color _border;
+    private Color _background;
+    internal Item BoundItem => Inventory?.Valid(Index) == true ? Inventory.Slots[Index]?.Item : null;
+
+    internal void Compact(int width, int height, bool preview = false)
+    {
+        _rotate = preview;
+        CustomMinimumSize = new Vector2(width, height);
+        var content = GetNode<VBoxContainer>("Content");
+        content.AddThemeConstantOverride("separation", 0);
+        content.GetNode<Control>("ModelContainer").CustomMinimumSize = new Vector2(0, height - (preview ? 6 : 24));
+        var count = content.GetNode<Label>("CountLabel");
+        count.Reparent(this, false);
+        count.Name = "Quantity";
+        count.SizeFlagsHorizontal = SizeFlags.ShrinkEnd;
+        count.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        count.AddThemeConstantOverride("outline_size", 4);
+        count.AddThemeFontSizeOverride("font_size", 14);
+        Refresh();
+    }
 
     internal void SetSelected(bool selected)
     {
         _selected = selected;
+        UpdateStyle();
+    }
+
+    private void UpdateStyle()
+    {
         var style = (StyleBoxFlat)GetThemeStylebox("panel");
-        style.BorderColor = selected ? new Color("70dcff") : _recipe.Result.LightColor;
-        style.BgColor = selected ? new Color("23415b") : new Color("182331");
+        style.BorderColor = _selected ? new Color("70dcff") : _hovered ? _border.Lightened(0.35f) : _border;
+        style.BgColor = _selected ? new Color("23415b") : _hovered ? _background.Lightened(0.09f) : _background;
     }
 
     internal void BindRecipe(Player player, Recipe recipe, CraftStation station)
@@ -52,8 +80,9 @@ public partial class ItemUI : PanelContainer
     {
         _hotbarPreview = true;
         MouseFilter = MouseFilterEnum.Ignore;
-        Bind(player, inventory, index);
-        _hotbarPreview = true;
+        Player = player;
+        Inventory = inventory;
+        Index = index;
         if (IsInsideTree()) Refresh();
     }
 
@@ -72,8 +101,9 @@ public partial class ItemUI : PanelContainer
     public override void _Ready()
     {
         MouseFilter = MouseFilterEnum.Stop;
-        if (_recipe != null)
-            GetNode<SubViewport>("Content/ModelContainer/ItemViewport").RenderTargetUpdateMode = SubViewport.UpdateMode.WhenVisible;
+        MouseEntered += () => { _hovered = true; UpdateStyle(); };
+        MouseExited += () => { _hovered = false; UpdateStyle(); };
+        GetNode<SubViewport>("Content/ModelContainer/ItemViewport").RenderTargetUpdateMode = SubViewport.UpdateMode.WhenVisible;
         Refresh();
     }
 
@@ -89,14 +119,19 @@ public partial class ItemUI : PanelContainer
         Stack slot = Inventory != null && Inventory.Valid(Index) ? Inventory.Slots[Index] : null;
         Item item = _recipe?.Result ?? (_isTradeOffer ? _displayItem : slot?.Item);
         bool canSell = !_tradeMode || item?.SalePrice > 0;
+        _background = item == null || !canSell ? new Color("0d1724") : new Color("18283a").Lerp(item.LightColor, 0.06f);
+        _border = item == null || !canSell ? new Color("293c50") :
+            item.Rarity == Rarity.Common ? new Color("50667b") : item.LightColor;
         var style = new StyleBoxFlat
         {
-            BgColor = (_isTradeOffer && !_canAfford) || !canSell ? new Color("111820") : new Color("182331"),
-            BorderColor = item == null || !canSell ? new Color("344255") : item.LightColor,
             BorderWidthBottom = 2, BorderWidthTop = 2, BorderWidthLeft = 2, BorderWidthRight = 2,
             CornerRadiusBottomLeft = 6, CornerRadiusBottomRight = 6, CornerRadiusTopLeft = 6, CornerRadiusTopRight = 6
         };
         AddThemeStyleboxOverride("panel", style);
+        UpdateStyle();
+        var quantity = GetNodeOrNull<Label>("Quantity");
+        if (quantity != null) quantity.Visible = slot?.ItemCount > 1 || _isTradeOffer;
+        MouseDefaultCursorShape = item == null ? CursorShape.Arrow : CursorShape.PointingHand;
         Control content = GetNode<Control>("Content");
         if (item == null)
         {
@@ -129,8 +164,7 @@ public partial class ItemUI : PanelContainer
         if (_renderedItem != item)
         {
             ClearModel();
-            if (item.Model != null) _pivot.AddChild(item.Model.Instantiate<Node3D>());
-            GetNode<Camera3D>("Content/ModelContainer/ItemViewport/ItemCamera").LookAt(Vector3.Zero);
+            if (item.Model != null) FrameModel(item.Model.Instantiate<Node3D>());
             OmniLight3D light = GetNode<OmniLight3D>("Content/ModelContainer/ItemViewport/ItemLight");
             light.LightColor = item.LightColor;
             light.LightEnergy = item.LightEnergy;
@@ -139,10 +173,31 @@ public partial class ItemUI : PanelContainer
         Label nameLabel = GetNode<Label>("Content/NameLabel");
         nameLabel.Text = item.LocalizedName;
         nameLabel.Visible = !_hotbarPreview;
-        GetNode<Label>("Content/CountLabel").Text = _isTradeOffer ? L10n.Format("GOLD", _tradePrice) : $"×{count}";
+        (quantity ?? GetNode<Label>("Content/CountLabel")).Text = _isTradeOffer ? L10n.Format("GOLD", _tradePrice) : $"×{count}";
         Modulate = ((_recipe != null && MaxCrafts == 0) || (_isTradeOffer && !_canAfford) || !canSell)
             ? new Color(0.52f, 0.56f, 0.62f, 0.78f)
             : Colors.White;
+    }
+
+    private void FrameModel(Node3D model)
+    {
+        _pivot.Rotation = Vector3.Zero;
+        _pivot.AddChild(model);
+        Aabb? bounds = null;
+        foreach (MeshInstance3D mesh in _pivot.FindChildren("*", "MeshInstance3D", true, false))
+        {
+            if (mesh.Mesh == null || !mesh.Visible) continue;
+            var box = mesh.GlobalTransform * mesh.GetAabb();
+            bounds = bounds?.Merge(box) ?? box;
+        }
+        var camera = GetNode<Camera3D>("Content/ModelContainer/ItemViewport/ItemCamera");
+        camera.LookAt(Vector3.Zero);
+        if (bounds is not Aabb boxBounds || boxBounds.Size.IsZeroApprox()) return;
+        model.Position -= boxBounds.GetCenter();
+        _pivot.Rotation = new Vector3(0, -0.55f, _rotate ? 0f : -0.25f);
+        camera.Projection = Camera3D.ProjectionType.Orthogonal;
+        camera.Size = boxBounds.Size.Length() * 1.08f;
+        camera.Position = camera.GlobalBasis.Z * (camera.Size + 1);
     }
 
     private void ClearModel()
@@ -160,7 +215,10 @@ public partial class ItemUI : PanelContainer
         Rarity.Rare => L10n.Text("RARE"), Rarity.Epic => L10n.Text("EPIC"), Rarity.Mythic => L10n.Text("MYTHIC"),
         Rarity.Legendary => L10n.Text("LEGENDARY"), _ => L10n.Text("COMMON") };
 
-    public override void _Process(double delta) { if (_pivot != null && IsVisibleInTree()) _pivot.RotateY((float)delta * 0.8f); }
+    public override void _Process(double delta)
+    {
+        if (_rotate && _pivot != null && IsVisibleInTree()) _pivot.RotateY((float)delta * 0.8f);
+    }
 
     public override void _GuiInput(InputEvent ev)
     {
@@ -184,6 +242,8 @@ public partial class ItemUI : PanelContainer
             return;
         }
         if (_isTradeOffer) return;
+        if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, ShiftPressed: false })
+            ItemSelected?.Invoke(this);
 
         if (_tradeMode && Inventory?.Valid(Index) == true && Inventory.Slots[Index]?.Item?.SalePrice <= 0 &&
             ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left, ShiftPressed: true })
@@ -203,9 +263,23 @@ public partial class ItemUI : PanelContainer
         if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Right } &&
             Inventory != null && !_tradeMode)
         {
-            InventoryService.Instance?.Send("use", Player, Inventory.GetPath(), Index);
+            ActivateItem();
             AcceptEvent();
         }
+    }
+
+    internal void ActivateItem()
+    {
+        if (BoundItem == null || _tradeMode) return;
+        if (Inventory != Player.Inventory || Index < Inventory.FirstItemSlot || Index >= Inventory.ItemSlotEnd)
+            InventoryService.Instance?.Send("quick_move", Player, Inventory.GetPath(), Index);
+        else if (BoundItem is HandItem or Armor)
+        {
+            int target = BoundItem is Armor armor ? Player.Equipment.GetArmorSlotIndex(armor.Kind) : 0;
+            InventoryService.Instance?.Send("move", Player, Inventory.GetPath(), Index, Player.Equipment.GetPath(), target);
+        }
+        else if (BoundItem is UsableItem)
+            InventoryService.Instance?.Send("use", Player, Inventory.GetPath(), Index);
     }
 
     public override Variant _GetDragData(Vector2 position)
@@ -238,6 +312,7 @@ public partial class ItemUI : PanelContainer
             ["source"] = Inventory.GetPath().ToString(),
             ["index"] = Index,
             ["revision"] = InventoryService.Instance?.Revision ?? 0,
+            ["split"] = Input.IsKeyPressed(Key.Ctrl) && Inventory.Slots[Index].ItemCount > 1 && !_tradeMode,
             ["is_hand_item"] = Inventory.Slots[Index].Item is HandItem,
             ["armor_kind"] = Inventory.Slots[Index].Item is Armor armor ? (int)armor.Kind : -1
         };
@@ -252,6 +327,8 @@ public partial class ItemUI : PanelContainer
                 data.AsGodotDictionary()["can_afford"].AsBool();
         if (!IsStackDrag(data)) return false;
         var drag = data.AsGodotDictionary();
+        if (drag.ContainsKey("split") && drag["split"].AsBool())
+            return !_tradeMode && Index >= Inventory.FirstItemSlot && Index < Inventory.ItemSlotEnd && BoundItem == null;
         string sourcePath = drag["source"].AsString();
 
         if (Inventory == Player?.Equipment)
@@ -294,7 +371,8 @@ public partial class ItemUI : PanelContainer
         }
         if (Inventory == null || !IsStackDrag(data)) return;
         var drag = data.AsGodotDictionary();
-        InventoryService.Instance?.Send("move", Player, drag["source"].AsString(), drag["index"].AsInt32(),
+        bool split = drag.ContainsKey("split") && drag["split"].AsBool();
+        InventoryService.Instance?.Send(split ? "split" : "move", Player, drag["source"].AsString(), drag["index"].AsInt32(),
             Inventory.GetPath(), Index, drag["revision"].AsInt32());
     }
 }

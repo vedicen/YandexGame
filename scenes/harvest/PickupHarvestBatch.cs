@@ -17,6 +17,7 @@ public partial class PickupHarvestBatch : Node3D, IHarvestBatch
     internal int MinDrop { get; private set; }
     internal int MaxDrop { get; private set; }
     internal float RegrowthDays { get; private set; }
+    private RegrowthRule _regrowthRule;
 
     public void Configure(HarvestSystem system, string key, PickupHarvest source,
         int[] attempts, Godot.Collections.Array<Transform3D> poses)
@@ -27,6 +28,7 @@ public partial class PickupHarvestBatch : Node3D, IHarvestBatch
         MinDrop = Math.Max(1, source.MinDrop);
         MaxDrop = Math.Max(MinDrop, source.MaxDrop);
         RegrowthDays = source.RegrowthDays;
+        _regrowthRule = source.Rule;
         _attempts = attempts;
         _poses = new Transform3D[poses.Count];
         poses.CopyTo(_poses, 0);
@@ -42,6 +44,12 @@ public partial class PickupHarvestBatch : Node3D, IHarvestBatch
     }
 
     public override void _ExitTree() => _system.Unregister(this);
+
+    bool IHarvestBatch.CanRegrow(int attempt)
+    {
+        int index = Array.BinarySearch(_attempts, attempt);
+        return index >= 0 && _regrowthRule.Allows(_system, ToGlobal(_poses[index].Origin));
+    }
 
     void IHarvestBatch.Apply(HarvestSystem.Change change, Vector3 direction)
     {

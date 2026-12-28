@@ -4,10 +4,11 @@
 [ext_resource type="ArrayMesh" path="res://entity/buildings/stayers.tres" id="block_mesh"]
 
 [sub_resource type="ConvexPolygonShape3D" id="ConvexPolygonShape3D_r0smq"]
-points = PackedVector3Array(1, 0, 1, 1, 0, -1.1, -1, 0, -1.1, -1, 0, 1, -1, 2.11, 1, 1, 2.11, 1)
+points = PackedVector3Array(1, 0, 1, 1, 0, -1.2, -1, 0, -1.2, -1, 0, 1, -1, 2.11, 1, 1, 2.11, 1)
 
 [node name="Stayers" unique_id=1924824913 instance=ExtResource("1_r0smq")]
 mesh = ExtResource("block_mesh")
+RequiredTool = 2
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 Shapes = Array[Shape3D]([SubResource("ConvexPolygonShape3D_r0smq")])
 ShapePoses = Array[Transform3D]([Transform3D(-1, 0, 8.742278e-08, 0, 1, 0, -8.742278e-08, 0, -1, 0, -0.0019426346, 0)])

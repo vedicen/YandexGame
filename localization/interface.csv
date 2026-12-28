@@ -64,7 +64,22 @@ SEND,Отправить,Send
 SEND_HINT,Enter — отправить  ·  Shift+Enter — новая строка,Enter to send  ·  Shift+Enter for a new line
 INVENTORY,Инвентарь,Inventory
 CRAFTING,Крафт,Crafting
-INVENTORY_HINT,ЛКМ: перенос • ПКМ: использовать • Tab / Esc: закрыть,Left click: move • Right click: use • Tab / Esc: close
+INVENTORY_HINT,ЛКМ — выбрать   •   ПКМ — действие   •   Ctrl + перетаскивание — разделить,Click to inspect   •   Right-click for action   •   Ctrl + drag to split
+INV_GEAR,Снаряжение,Gear
+INV_HEALTH,Здоровье,Health
+INV_STAMINA,Выносливость,Stamina
+INV_STRENGTH,Сила,Strength
+INV_DEFENSE,Защита,Defense
+INV_QUICK,Быстрый доступ,Quick access
+INV_DRESS,Перетащите вещь на героя,Drop gear on the hero
+INV_UNEQUIP_HINT,ПКМ — снять,Right-click to unequip
+INV_CHEST_HINT,Shift + ЛКМ — перенести   •   Ctrl + перетаскивание — разделить,Shift + click to transfer   •   Ctrl + drag to split
+INV_DROP,Выбросить стопку,Drop stack
+INV_INSPECT,Выберите предмет для просмотра характеристик и доступных действий.,Select an item to see its stats and available actions.
+INV_WEIGHT,Вес: {0:0.##},Weight: {0:0.##}
+INV_EQUIP,Экипировать,Equip
+INV_REMOVE,Снять,Unequip
+INV_USE,Использовать,Use
 EMPTY_BALANCE,Деньги: 0,Money: 0
 WEAPON,Оружие,Weapon
 ARMOR,Броня,Armor

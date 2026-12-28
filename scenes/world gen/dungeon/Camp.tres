@@ -13,12 +13,12 @@
 
 [sub_resource type="Resource" id="hall"]
 script = ExtResource("house")
-Footprint = Vector2(6.6, 4.6)
+Footprint = Vector2(8.6, 4.6)
 Scene = ExtResource("large")
 
 [sub_resource type="Resource" id="hut"]
 script = ExtResource("house")
-Footprint = Vector2(4.6, 4.6)
+Footprint = Vector2(6.6, 4.6)
 Scene = ExtResource("small")
 MinCount = 2
 MaxCount = 4

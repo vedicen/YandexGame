@@ -80,10 +80,42 @@ func _check_buvol_spawn(world) -> void:
 	assert(not mob.can_spawn(world, point - Vector3.RIGHT * 0.1))
 	world.Harvest.ReceiveSnapshot('[{"Batch":"fixture:1","Attempt":0,"Stage":1}]')
 	assert(not mob.can_spawn(world, point), "A stump must not count as a tree")
+	_check_branch_regrowth(world, batches[1].position)
 	for batch in batches:
 		batch.free()
 	source.free()
 	mob.free()
+
+
+func _check_branch_regrowth(world, stump: Vector3) -> void:
+	var batch := MultiMeshInstance3D.new()
+	batch.position = stump + Vector3.RIGHT * 10
+	batch.multimesh = MultiMesh.new()
+	batch.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	batch.multimesh.instance_count = 2
+	var source = preload("res://scenes/harvest/FallenBranch.tscn").instantiate()
+	var branches = preload("res://scenes/harvest/PickupHarvestBatch.cs").new()
+	var poses: Array[Transform3D] = [Transform3D.IDENTITY, Transform3D(Basis.IDENTITY, Vector3.RIGHT * 0.1)]
+	branches.Configure(world.Harvest, "branches", source, PackedInt32Array([3, 5]), poses)
+	source.free()
+	batch.add_child(branches)
+	world.add_child(batch)
+	assert(branches.CanCollect(3, batch.position), "First generation does not require trees")
+	world.Harvest.ReceiveSnapshot(JSON.stringify([
+		{"Batch": "branches", "Attempt": 3, "Stage": 2, "RegrowAt": 2400},
+		{"Batch": "branches", "Attempt": 5, "Stage": 2, "RegrowAt": 2400},
+		{"Batch": "fixture:1", "Attempt": 0, "Stage": 1, "RegrowAt": 7200}
+	]))
+	world.remove_child(batch)
+	world.Harvest.Advance(2400)
+	branches.request_ready()
+	world.add_child(batch)
+	world.Harvest.Advance(0)
+	assert(not branches.CanCollect(3, batch.position), "A stump cannot restore a branch after reload")
+	world.Harvest.Advance(4800)
+	assert(branches.CanCollect(3, batch.position), "A standing tree exactly 10 m away qualifies after reload")
+	assert(not branches.CanCollect(5, batch.position), "A tree 10.1 m away is too far")
+	batch.free()
 
 
 func _check_spawn(world, manager) -> void:

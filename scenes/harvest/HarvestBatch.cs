@@ -12,6 +12,7 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 	internal int MaxDrop { get; private set; }
 	internal PackedScene Stump { get; private set; }
 	internal float RegrowthDays { get; private set; }
+	private RegrowthRule _regrowthRule;
 	private HarvestSystem _system;
 	private Texture2D _particleTexture;
 	private int[] _attempts;
@@ -29,6 +30,7 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 		MaxDrop = source.MaxDrop;
 		Stump = source.Stump;
 		RegrowthDays = source.RegrowthDays;
+		_regrowthRule = source.Rule;
 		_particleTexture = source.BreakParticleTexture;
 		_attempts = attempts;
 		_original = new Transform3D[original.Count];
@@ -43,6 +45,12 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 	}
 
 	public override void _ExitTree() => _system.Unregister(this);
+
+	bool IHarvestBatch.CanRegrow(int attempt)
+	{
+		int index = System.Array.BinarySearch(_attempts, attempt);
+		return index >= 0 && _regrowthRule.Allows(_system, ToGlobal(_original[index].Origin));
+	}
 
 	internal Vector3 WorldPosition(int attempt) =>
 		ToGlobal(_original[System.Array.BinarySearch(_attempts, attempt)].Origin);

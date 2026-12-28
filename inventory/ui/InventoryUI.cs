@@ -19,8 +19,6 @@ public partial class InventoryUI : CanvasLayer
     private Label _title;
     private HBoxContainer _grids;
     private Control _equipmentColumn;
-    private ItemUI _equipmentSlot;
-    private readonly ItemUI[] _armorSlots = new ItemUI[3];
     private DropZone _dropZone;
     private Chest _chest;
     private TradingStand _tradingStand;
@@ -46,15 +44,11 @@ public partial class InventoryUI : CanvasLayer
         _recipes = _tabs.GetNode<GridContainer>("Крафт/CraftScroll/Body/Recipes");
         _details = _tabs.GetNode<CraftDetails>("Крафт/CraftScroll/Body/Details");
         var inventory = _tabs.GetNode<VBoxContainer>("Инвентарь");
-        _title = inventory.GetNode<Label>("TitleLabel");
+        _title = layout.GetNode<Label>("Footer/TitleLabel");
         var content = inventory.GetNode<HBoxContainer>("MainArea/Scroll/Content");
         _grids = content.GetNode<HBoxContainer>("Grids");
         _equipmentColumn = content.GetNode<Control>("EquipmentColumn");
-        _equipmentSlot = _equipmentColumn.GetNode<ItemUI>("EquipmentItem");
-        _armorSlots[0] = _equipmentColumn.GetNode<ItemUI>("HelmetSlot");
-        _armorSlots[1] = _equipmentColumn.GetNode<ItemUI>("ChestSlot");
-        _armorSlots[2] = _equipmentColumn.GetNode<ItemUI>("BootsSlot");
-        _moneyLabel = inventory.GetNode<Label>("MoneyLabel");
+        _moneyLabel = layout.GetNode<Label>("Footer/MoneyLabel");
         _dropZone = GetNode<DropZone>("Root");
         _tradeSidePanel = inventory.GetNode<Control>("MainArea/TradeSidePanel");
         var trade = _tradeSidePanel.GetNode<VBoxContainer>("SideVBox");
@@ -64,22 +58,26 @@ public partial class InventoryUI : CanvasLayer
         _tradeGoodsGrid = trade.GetNode<GridContainer>("TradeGoodsScroll/TradeGoodsGrid");
 
         HBoxContainer hotbar = inventory.GetNode<HBoxContainer>("Hotbar");
+        BuildLayout(content, hotbar);
         for (int i = 0; i < 4; i++)
         {
             HotbarSlot slot = HotbarSlotScene.Instantiate<HotbarSlot>();
             hotbar.AddChild(slot);
+            slot.AddThemeStyleboxOverride("panel", Surface("0c1622", "445d74", 3, 2));
+            slot.GetNode<Label>("Content/Key").AddThemeColorOverride("font_color", new Color("aadffa"));
+            slot.CustomMinimumSize = new Vector2(70, 72);
+            slot.GetNode<ItemUI>("Content/Preview").Compact(62, 50, preview: true);
             slot.AllowShiftClickClear = true;
             slot.Bind(Player, i);
         }
 
         _dropZone.Player = Player;
-        BindEquipmentSlots();
-        Player.Equipment.Changed += UpdateEquipmentSlot;
         _tradeSidePanel.Hide();
         UpdateMoney(Player.Money);
         Player.MoneyChanged += UpdateMoney;
         Player.Inventory.Changed += MarkDirty;
-        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Pressed += Player.CloseInventory;
+        _close = layout.GetNode<Button>("Footer/CloseButton");
+        _close.Pressed += Player.CloseInventory;
         _sellButton.Pressed += SellStagedItems;
         _root.Hide();
     }
@@ -139,17 +137,6 @@ public partial class InventoryUI : CanvasLayer
         _details.ClearSelection();
         ClearChildren(_recipes);
     }
-    private void UpdateEquipmentSlot() => BindEquipmentSlots();
-
-    private void BindEquipmentSlots()
-    {
-        _equipmentSlot.Bind(Player, Player.Equipment, 0);
-        for (int i = 0; i < _armorSlots.Length; i++)
-        {
-            int index = Player.Equipment.GetArmorSlotIndex((ArmorSlot)i);
-            _armorSlots[i].Bind(Player, Player.Equipment, index);
-        }
-    }
     private void UpdateMoney(int amount)
     {
         _moneyLabel.Text = L10n.Format("BALANCE", amount);
@@ -167,11 +154,10 @@ public partial class InventoryUI : CanvasLayer
         _tradingStand.SaleStorage.Changed += MarkDirty;
         _layoutDirty = true;
         _equipmentColumn.Hide();
-        _dropZone.Hide();
+        ShowLayout(false);
         _tradeSidePanel.Show();
-        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "END_TRADE";
+        _close.Text = "END_TRADE";
         _title.Text = "TRADE_HINT";
-        _root.Show();
         MarkDirty();
     }
 
@@ -183,15 +169,13 @@ public partial class InventoryUI : CanvasLayer
         _tradingStand = null;
         _layoutDirty = true;
         if (_chest != null) _chest.Inventory.Changed += MarkDirty;
-        _root.Show();
-        _equipmentColumn.Show();
-        _equipmentSlot.Show();
-        _dropZone.Show();
+        ShowLayout(chest == null);
+        _equipmentColumn.Visible = chest == null;
         _tradeSidePanel.Hide();
-        GetNode<Button>("Root/Panel/Margin/VBox/CloseButton").Text = "CLOSE";
+        _close.Text = "CLOSE";
         _tabs.TabsVisible = true;
         _tabs.CurrentTab = 0;
-        _title.Text = "INVENTORY_HINT";
+        _title.Text = chest == null ? "INVENTORY_HINT" : "INV_CHEST_HINT";
         MarkDirty();
     }
 
@@ -207,6 +191,7 @@ public partial class InventoryUI : CanvasLayer
         UnsubscribeFromOpenInventories();
         _chest = null;
         _tradingStand = null;
+        SelectCell(null);
         _root.Hide();
     }
 
@@ -216,7 +201,6 @@ public partial class InventoryUI : CanvasLayer
         if (Player != null && GodotObject.IsInstanceValid(Player))
         {
             Player.Inventory.Changed -= MarkDirty;
-            Player.Equipment.Changed -= UpdateEquipmentSlot;
             Player.MoneyChanged -= UpdateMoney;
         }
         UnsubscribeFromOpenInventories();
@@ -230,9 +214,12 @@ public partial class InventoryUI : CanvasLayer
             Player.CloseInventory();
             return;
         }
-        if (!_dirty || !_root.Visible || GetViewport().GuiIsDragging()) return;
+        if (!_root.Visible) return;
+        if (_equipmentColumn.IsVisibleInTree()) RefreshStats(delta);
+        if (!_dirty || GetViewport().GuiIsDragging()) return;
         _dirty = false;
         if (_tabs.CurrentTab == 1) RefreshRecipes();
+        RefreshInspector();
         if (!_layoutDirty)
         {
             if (_tradingStand != null && GodotObject.IsInstanceValid(_tradingStand))
@@ -244,6 +231,7 @@ public partial class InventoryUI : CanvasLayer
             return;
         }
         _layoutDirty = false;
+        SelectCell(null);
         ClearChildren(_grids);
         ClearChildren(_saleGridContainer);
         ClearChildren(_tradeGoodsGrid);
@@ -274,11 +262,14 @@ public partial class InventoryUI : CanvasLayer
         grid.FirstSlotIndex = inventory == Player.Inventory ? inventory.FirstItemSlot : 0;
         grid.Player = Player;
         grid.TradeMode = tradeMode;
-        grid.Columns = 4;
+        grid.Columns = inventory.IsTradeSaleStorage ? 4 : 5;
+        if (inventory == Player.Inventory && _inspector.Visible) grid.Selected += SelectCell;
         if (inventory.IsTradeSaleStorage)
             _saleGridContainer.AddChild(grid);
         else
             _grids.AddChild(grid);
+        if (inventory == Player.Inventory && _inspector.Visible)
+            SelectCell(grid.GetNode<GridContainer>("Slots").GetChildren().OfType<ItemUI>().FirstOrDefault(c => c.BoundItem != null));
     }
 
     private void PopulateTradeGoods()

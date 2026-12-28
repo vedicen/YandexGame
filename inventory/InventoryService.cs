@@ -788,7 +788,7 @@ public partial class InventoryService : Node
                 }
                 else if (inventory == player.Inventory)
                 {
-                    if (slot.Item is HandItem && !_tradeSessions.ContainsKey(peer))
+                    if (slot.Item is HandItem && !_tradeSessions.ContainsKey(peer) && !_sessions.ContainsKey(peer))
                     {
                         if (!player.Equipment.Valid(0) ||
                             player.Equipment.Slots[0]?.Item is not null and not HandItem ||
@@ -798,7 +798,7 @@ public partial class InventoryService : Node
                         break;
                     }
 
-                    if (slot.Item is Armor armor && !_tradeSessions.ContainsKey(peer))
+                    if (slot.Item is Armor armor && !_tradeSessions.ContainsKey(peer) && !_sessions.ContainsKey(peer))
                     {
                         int armorIndex = player.Equipment.GetArmorSlotIndex(armor.Kind);
                         if (!player.Equipment.Valid(armorIndex) ||
@@ -842,6 +842,10 @@ public partial class InventoryService : Node
                 if (remainingCount == 0)
                     inventory.Slots[from] = null;
                 inventory.NotifyChanged();
+                break;
+            case "split":
+                var splitTarget = Resolve(player, target);
+                if (splitTarget == null || _tradeSessions.ContainsKey(peer) || !inventory.SplitTo(from, splitTarget, to)) return;
                 break;
             case "move":
                 var destination = Resolve(player, target);

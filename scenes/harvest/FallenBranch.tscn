@@ -9,3 +9,5 @@ transform = Transform3D(-0.04543296, -0.9989674, 0, 0.9989674, -0.04543296, 0, 0
 mesh = ExtResource("3_mesh")
 Drop = ExtResource("2_stick")
 RegrowthDays = 1.0
+RequiredStandingTrees = 1
+TreeSearchRadius = 10.0

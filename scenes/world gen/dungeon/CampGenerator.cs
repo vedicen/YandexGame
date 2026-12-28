@@ -4,7 +4,7 @@ using System.Linq;
 
 internal sealed class CampGenerator
 {
-    internal record Placement(PackedScene Scene, Vector3 Position, float Yaw);
+    internal record Placement(PackedScene Scene, Vector3 Position, float Yaw, string Key);
     internal readonly List<Placement> Blocks = new();
     internal readonly Vector2 Center;
     internal readonly CampData Data;
@@ -24,6 +24,7 @@ internal sealed class CampGenerator
         using var curve = Perimeter(rng);
         _border = curve.GetBakedPoints().Select(p => new Vector2(p.X, p.Z)).ToArray();
         PlaceFence(curve, rng);
+        int nextId = Blocks.Count;
         // Reserve the centre for the chest, even after it has been destroyed.
         if (data.Treasure != null) _occupied.Add((Vector2.Zero, 1));
         foreach (var house in data.Buildings)
@@ -37,9 +38,34 @@ internal sealed class CampGenerator
                 var local = new Vector2(position.X, position.Z) - Center;
                 _occupied.Add((local, radius));
                 HasBuildings = true;
-                Blocks.Add(new(house.Scene, position, house.RandomRotation ? rng.RandfRange(0, Mathf.Tau) : 0));
+                var placement = new Placement(house.Scene, position, house.RandomRotation ? rng.RandfRange(0, Mathf.Tau) : 0,
+                    (nextId++).ToString());
+                Blocks.AddRange(Expand(placement));
             }
         }
+    }
+
+    internal static IEnumerable<Placement> Expand(Placement house)
+    {
+        if (!house.Scene.GetState().GetNodeGroups(0).Contains("camp_layout"))
+        {
+            yield return house;
+            yield break;
+        }
+
+        // The marker places the block; BuildingSystem applies the primitive's own visual offset.
+        var layout = house.Scene.Instantiate<Node3D>();
+        var pose = new Transform3D(new Basis(Vector3.Up, house.Yaw), house.Position);
+        try
+        {
+            foreach (Node3D marker in layout.GetChildren())
+            {
+                var source = marker.GetChild<BuildingSource>(0);
+                yield return new(GD.Load<PackedScene>(source.SceneFilePath), pose * marker.Position,
+                    house.Yaw + marker.Rotation.Y, $"{house.Key}_{marker.Name}");
+            }
+        }
+        finally { layout.Free(); }
     }
 
     internal Vector3 Ground(Vector2 point) => new(point.X, _surface.HeightAt(point.X, point.Y), point.Y);
@@ -81,7 +107,7 @@ internal sealed class CampGenerator
             var b = curve.SampleBaked(distance);
             var middle = (a + b) / 2;
             var position = Ground(Center + new Vector2(middle.X, middle.Z));
-            Blocks.Add(new(section.Scene, position, Mathf.Atan2(a.Z - b.Z, b.X - a.X)));
+            Blocks.Add(new(section.Scene, position, Mathf.Atan2(a.Z - b.Z, b.X - a.X), Blocks.Count.ToString()));
         }
     }
 

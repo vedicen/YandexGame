@@ -6,6 +6,7 @@ using System.Text.Json;
 internal interface IHarvestBatch
 {
     string Key { get; }
+    bool CanRegrow(int attempt);
     void Apply(HarvestSystem.Change change, Vector3 direction);
 }
 
@@ -17,6 +18,7 @@ public partial class HarvestSystem : Node
     private readonly Dictionary<(string, int), Change> _changes = new();
     private readonly Dictionary<string, IHarvestBatch> _loaded = new();
     private readonly PriorityQueue<Change, double> _regrowth = new();
+    private readonly HashSet<Change> _waitingForTrees = new();
     private double _elapsed;
     internal double Elapsed => _elapsed;
     internal List<Change> Capture() => new(_changes.Values);
@@ -25,13 +27,29 @@ public partial class HarvestSystem : Node
     {
         _loaded[batch.Key] = batch;
         foreach (var change in _changes.Values)
-            if (change.Batch == batch.Key)
-                batch.Apply(change, Vector3.Zero);
+        {
+            if (change.Batch != batch.Key) continue;
+            batch.Apply(change, Vector3.Zero);
+            // A deadline may have elapsed while this region was streamed out.
+            if (Multiplayer.IsServer() && change.RegrowAt > 0 && change.RegrowAt <= _elapsed)
+                _regrowth.Enqueue(change, change.RegrowAt);
+        }
+        if (batch is TreeHarvestBatch) RetryTreeDependents();
     }
 
     internal void Unregister(IHarvestBatch batch)
     {
-        if (_loaded.GetValueOrDefault(batch.Key) == batch) _loaded.Remove(batch.Key);
+        if (_loaded.GetValueOrDefault(batch.Key) != batch) return;
+        _loaded.Remove(batch.Key);
+        _waitingForTrees.RemoveWhere(change => change.Batch == batch.Key);
+    }
+
+    private void RetryTreeDependents()
+    {
+        // Check after earlier deadlines, so a time skip can restore a whole grove first.
+        foreach (var change in _waitingForTrees)
+            _regrowth.Enqueue(change, _elapsed);
+        _waitingForTrees.Clear();
     }
 
     internal bool HasStandingTrees(Vector3 position, float radius, int required)
@@ -96,8 +114,15 @@ public partial class HarvestSystem : Node
         while (_regrowth.TryPeek(out var change, out double deadline) && deadline <= _elapsed)
         {
             _regrowth.Dequeue();
-            if (_changes.GetValueOrDefault((change.Batch, change.Attempt)) == change)
-                Commit(change with { Stage = Stage.Standing, Damage = 0, RegrowAt = 0 }, Vector3.Zero);
+            if (_changes.GetValueOrDefault((change.Batch, change.Attempt)) != change ||
+                !_loaded.TryGetValue(change.Batch, out var batch)) continue;
+            if (!batch.CanRegrow(change.Attempt))
+            {
+                _waitingForTrees.Add(change);
+                continue;
+            }
+            Commit(change with { Stage = Stage.Standing, Damage = 0, RegrowAt = 0 }, Vector3.Zero);
+            if (batch is TreeHarvestBatch) RetryTreeDependents();
         }
     }
 

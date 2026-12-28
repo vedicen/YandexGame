@@ -250,6 +250,20 @@ public partial class InventoryComponent : Node
 
     public int Add(Item item, int count) => AddUnits(item, count, 0);
 
+    internal bool SplitTo(int from, InventoryComponent target, int to)
+    {
+        if (from < FirstItemSlot || from >= ItemSlotEnd || to < target.FirstItemSlot || to >= target.ItemSlotEnd ||
+            Slots[from] is not { ItemCount: > 1 } stack || target.Slots[to] != null) return false;
+        int half = stack.ItemCount / 2;
+        int collected = Math.Min(half, stack.Collected);
+        target.Slots[to] = new Stack { Item = stack.Item, ItemCount = half, Collected = collected };
+        stack.ItemCount -= half;
+        stack.Collected -= collected;
+        NotifyChanged();
+        if (target != this) target.NotifyChanged();
+        return true;
+    }
+
     internal int AddCollected(Item item, int count) => AddUnits(item, count, count);
 
     internal int AddUnits(Item item, int count, int collected)

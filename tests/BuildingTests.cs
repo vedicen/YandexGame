@@ -21,9 +21,10 @@ public partial class BuildingTests : Node
 			var batch = world.Blocks.Instances.First().Batch;
 			Check(batch.FromShape(23).Id == "Building_6", "Window parts mapped to wrong ID");
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
-			batch.Hit(batch.FromShape(4), 100, ToolType.None);
-			batch.Hit(batch.FromShape(5), 100, ToolType.None);
-			batch.Hit(batch.FromShape(23), 12, ToolType.None);
+			batch.Hit(batch.FromShape(0), 100, ToolType.Axe);
+			batch.Hit(batch.FromShape(4), 100, ToolType.Pickaxe);
+			batch.Hit(batch.FromShape(5), 100, ToolType.Pickaxe);
+			batch.Hit(batch.FromShape(23), 12, ToolType.Pickaxe);
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			Check(batch.FromShape(4).Id == "Building_6" && batch.FromShape(7).Health == 38, "Compaction or deferred hit");
@@ -62,6 +63,18 @@ public partial class BuildingTests : Node
 			Check(InventoryService.Instance.PickupForEntity(actor, pickup) &&
 				InventoryService.CountItem(actor.Inventory, stone) == before + 3 && !pickup.IsInsideTree(), "NPC pickup");
 			CheckHammerInteractions(world, stone);
+			var tool = GD.Load<Tool>("res://inventory/items/equips/pickaxe.tres");
+			var pickaxe = tool.HandItemScene.Instantiate<WeaponScene>();
+			pickaxe.Position = new Vector3(10, 20, 10);
+			world.AddChild(pickaxe);
+			pickaxe.ConfigureCombat(actor, tool);
+			Check(world.SpawnNamedBuilding(wall, "Dungeon_test_wall", pickaxe.Position, 0, tool.Damage), "Test wall");
+			pickaxe.BeginSwing();
+			await ToSignal(GetTree().CreateTimer(tool.WindupTime + 0.15, processInPhysics: true), SceneTreeTimer.SignalName.Timeout);
+			pickaxe.EndSwing();
+			Check(!world.Blocks.Contains("Dungeon_test_wall"), "Pickaxe swing did not break the wall");
+			pickaxe.Free();
+			await CheckCampHouses(world);
 			GD.Print("BuildingTests: all checks passed.");
 			GetTree().Quit();
 		}
@@ -69,6 +82,35 @@ public partial class BuildingTests : Node
 		{
 			GD.PushError(error.ToString());
 			GetTree().Quit(1);
+		}
+	}
+
+	private async System.Threading.Tasks.Task CheckCampHouses(NetworkManager world)
+	{
+		var camp = GD.Load<CampData>("res://scenes/world gen/dungeon/Camp.tres");
+		foreach (var rule in camp.Buildings)
+		{
+			var origin = new Vector3(30, 20, 40);
+			const float yaw = 0.7f;
+			var pose = new Transform3D(new Basis(Vector3.Up, yaw), origin);
+			var parts = CampGenerator.Expand(new(rule.Scene, origin, yaw, "0")).ToArray();
+			foreach (var part in parts)
+				Check(world.SpawnNamedBuilding(part.Scene, "Dungeon_test_" + part.Key, part.Position, part.Yaw),
+					$"Failed to place {part.Key}");
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			Godot.Collections.Dictionary Cast(Vector3 from, Vector3 to)
+			{
+				using var ray = PhysicsRayQueryParameters3D.Create(pose * from, pose * to);
+				return world.GetWorld3D().DirectSpaceState.IntersectRay(ray);
+			}
+			float stairsX = (pose.Inverse() * parts.Single(p => p.Key == "0_Stairs").Position).X;
+			float doorX = stairsX + 4;
+			Check(Cast(new(doorX, 1, 3), new(doorX, 1, 1)).Count == 0, "Blocked house entrance");
+			Check(Cast(new(doorX - 2, 1, 3), new(doorX - 2, 1, 1)).Count == 0 &&
+				Cast(new(doorX - 2, 0.3f, 3), new(doorX - 2, 0.3f, 1)).Count > 0, "Window opening");
+			var ramp = Cast(new(stairsX, 3, 1), new(stairsX, -1, 1));
+			Check(ramp["normal"].AsVector3().Dot(Vector3.Up) > Mathf.Cos(Mathf.Pi / 4), "Stairs too steep");
+			foreach (var part in parts) world.UnloadDungeonBlock("Dungeon_test_" + part.Key);
 		}
 	}
 

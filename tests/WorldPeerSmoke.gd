@@ -188,7 +188,14 @@ func _check_branch(world, guest, host: bool) -> void:
 		# Requires a rendering client: the dummy renderer discards MultiMesh poses.
 		var batch := world.get_node("TerrainGenerator/Terrain3D/Biome_0_0/StructureBatch_2_1") as MultiMeshInstance3D
 		assert(not batch.has_node("StructureCollisions"))
-		var pose := batch.multimesh.get_instance_transform(0)
+		var index := -1
+		for i in batch.multimesh.instance_count:
+			var position := batch.to_global(batch.multimesh.get_instance_transform(i).origin)
+			if world.Harvest.HasStandingTrees(position, 10.0, 1):
+				index = i
+				break
+		assert(index >= 0, "Expected a branch near a standing tree")
+		var pose := batch.multimesh.get_instance_transform(index)
 		assert(pose.basis.determinant() > 0)
 		guest.global_position = batch.to_global(pose.origin) + Vector3.UP
 		await create_timer(0.5).timeout
@@ -197,15 +204,15 @@ func _check_branch(world, guest, host: bool) -> void:
 		var controller = guest.get_node("InteractionController")
 		controller.Interact()
 		controller.Interact()
-		while (guest.CountInInventory(stick) == 0 or batch.multimesh.get_instance_transform(0).basis.determinant() != 0) and Time.get_ticks_msec() < deadline:
+		while (guest.CountInInventory(stick) == 0 or batch.multimesh.get_instance_transform(index).basis.determinant() != 0) and Time.get_ticks_msec() < deadline:
 			await RenderingServer.frame_post_draw
-		assert(batch.multimesh.get_instance_transform(0).basis.determinant() == 0)
+		assert(batch.multimesh.get_instance_transform(index).basis.determinant() == 0)
 		await create_timer(0.25).timeout
 		assert(guest.CountInInventory(stick) == 1)
 		deadline = Time.get_ticks_msec() + 4000
-		while not batch.multimesh.get_instance_transform(0).is_equal_approx(pose) and Time.get_ticks_msec() < deadline:
+		while not batch.multimesh.get_instance_transform(index).is_equal_approx(pose) and Time.get_ticks_msec() < deadline:
 			await RenderingServer.frame_post_draw
-		assert(batch.multimesh.get_instance_transform(0).is_equal_approx(pose))
+		assert(batch.multimesh.get_instance_transform(index).is_equal_approx(pose))
 	else:
 		while guest.CountInInventory(stick) == 0 and Time.get_ticks_msec() < deadline:
 			await process_frame
@@ -319,6 +326,27 @@ func _check_give(world, players, host: bool) -> void:
 	assert(output.get_parsed_text().contains("× 100."))
 	assert(output.get_parsed_text().contains("Использование:" if host else "Usage:"))
 	print("PEER GIVE OK: ", "host" if host else "client")
+	if not host:
+		console.Close()
+		var bag = player.get_node("EquipmentComponent")
+		var service = world.get_node("InventoryService")
+		var path := str(bag.get_path())
+		var full := -1
+		var empty := -1
+		for i in range(1, bag.GetArmorSlotIndex(0)):
+			if not bag.Slots[i]:
+				empty = i
+			elif bag.Slots[i].Item == arrows and bag.Slots[i].ItemCount == 81:
+				full = i
+		assert(full > 0 and empty > 0)
+		service.Send("split", player, path, full, path, empty, -1)
+		await create_timer(0.35).timeout
+		assert(bag.Slots[empty] and bag.Slots[empty].ItemCount == 40)
+		service.Send("move", player, path, empty, path, full, -1)
+		await create_timer(0.35).timeout
+		assert(bag.Slots.filter(func(s): return s and s.Item == arrows).size() == 2)
+		assert(player.CountInInventory(arrows) == 100)
+		print("PEER INVENTORY OK")
 	if host:
 		await create_timer(4.0).timeout
 	quit()

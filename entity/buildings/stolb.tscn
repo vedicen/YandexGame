@@ -19,6 +19,7 @@ size = Vector3(0.5, 2, 0.5)
 
 [node name="Stolb" unique_id=1924824913 instance=ExtResource("1_8h46g")]
 mesh = SubResource("block_mesh")
+RequiredTool = 2
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
 Shapes = Array[Shape3D]([SubResource("BoxShape3D_eg6r0")])
 ShapePoses = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0491028, 0)])

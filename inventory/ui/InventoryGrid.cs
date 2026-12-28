@@ -11,20 +11,30 @@ public partial class InventoryGrid : VBoxContainer
     public Player Player { get; set; }
     public bool TradeMode { get; set; }
     private bool _slotsDirty;
+    private Label _heading;
+    internal event System.Action<ItemUI> Selected;
 
     public override void _Ready()
     {
         int slotEnd = Inventory.ItemSlotEnd;
-        GetNode<Label>("Title").Text = L10n.Format("GRID_SLOTS", Title, slotEnd - FirstSlotIndex);
+        _heading = GetNode<Label>("Title");
+        _heading.AddThemeFontSizeOverride("font_size", 19);
+        AddThemeConstantOverride("separation", 10);
 
         GridContainer slots = GetNode<GridContainer>("Slots");
         slots.Columns = Columns;
+        slots.SizeFlagsVertical = SizeFlags.ShrinkBegin;
+        slots.AddThemeConstantOverride("h_separation", 8);
+        slots.AddThemeConstantOverride("v_separation", 8);
         for (int i = FirstSlotIndex; i < slotEnd; i++)
         {
             ItemUI item = ItemScene.Instantiate<ItemUI>();
             item.Bind(Player, Inventory, i, TradeMode);
             slots.AddChild(item);
+            item.Compact(88, TradeMode ? 80 : 92);
+            item.ItemSelected += cell => Selected?.Invoke(cell);
         }
+        RefreshGrid();
         Inventory.Changed += OnInventoryChanged;
     }
 
@@ -40,8 +50,17 @@ public partial class InventoryGrid : VBoxContainer
     {
         if (!_slotsDirty || GetViewport().GuiIsDragging()) return;
         _slotsDirty = false;
-        foreach (Node child in GetNode<GridContainer>("Slots").GetChildren())
-            if (child is ItemUI item)
-                item.RefreshDisplay();
+        RefreshGrid();
+    }
+
+    private void RefreshGrid()
+    {
+        int used = 0;
+        foreach (ItemUI cell in GetNode<GridContainer>("Slots").GetChildren())
+        {
+            if (cell.BoundItem != null) used++;
+            cell.RefreshDisplay();
+        }
+        _heading.Text = $"{Title}   {used}/{Inventory.ItemSlotEnd - FirstSlotIndex}";
     }
 }

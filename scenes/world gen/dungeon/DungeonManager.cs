@@ -151,7 +151,7 @@ public partial class DungeonManager : Node
     {
         if (!_sites.Remove(key, out var site) || !_built.Remove(key)) return;
         string id = Id(key);
-        for (int i = 0; i < site.Blocks.Count; i++) _world.UnloadDungeonBlock($"{id}_{i}");
+        foreach (var block in site.Blocks) _world.UnloadDungeonBlock($"{id}_{block.Key}");
         if (WorldSaveStore.ActiveWorld?.Dungeons.TryGetValue(id, out var state) == true)
             state.CanSpawn(Camp, CountNearby(site), WorldSaveStore.ActiveWorld.DungeonSeconds, false);
     }
@@ -186,10 +186,9 @@ public partial class DungeonManager : Node
     private void Build(string id, CampGenerator site, DungeonState state)
     {
         var damage = WorldSaveStore.ActiveWorld.DungeonDamage;
-        for (int i = 0; i < site.Blocks.Count; i++)
+        foreach (var block in site.Blocks)
         {
-            var block = site.Blocks[i];
-            string name = $"{id}_{i}";
+            string name = $"{id}_{block.Key}";
             float health = damage.GetValueOrDefault(name, -1);
             if (health != 0) _world.SpawnNamedBuilding(block.Scene, name, block.Position, block.Yaw, health);
         }
