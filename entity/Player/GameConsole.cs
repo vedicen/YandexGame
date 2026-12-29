@@ -50,6 +50,7 @@ public partial class GameConsole : CanvasLayer
 		_player = player;
 		_manager = player.GetTree().CurrentScene as NetworkManager;
 		RegisterCommand("tp", "USAGE_TP", HandleTeleport);
+		RegisterCommand("noclip", "HELP_NOCLIP", HandleNoClip, "on", "off");
 		RegisterCommand("give", "USAGE_GIVE", HandleGive, new List<string>(NetworkManager.GiveItems.Keys).ToArray());
 		_locators["cave"] = origin => _manager?.GetNodeOrNull<CaveManager>("CaveManager")?.NearestEntrance(origin);
 		_locators["camp"] = origin => _manager?.GetNodeOrNull<DungeonManager>("DungeonManager")?.NearestCamp(origin);
@@ -270,6 +271,13 @@ public partial class GameConsole : CanvasLayer
 		}
 		float distance = (point - origin).Slide(Vector3.Up).Length();
 		Write(L10n.Format("LOCATION", args[0], point.X, point.Y, point.Z, distance));
+	}
+
+	private void HandleNoClip(string[] args)
+	{
+		if (args is not ["on" or "off" or "of"]) { Write(Tr("HELP_NOCLIP")); return; }
+		_player.SetNoClip(args[0] == "on");
+		Write(Tr(_player.NoClip ? "NOCLIP_ON" : "NOCLIP_OFF"));
 	}
 
 	private void HandleNavigation(string[] args)

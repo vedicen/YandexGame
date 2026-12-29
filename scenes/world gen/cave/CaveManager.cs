@@ -217,7 +217,7 @@ public partial class CaveManager : Node3D
 	public CaveInstance CreateCave(Vector2I key, Vector3 point, int seed, float yaw)
 	{
 		if (_loaded.TryGetValue(key, out var existing)) return existing;
-		var cave = new CaveInstance { Name = $"Cave_{key.X}_{key.Y}" };
+		var cave = new CaveInstance { Name = $"Cave_{key.X}_{key.Y}", Region = key };
 		AddChild(cave);
 		cave.GlobalPosition = point;
 		_loaded.Add(key, cave);
@@ -231,6 +231,13 @@ public partial class CaveManager : Node3D
 		if (!_loaded.Remove(key, out var cave)) return;
 		RemoveChild(cave);
 		cave.QueueFree();
+	}
+
+	public string BiomeNameAt(Vector3 position)
+	{
+		foreach (var cave in _loaded.Values)
+			if (cave.ContainsTunnel(position)) return cave.BiomeNameAt(position);
+		return "";
 	}
 
 	public bool ContainsTunnel(Vector3 position)
@@ -250,6 +257,7 @@ public partial class CaveManager : Node3D
 
 public partial class CaveInstance : Node3D
 {
+	internal Vector2I Region;
 	private CaveManager _settings;
 	private float TunnelRadius, EntranceRoundness, TunnelCellSize, EntranceCellSize;
 	private int _chunkSize;
@@ -1001,7 +1009,7 @@ public partial class CaveInstance : Node3D
 		public int Part;
 		public Aabb Bounds;
 		public readonly List<Vector3> Visual = new();
-		public readonly List<Vector3> Physics = new();
+		public List<Vector3> Physics = new();
 		public Vector3[] Vertices, Normals;
 		public Color[] Weights;
 		public Vector2[] Weights45, Weights67;
@@ -1154,6 +1162,7 @@ public partial class CaveInstance : Node3D
 			}
 			if (chunk.Physics.Count > 0)
 			{
+				KeepRoomFaces(chunk);
 				var shape = new ConcavePolygonShape3D { BackfaceCollision = true, Data = chunk.Physics.ToArray() };
 				var body = new StaticBody3D { Name = "CaveCollision" };
 				body.AddToGroup("cave_chunks");
@@ -1165,6 +1174,7 @@ public partial class CaveInstance : Node3D
 			if (Time.GetTicksUsec() >= deadline) return;
 		}
 		UpdateTerrainCollision();
+		RegisterRooms();
 		SpawnHarvest();
 		_chunks = null;
 	}

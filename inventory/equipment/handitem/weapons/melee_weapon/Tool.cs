@@ -4,7 +4,8 @@ public enum ToolType
 {
     None,
     Axe,
-    Pickaxe
+    Pickaxe,
+    AllTypes
 }
 
 [GlobalClass]

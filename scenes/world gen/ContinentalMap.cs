@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 
 // Configured once before streaming. Workers and cave planning read the same field.
-public partial class ContinentalMap : RefCounted
+public partial class ContinentalMap : RefCounted, IPlacementSurface
 {
     private FastNoiseLite _relief;
     private FastNoiseLite _continents;
@@ -23,6 +23,11 @@ public partial class ContinentalMap : RefCounted
     private ulong _owner;
     private float _scale, _threshold, _land, _depth, _coast;
     public float SeaLevel { get; private set; }
+    float IPlacementSurface.FloorAt(Vector2 p, float clearance)
+    {
+        float height = HeightAt(p.X, p.Y);
+        return height > SeaLevel ? height : float.NaN;
+    }
 
     public void Configure(FastNoiseLite relief, float scale, int halfSize, float frequency,
         float landRatio, float landOffset, float oceanOffset, float transition, float seaLevel,

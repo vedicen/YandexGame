@@ -46,6 +46,7 @@ public static class WorldSaveStore
         public double TimeSeconds { get; set; } = EnviromentManager.DayLength / 2;
         public double HarvestSeconds { get; set; }
         public List<HarvestSystem.Change> Harvest { get; set; } = new();
+        public Dictionary<string, IslandState> Islands { get; set; } = new();
         public string SettingsSummary { get; set; } = "DEFAULT_RULES";
         public bool FriendlyFireEnabled { get; set; } = true;
         public DateTimeOffset LastSavedUtc { get; set; }
@@ -101,6 +102,7 @@ public static class WorldSaveStore
 
     public sealed class BuildingData
     {
+        public TaskData.Races OwnerRace { get; set; }
         public string Name { get; set; } = "";
         public string ScenePath { get; set; } = "";
         public FurnaceData Furnace { get; set; }
@@ -721,6 +723,7 @@ public static class WorldSaveStore
             TimeSeconds = manager.Clock.Seconds,
             HarvestSeconds = manager.Harvest.Elapsed,
             Harvest = manager.Harvest.Capture(),
+            Islands = new(manager.Harvest.Islands),
             Dungeons = ActiveWorld?.Dungeons.ToDictionary(p => p.Key, p => p.Value with { }) ?? new(),
             DungeonSeconds = ActiveWorld?.DungeonSeconds ?? 0,
             DungeonDamage = ActiveWorld == null ? new() : new(ActiveWorld.DungeonDamage),

@@ -3,18 +3,21 @@
 [ext_resource type="PackedScene" uid="uid://dvpwq51gsbosr" path="res://entity/buildings/BaseBuilding.tscn" id="1_wgsyu"]
 [ext_resource type="Material" uid="uid://bbtnl1j264i7r" path="res://matetials/StoneMaterial.tres" id="3_b4eqh"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
-size = Vector3(2, 0.11328125, 2)
-
 [sub_resource type="BoxMesh" id="block_mesh"]
 material = ExtResource("3_b4eqh")
 size = Vector3(2, 0.109313965, 2)
 
+[sub_resource type="BoxShape3D" id="BoxShape3D_eg6r0"]
+size = Vector3(2, 0.11328125, 2)
+
 [node name="Platform" unique_id=1924824913 instance=ExtResource("1_wgsyu")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06161499, 0)
 mesh = SubResource("block_mesh")
 RequiredTool = 2
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06161499, 0)
 Shapes = Array[Shape3D]([SubResource("BoxShape3D_eg6r0")])
 ShapePoses = Array[Transform3D]([Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.063812256, 0)])
 Connections = PackedVector3Array(1, 0, 1, -1, 0, 1, -1, 0, -1, 1, 0, -1)
 StartOffset = Vector3(0, 0, 1.0012207)
+
+[node name="StartPoint" parent="Pivot" parent_id_path=PackedInt32Array(80471321) index="0" unique_id=2047653227]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1)

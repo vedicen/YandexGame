@@ -1,7 +1,10 @@
 keys,ru,en
 BUILD_WALL,Каменная стена,Stone wall
 BUILD_PLATFORM,Каменная платформа,Stone platform
-BUILD_PILLAR,Каменный столб,Stone pillar
+BUILD_WOOD_PLATFORM,Деревянная платформа,Wooden platform
+BUILD_WOOD_STAIRS,Деревянная лестница,Wooden stairs
+BUILD_WOOD_WALL,Деревянная стена,Wooden wall
+BUILD_WOOD_WINDOW,Деревянное окно,Wooden window
 BUILD_CHEST,Сундук,Chest
 BUILD_FURNACE,Печь,Furnace
 BUILD_WORKBENCH,Верстак,Workbench

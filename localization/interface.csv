@@ -99,3 +99,34 @@ TRADE,Торговля,Trade
 ITEM,Предмет,Item
 BUILDING,Строение,Building
 MATERIALS,Материалы,Materials
+DEBUG_TITLE,F1    /    ОТЛАДКА     ·     XYZ,F1    /    DEBUG     ·     XYZ
+DEBUG_WORLD,МИР  /  ФИЗИКА,WORLD  /  PHYSICS
+DEBUG_PERFORMANCE,ПРОИЗВОДИТЕЛЬНОСТЬ,PERFORMANCE
+DEBUG_POSITION,Позиция,Position
+DEBUG_PLAYER,Игрок,Player
+DEBUG_MODEL,Модель,Model
+DEBUG_CAMERA,Камера,Camera
+DEBUG_BIOME,Биом,Biome
+DEBUG_CONTACT,Контакт,Contact
+DEBUG_NODES,Узлов,Nodes
+DEBUG_SHAPES,Форм коллизий,Collision shapes
+DEBUG_PAIRS,Пар столкновений 3D,3D collision pairs
+DEBUG_NONE,нет,none
+DEBUG_NOCLIP,отключён (noclip),disabled (noclip)
+DEBUG_MIB,МиБ,MiB
+DEBUG_NA,н/д,n/a
+DEBUG_CPU,CPU игры,Game CPU
+DEBUG_RAM,RAM игры,Game RAM
+DEBUG_VRAM,VRAM игры,Game VRAM
+DEBUG_DEVICE_VRAM,VRAM карты,Device VRAM
+DEBUG_CAVE,Пещера,Cave
+DEBUG_ISLAND,Остров,Island
+BIOME_FOREST,Лес,Forest
+BIOME_FIELD,Луг,Meadow
+BIOME_DESERT,Пустыня,Desert
+BIOME_OCEAN,Океан,Ocean
+BIOME_BEACH,Пляж,Beach
+BIOME_FOREST_ISLAND,Лесной остров,Forest island
+BIOME_EARTH,Земляная,Earth
+BIOME_IRON,Железистая,Iron
+BIOME_DEEP,Глубинная,Deep

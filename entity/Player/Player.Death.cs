@@ -19,6 +19,7 @@ public partial class Player
     {
         if (AwaitingRespawn) return;
         AwaitingRespawn = true;
+        SetNoClip(false);
         CancelDash();
         var world = GetTree().CurrentScene as NetworkManager;
         RespawnPosition = world?.FreshSpawnPosition(GetMultiplayerAuthority()) ?? GlobalPosition;

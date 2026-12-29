@@ -9,7 +9,8 @@ internal sealed class BuildingInstance(string id, BuildingBatch batch, Transform
 {
 	internal readonly string Id = id;
 	internal readonly BuildingBatch Batch = batch;
-	internal readonly Transform3D Pose = pose;
+	internal Transform3D Pose = pose;
+	internal readonly Vector3 BatchOrigin = pose.Origin;
 	internal float Health = health;
 	internal int Slot;
 }
@@ -50,6 +51,14 @@ public partial class BuildingBatch : PhysicalInstanceBatch
 	private void WriteVisual(BuildingInstance block) =>
 		Instances.SetInstanceTransform(block.Slot, GlobalTransform.AffineInverse() * block.Pose * Definition.Visual);
 
+	internal void UpdatePose(BuildingInstance block)
+	{
+		WriteVisual(block);
+		var pose = GlobalTransform.AffineInverse() * block.Pose;
+		for (int i = 0; i < Parts; i++)
+			ShapeOwnerSetTransform(ShapeFindOwner(block.Slot * Parts + i), pose * Definition.ShapePoses[i]);
+	}
+
 	internal bool Remove(BuildingInstance block)
 	{
 		// Move the last block into the gap. Only remove trailing shape owners,
@@ -80,7 +89,7 @@ public partial class BuildingBatch : PhysicalInstanceBatch
 	internal void Hit(BuildingInstance block, float amount, ToolType tool)
 	{
 		if (block == null || !Multiplayer.IsServer() ||
-			Definition.RequiredTool != ToolType.None && Definition.RequiredTool != tool) return;
+			tool != ToolType.AllTypes && Definition.RequiredTool != ToolType.None && Definition.RequiredTool != tool) return;
 		// Resolve by stable ID after Jolt finishes flushing contact signals.
 		Callable.From(() => _system.Damage(block, amount)).CallDeferred();
 	}

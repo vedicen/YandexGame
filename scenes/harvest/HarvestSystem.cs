@@ -6,6 +6,7 @@ using System.Text.Json;
 internal interface IHarvestBatch
 {
     string Key { get; }
+    internal Aabb WorldBounds { get; }
     bool CanRegrow(int attempt);
     void Apply(HarvestSystem.Change change, Vector3 direction);
 }
@@ -106,6 +107,8 @@ public partial class HarvestSystem : Node
         _elapsed = world.HarvestSeconds;
         foreach (var change in world.Harvest ?? new())
             Apply(change, Vector3.Zero);
+        foreach (var (key, state) in world.Islands ?? new())
+            SetIsland(key, state);
     }
 
     internal void Advance(double seconds)
@@ -126,28 +129,39 @@ public partial class HarvestSystem : Node
         }
     }
 
-    internal bool Hit(HarvestBatch batch, int attempt, bool stump, ToolType toolKind, float hitDamage, Vector3 attacker)
+    internal bool Hit(HarvestBatch batch, int attempt, bool stump, ToolType toolKind, float hitDamage,
+        Vector3 attacker, Vector3? impactLoot = null)
     {
-        if (!Multiplayer.IsServer() || toolKind != batch.RequiredTool || hitDamage <= 0 ||
-            batch.Drop == null || _loaded.GetValueOrDefault(batch.Key) != batch) return false;
+        if (!Multiplayer.IsServer() || (toolKind != ToolType.AllTypes && toolKind != batch.RequiredTool) || hitDamage <= 0 ||
+            (batch.Drop == null && !impactLoot.HasValue) || _loaded.GetValueOrDefault(batch.Key) != batch) return false;
         var key = (batch.Key, attempt);
         var current = _changes.GetValueOrDefault(key) ?? new Change(batch.Key, attempt, Stage.Standing, 0, 0);
         if (current.Stage != (stump ? Stage.Stump : Stage.Standing)) return false;
         Vector3 position = batch.WorldPosition(attempt);
         Vector3 away = (position - attacker) with { Y = 0 };
         away = away.IsZeroApprox() ? Vector3.Forward : away.Normalized();
+        // Visuals are children of the batch, including on tilted islands.
+        var local = batch.ToLocal(position) - batch.ToLocal(attacker);
+        local.Y = 0;
+        var direction = local.IsZeroApprox() ? Vector3.Forward : local.Normalized();
         float damage = current.Damage + hitDamage;
         if (stump)
-            Commit(current with { Stage = Stage.Removed, RegrowAt = 0 }, away);
+            Commit(current with { Stage = Stage.Removed, RegrowAt = 0 }, direction);
         else if (damage < batch.Health)
-            Commit(current with { Damage = damage }, away);
+            Commit(current with { Damage = damage }, direction);
         else
         {
             double deadline = batch.RegrowthDays > 0 ? _elapsed + batch.RegrowthDays * EnviromentManager.DayLength : 0;
             Commit(current with { Stage = batch.Stump == null ? Stage.Removed : Stage.Stump,
-                Damage = 0, RegrowAt = deadline }, away);
-            int count = GD.RandRange(Math.Max(1, batch.MinDrop), Math.Max(1, Math.Max(batch.MinDrop, batch.MaxDrop)));
-            GetParent<NetworkManager>().DropResource(batch.Drop, count, batch.DropPosition(attempt, away));
+                Damage = 0, RegrowAt = deadline }, direction);
+            if (batch.Drop != null)
+            {
+                int count = GD.RandRange(Math.Max(1, batch.MinDrop), Math.Max(1, Math.Max(batch.MinDrop, batch.MaxDrop)));
+                var world = GetParent<NetworkManager>();
+                if (impactLoot is Vector3 point) world.DropAt(batch.Drop, count, point);
+                else world.DropResource(batch.Drop, count, batch.DropPosition(attempt, away));
+            }
+            if (batch is GravitonBatch graviton) graviton.VeinMined();
         }
         return true;
     }
@@ -171,8 +185,12 @@ public partial class HarvestSystem : Node
         GetParent<NetworkManager>().BroadcastHarvest(JsonSerializer.Serialize(change), direction);
     }
 
-    internal void SyncPeer(long peer) =>
+    internal void SyncPeer(long peer)
+    {
         RpcId(peer, MethodName.ReceiveSnapshot, JsonSerializer.Serialize(Capture()));
+        foreach (var (key, state) in Islands)
+            SendIsland(peer, key, JsonSerializer.Serialize(state));
+    }
 
     [Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
     private void ReceiveSnapshot(string json)

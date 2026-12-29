@@ -1,11 +1,13 @@
 using Godot;
 
 [GlobalClass]
-public partial class DungeonData : Resource
+public abstract partial class DungeonData : Resource
 {
-    [Export] public float Km2PerDungeon { get; set; } = 0.35f;
-    [Export(PropertyHint.Flags, "Лес:1,Поле:2,Пустыня:4,Океан:8,Пляж:16")]
-    public int Biomes { get; set; } = 7;
+    [Export] public float RequiredHeight { get; set; } = 3;
+    [Export] public float MaxSlope { get; set; } = 15;
+    [Export] public PackedScene Treasure { get; set; }
+    [Export] public TaskData.Races Race { get; set; }
+    internal abstract DungeonSite Plan(Vector2 center, IPlacementSurface surface, uint seed);
     [Export] public float MaxRadius { get; set; } = 25;
     [Export] public DungeonSpawn[] EntitySpawns { get; set; } = [];
     [Export] public int MaxEntityInArea { get; set; } = 10;

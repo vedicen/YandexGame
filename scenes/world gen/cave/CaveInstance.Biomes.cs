@@ -9,8 +9,9 @@ public partial class CaveInstance
     private bool _hasCeilingHarvest;
     private readonly List<Rule> _rules = new();
     private readonly List<PackedScene> _scenes = new();
-    private readonly record struct Appearance(Texture2D SurfaceTexture, float TextureScale, Color Tint);
+    private readonly record struct Appearance(Texture2D SurfaceTexture, float TextureScale, Color Tint, string Name);
     private readonly List<Appearance> _biomes = new();
+    private readonly List<int> _biomeFlags = new();
     private FastNoiseLite _magma;
     private int _mouthBiome;
 
@@ -40,7 +41,9 @@ public partial class CaveInstance
                 entries.Add(new(id, spawn.Surface, spawn.Chance));
                 _hasCeilingHarvest |= spawn.Surface == CaveHarvest.Placement.Ceiling;
             }
-            _biomes.Add(new(texture, biome.Get("texture_scale").AsSingle(), biome.Get("tint").AsColor()));
+            string key = "BIOME_" + System.IO.Path.GetFileNameWithoutExtension(biome.ResourcePath).ToUpperInvariant();
+            _biomes.Add(new(texture, biome.Get("texture_scale").AsSingle(), biome.Get("tint").AsColor(), key));
+            _biomeFlags.Add(BiomeSpawnRule.FlagFor(biome));
             _rules.Add(new(biome.Get("magmaticity_range").AsVector2(), biome.Get("allowed_levels").AsInt32(), entries.ToArray()));
         }
         _mouthBiome = _rules.FindIndex(rule => (rule.Levels & 1) != 0);
@@ -77,21 +80,48 @@ public partial class CaveInstance
         Span<float> weights = stackalloc float[8];
         for (int i = 0; i < count; i++)
         {
-            var p = chunk.Vertices[i] + _meshOrigin;
-            weights.Clear();
-            float depth = Mathf.Clamp((_firstY - p.Y) / _levelDepth, 0, _levelStarts.Count - 1);
-            int level = (int)depth;
-            float lower = Mathf.SmoothStep(0.35f, 0.65f, depth - level);
-            float noise = MagmaAt(p);
-            // Fade from the terrain overlay at the mouth into the 3D field.
-            float inside = Mathf.SmoothStep(2, 9, _entranceY - p.Y);
-            if (_mouthBiome >= 0) weights[_mouthBiome] = 1 - inside;
-            AddLayer(weights, level, noise, inside * (1 - lower));
-            if (lower > 0) AddLayer(weights, level + 1, noise, inside * lower);
+            SampleWeights(chunk.Vertices[i] + _meshOrigin, weights);
             chunk.Weights[i] = new(weights[0], weights[1], weights[2], weights[3]);
             chunk.Weights45[i] = new(weights[4], weights[5]);
             chunk.Weights67[i] = new(weights[6], weights[7]);
         }
+    }
+
+    private void SampleWeights(Vector3 p, Span<float> weights)
+    {
+        weights.Clear();
+        float depth = Mathf.Clamp((_firstY - p.Y) / _levelDepth, 0, _levelStarts.Count - 1);
+        int level = (int)depth;
+        float lower = Mathf.SmoothStep(0.35f, 0.65f, depth - level);
+        float noise = MagmaAt(p);
+        // Fade from the terrain overlay at the mouth into the 3D field.
+        float inside = Mathf.SmoothStep(2, 9, _entranceY - p.Y);
+        if (_mouthBiome >= 0) weights[_mouthBiome] = 1 - inside;
+        AddLayer(weights, level, noise, inside * (1 - lower));
+        if (lower > 0) AddLayer(weights, level + 1, noise, inside * lower);
+    }
+
+    internal string BiomeNameAt(Vector3 point)
+    {
+        int index = DominantBiome(point);
+        return index < 0 ? "" : Tr(_biomes[index].Name);
+    }
+
+    internal int BiomeFlagAt(Vector3 point)
+    {
+        int index = DominantBiome(point);
+        return index < 0 ? 0 : _biomeFlags[index];
+    }
+
+    private int DominantBiome(Vector3 point)
+    {
+        if (_levelStarts.Count == 0 || _biomes.Count == 0) return -1;
+        Span<float> weights = stackalloc float[8];
+        SampleWeights(point, weights);
+        int best = 0;
+        for (int i = 1; i < _biomes.Count; i++)
+            if (weights[i] > weights[best]) best = i;
+        return best;
     }
 
     private void AddLayer(Span<float> weights, int level, float noise, float amount)

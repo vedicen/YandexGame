@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://inventory/models/graviton.gdshader" id="1"]
+
+[resource]
+shader = ExtResource("1")

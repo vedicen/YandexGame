@@ -8,9 +8,12 @@ public partial class PickupHarvestBatch : Node3D, IHarvestBatch
     private const float Reach = 2.5f;
     private HarvestSystem _system;
     private int[] _attempts;
+    internal int[] Attempts => _attempts;
+    internal Vector3 WorldPosition(int attempt) => ToGlobal(_poses[Array.BinarySearch(_attempts, attempt)].Origin);
     private Transform3D[] _poses;
     private MultiMesh _instances;
     private Aabb _bounds;
+    Aabb IHarvestBatch.WorldBounds => GlobalTransform * _bounds;
     private readonly HashSet<int> _removed = new();
     public string Key { get; private set; }
     internal Item Drop { get; private set; }

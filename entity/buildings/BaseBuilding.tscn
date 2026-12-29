@@ -1,6 +1,10 @@
 [gd_scene format=3 uid="uid://dvpwq51gsbosr"]
 
-[ext_resource type="Script" path="res://building/BuildingSource.cs" id="1_source"]
+[ext_resource type="Script" uid="uid://bcllf7e7i6klo" path="res://building/BuildingSource.cs" id="1_source"]
 
 [node name="BaseBuilding" type="MeshInstance3D" unique_id=1924824913]
 script = ExtResource("1_source")
+
+[node name="Pivot" type="Node3D" parent="." unique_id=80471321]
+
+[node name="StartPoint" type="Node3D" parent="Pivot" unique_id=2047653227]

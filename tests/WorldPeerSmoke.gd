@@ -39,6 +39,8 @@ func _run() -> void:
 	await scene_changed
 	var world = current_scene
 	var generator = world.get_node("TerrainGenerator")
+	if OS.get_environment("YG_TEST_ISLAND") == "1":
+		generator.island_groups_per_km2 = 16.0
 	var clock = world.get_node("EnviromentManager")
 	var players = world.get_node("Players")
 	var enemies = world.get_node("Enemies")
@@ -50,6 +52,9 @@ func _run() -> void:
 		enemies.child_entered_tree.connect(func(mob): mob.DeathDissolveDuration = 0.1)
 		world.get_node("EnemySpawner").despawned.connect(func(mob): despawned.append(mob.name))
 	await generator.terrain_generated
+	if OS.get_environment("YG_TEST_ISLAND") == "1":
+		await _check_island(world, args[0])
+		return
 	if OS.get_environment("YG_TEST_FEEDBACK") == "1":
 		await _check_feedback(world, players, host)
 		return
@@ -540,6 +545,43 @@ func _dissolve(model: Node3D) -> float:
 		if material and material.shader == preload("res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part_fade.gdshader"):
 			return material.get_shader_parameter("dissolve_amount")
 	return -1
+
+
+func _check_island(world: Node, role: String) -> void:
+	var players := world.get_node("Players")
+	var island := world.get_node("TerrainGenerator/Terrain3D/Biome_0_0/IslandGroup/Island_0") as Node3D
+	var ore := island.get_node("Structures/Graviton/StructureCollisions") as StaticBody3D
+	var deadline := Time.get_ticks_msec() + 55000
+	while not players.has_node(str(world.multiplayer.get_unique_id())) and Time.get_ticks_msec() < deadline:
+		await process_frame
+	assert(players.has_node(str(world.multiplayer.get_unique_id())))
+	var last := ore.get_shape_owners().size() - 1
+	if role == "host":
+		for i in last:
+			assert(ore.HitStanding(i, 2, 100, island.global_position))
+		await create_timer(1.5).timeout
+		print("HOST READY")
+		while players.get_child_count() < 2 and Time.get_ticks_msec() < deadline:
+			await process_frame
+		assert(players.get_child_count() == 2)
+		await create_timer(1).timeout
+	if role != "reload":
+		while island.global_basis.y.is_equal_approx(Vector3.UP) and Time.get_ticks_msec() < deadline:
+			await physics_frame
+		assert(absf(rad_to_deg(island.global_basis.y.angle_to(Vector3.UP)) - 8.0) < 0.1)
+		assert(ore.is_shape_owner_disabled(ore.shape_find_owner(0)))
+		if role == "host":
+			assert(ore.HitStanding(last, 2, 100, island.global_position))
+		while not ore.is_shape_owner_disabled(ore.shape_find_owner(last)) and Time.get_ticks_msec() < deadline:
+			await physics_frame
+		await create_timer(15).timeout
+	assert(ore.is_shape_owner_disabled(ore.shape_find_owner(last)))
+	assert(island.global_position.y < 55.0)
+	if role == "host":
+		world.RequestSaveWorld()
+		await create_timer(3).timeout
+	print("ISLAND OK: ", role, " ", island.global_transform)
+	quit()
 
 
 func _check_blocks(world: Node, role: String) -> void:

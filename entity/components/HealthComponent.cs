@@ -55,16 +55,18 @@ public partial class HealthComponent : Node
 
     private bool ApplyDamage(float amount, ToolType sourceToolType, bool critical)
     {
+        if (sourceToolType == ToolType.AllTypes)
+            return TakeDirectDamage(amount, critical, true);
         if (RequiredToolType != ToolType.None && sourceToolType != RequiredToolType)
             return false;
         float defense = (GetParent() as AnimatedEntity)?.Attributes?.Defense ?? 0;
         return TakeDirectDamage(amount * (critical ? 2f : 1f) * (20f / (20f + defense)), critical);
     }
 
-    internal bool TakeDirectDamage(float amount, bool critical = false)
+    internal bool TakeDirectDamage(float amount, bool critical = false, bool crushing = false)
     {
         if (CurrentHealth <= 0 || amount <= 0) return false;
-        if (GetParent() is Player { IsDashing: true }) return false;
+        if (!crushing && GetParent() is Player { IsDashing: true }) return false;
         float previous = CurrentHealth;
         CurrentHealth = Mathf.Max(previous - amount, 0);
         PublishHealth(CurrentHealth - previous, critical);

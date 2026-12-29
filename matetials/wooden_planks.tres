@@ -1,0 +1,6 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://matetials/wooden_planks.gdshader" id="planks"]
+
+[resource]
+shader = ExtResource("planks")

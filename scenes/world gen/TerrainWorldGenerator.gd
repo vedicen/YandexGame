@@ -17,6 +17,7 @@ const HarvestTemplate := preload("res://scenes/harvest/BaseHarvest.cs")
 const PickupTemplate := preload("res://scenes/harvest/PickupHarvest.cs")
 const PickupBatch := preload("res://scenes/harvest/PickupHarvestBatch.cs")
 const FloatingIslandGenerator := preload("res://scenes/world gen/floating_island_generator.gd")
+const IslandGroupJob := preload("res://scenes/world gen/island_group_job.gd")
 const INITIAL_REGION_RADIUS := 1
 var stream_region_radius := 10
 var unload_region_radius := 11
@@ -50,7 +51,10 @@ const REGION_WORKER_COUNT := 3
 @export_range(0, 16, 0.1) var island_groups_per_km2 := 1.0
 @export var island_group_height := Vector2(40, 160)
 @export_range(0, 100, 1, "suffix:m") var island_extra_height := 40.0
+@export_range(0, 100, 1, "suffix:%") var island_fusion_chance := 25.0
 @export_range(16, 128, 1) var island_resolution := 64
+## Shared soft budget; a single mesh upload or physics shape cannot be preempted.
+@export_range(0.1, 10, 0.1, "suffix:ms") var island_install_budget_ms := 2.0
 
 var _surface: ContinentalMap
 var _ocean := OceanManager.new()
@@ -76,6 +80,10 @@ var _region_retry_after: Dictionary = {}
 var _host_chunk_streaming_enabled := false
 var _remote_requested_regions: Dictionary = {}
 var _region_workers: Array[Thread] = []
+var _island_tasks: Array[IslandGroupJob] = []
+var _island_queue: Array[IslandGroupJob] = []
+var _island_frame := -1
+var _island_spent_us := 0
 var _region_offsets: Dictionary = {}
 var _peer_regions: Dictionary[Vector2i, bool] = {}
 @onready var loading_screen: CanvasLayer = get_node("../WorldLoading")
@@ -107,7 +115,13 @@ func _refresh_peer_regions() -> void:
 		if point.y < _surface.HeightAt(point.x, point.z) - 2.0:
 			for region in _caves.NearbyRegions(point):
 				_peer_regions[region] = true
-	if not multiplayer.is_server() or multiplayer.get_peers().is_empty():
+	if not multiplayer.is_server():
+		return
+	# Workers keep only the terrain pages they actually cross, even in solo play.
+	for worker: Node3D in get_tree().get_nodes_in_group(&"active_workers"):
+		for corner: Vector3 in [Vector3(-16, 0, -16), Vector3(16, 0, -16), Vector3(-16, 0, 16), Vector3(16, 0, 16)]:
+			_peer_regions[terrain.data.get_region_location(worker.global_position + corner)] = true
+	if multiplayer.get_peers().is_empty():
 		return
 	for player: Node3D in get_node("../Players").get_children():
 		if player.name == &"1":
@@ -426,6 +440,10 @@ func _finish_region_worker(worker: Thread) -> Dictionary:
 
 
 func _exit_tree() -> void:
+	for job in _island_tasks:
+		WorkerThreadPool.wait_for_task_completion(job.task_id)
+	_island_tasks.clear()
+	_island_queue.clear()
 	# Workers call methods on this generator. Join them before freeing the node.
 	for worker in _region_workers:
 		worker.wait_to_finish()
@@ -590,12 +608,20 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 	biome_root.position = region_origin
 	terrain.add_child(biome_root)
 	_biome_nodes[region_location] = biome_root
+	var job := _start_island_job(region_location)
+	await _populate_biome(region_location, region_origin, biome_root, heightmap, entrance)
+	if job:
+		await _install_island_group(region_location, biome_root if is_instance_valid(biome_root) else null, job)
+
+
+func _populate_biome(region_location: Vector2i, region_origin: Vector3, biome_root: Node3D,
+		heightmap: Image, entrance: Vector3) -> void:
 	var clearing := Vector3.INF
 	var clearing_radius := 0.0
 	if _dungeons:
 		clearing = _dungeons.LoadRegion(region_location, generated_seed, REGION_SIZE, _surface, entrance)
 		if clearing.is_finite():
-			clearing_radius = _dungeons.Camp.MaxRadius + 2.0
+			clearing_radius = _dungeons.ClearingRadius(region_location)
 	_ocean.AddRegion(biome_root, heightmap, _surface, HEIGHT_SCALE)
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
 	for biome_index in range(biome_resources.size()):
@@ -690,68 +716,94 @@ func _generate_region_biome(region_location: Vector2i, region_origin: Vector3, h
 				source.free()
 				batch.free()
 				return
-	if _is_biome_root_current(region_location, biome_root):
-		await _generate_island_group(region_location, biome_root)
 
 
-func _generate_island_group(region: Vector2i, biome_root: Node3D) -> void:
+func _start_island_job(region: Vector2i) -> IslandGroupJob:
 	if island_groups_per_km2 <= 0 or island_biomes.is_empty() or not has_node("../HarvestSystem"):
-		return
+		return null
+	# Cheap rejection avoids scheduling an empty job for most terrain regions.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(Vector3i(region.x, generated_seed, region.y)) ^ 0x49534c44
 	if rng.randf() >= island_groups_per_km2 * REGION_SIZE * REGION_SIZE / 1000000.0:
+		return null
+	var job := IslandGroupJob.new()
+	var build := job.build.bind(rng, _get_region_world_origin(region), _surface,
+		island_biomes.duplicate(), sea_level, island_group_height, island_extra_height,
+		island_fusion_chance, island_resolution)
+	job.task_id = WorkerThreadPool.add_task(build, false, "Island group %s" % region)
+	_island_tasks.append(job)
+	return job
+
+
+func _install_island_group(region: Vector2i, biome_root: Node3D, job: IslandGroupJob) -> void:
+	if not _island_tasks.has(job):
 		return
-	# Keep the entire footprint in its owning region, even at a streaming boundary.
-	var margin := 0.0
-	var depth := 0.0
-	var available: Array[IslandBiom] = []
-	for biome in island_biomes:
-		if biome:
-			available.append(biome)
-			# Include the rough rock overhang below the grassy rim.
-			margin = maxf(margin, biome.radius_range.y * (1.0 + biome.edge_noise) * 1.3)
-			depth = maxf(depth, biome.depth_range.y)
-	if margin <= 0 or margin >= REGION_SIZE * 0.5:
+	while not WorkerThreadPool.is_task_completed(job.task_id):
+		await get_tree().process_frame
+		if not _island_tasks.has(job):
+			return
+	WorkerThreadPool.wait_for_task_completion(job.task_id)
+	_island_tasks.erase(job)
+	if job.islands.is_empty():
 		return
-	var x := rng.randi_range(ceili(margin), floori(REGION_SIZE - margin))
-	var z := rng.randi_range(ceili(margin), floori(REGION_SIZE - margin))
-	var ground: float = _surface.HeightAt(biome_root.position.x + x, biome_root.position.z + z)
-	# Over deep water, keep the rocky tip above sea level within the same height range.
-	var minimum := maxf(island_group_height.x, sea_level + depth + 5.0 - ground)
-	if minimum > island_group_height.y:
-		return
-	var group := Node3D.new()
-	group.name = "IslandGroup"
-	group.position = Vector3(x, ground + rng.randf_range(minimum, island_group_height.y), z)
-	biome_root.add_child(group)
-	var count := rng.randi_range(1, 5)
-	var spacing := 2.0 * margin + 5.0
-	var offsets: Array[Vector2] = []
-	for i in count:
-		var offset := Vector2.ZERO
-		if i > 0:
-			for attempt in 96:
-				var candidate := Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(spacing, spacing * 1.7)
-				var local := Vector2(x, z) + candidate
-				if local.x < margin or local.y < margin or local.x > REGION_SIZE - margin or local.y > REGION_SIZE - margin:
-					continue
-				if offsets.any(func(other: Vector2) -> bool: return other.distance_to(candidate) < spacing):
-					continue
-				offset = candidate
-				break
-			if offset == Vector2.ZERO:
-				break
-			# Limit mesh and physics creation to one island per frame for this region.
+	_island_queue.append(job)
+	var group: Node3D
+	var island: FloatingIslandGenerator
+	var dungeon_radius := 0.0
+	var index := 0
+	var stage := 0
+	while index < job.islands.size():
+		# A region can be unloaded and recreated at the same coordinates during a job.
+		if not is_instance_valid(biome_root) or biome_root.is_queued_for_deletion() or \
+				_biome_nodes.get(region) != biome_root or not _island_queue.has(job):
+			_island_queue.erase(job)
+			return
+		var frame := Engine.get_process_frames()
+		if _island_frame != frame:
+			_island_frame = frame
+			_island_spent_us = 0
+		if _island_queue.front() != job or _island_spent_us >= island_install_budget_ms * 1000:
 			await get_tree().process_frame
-			if not _is_biome_root_current(region, biome_root):
-				return
-		offsets.append(offset)
-		var island := FloatingIslandGenerator.new()
-		island.name = "Island_%d" % i
-		island.position = Vector3(offset.x, rng.randf_range(0, island_extra_height), offset.y)
-		group.add_child(island)
-		var key := "island:%d:%d:%d" % [region.x, region.y, i]
-		island.generate(rng.randi(), available, island_resolution, spawn_harvest_batch, key)
+			continue
+		var start := Time.get_ticks_usec()
+		var data := job.islands[index]
+		if stage == 0:
+			if not group:
+				group = Node3D.new()
+				group.name = "IslandGroup"
+				group.position = job.position
+				biome_root.add_child(group)
+			island = FloatingIslandGenerator.new()
+			island.name = "Island_%d" % index
+			island.install_mesh(data)
+			group.add_child(island)
+		elif stage == 1:
+			island.install_collision(data.faces)
+			if get_parent().has_method("RegisterIsland"):
+				dungeon_radius = get_parent().RegisterIsland(island, region, index, generated_seed, data.biome, data.radius)
+		else:
+			var batch := data.batches[stage - 2]
+			var key := "island:%d:%d:%d:%d" % [region.x, region.y, index, batch.index]
+			var rule := data.biome.generated_structures[batch.index]
+			if dungeon_radius > 0 and not rule is IslandHarvest:
+				# Keep the original attempt IDs for saves and leave the rock underside intact.
+				for i in range(batch.points.size() - 1, -1, -1):
+					var p: Vector3 = batch.points[i]
+					if Vector2(p.x, p.z).length() < dungeon_radius + 2.0:
+						batch.points.remove_at(i)
+						batch.attempts.remove_at(i)
+						batch.normals.remove_at(i)
+			spawn_harvest_batch(island.get_node("Structures"), rule.structure,
+				key, batch.points, batch.attempts, batch.normals)
+		_island_spent_us += Time.get_ticks_usec() - start
+		stage += 1
+		if stage == 2 + data.batches.size():
+			stage = 0
+			index += 1
+	for member in group.get_children():
+		if member.has_node("Fracture"):
+			member.separate_pair()
+	_island_queue.pop_front()
 
 
 func _apply_harvest_pose(multi_mesh: MultiMesh, transforms: Array[Transform3D],
@@ -1165,6 +1217,35 @@ func get_mob_floor(point: Vector3) -> float:
 	if is_finite(height) or data.has_regionp(sample):
 		return height
 	return _surface.HeightAt(point.x, point.z)
+
+
+func debug_biome_name(point: Vector3) -> String:
+	if terrain == null or terrain.data == null:
+		return "—"
+	if _caves:
+		var cave: String = _caves.BiomeNameAt(point)
+		if not cave.is_empty():
+			return tr("DEBUG_CAVE") + " · " + cave
+	var region: Node3D = _biome_nodes.get(get_region_location_for_world_position(point))
+	if is_instance_valid(region):
+		var islands := region.get_node_or_null("IslandGroup")
+		if islands:
+			for island: FloatingIslandGenerator in islands.get_children():
+				if island.is_above_surface(point):
+					return tr("DEBUG_ISLAND") + " · " + island.biome_name()
+	var data := data_at(point)
+	var sample := data_point(point)
+	var index := -1
+	if data.has_regionp(sample):
+		index = data.get_control_base_id(sample)
+	if (index < 0 or index >= biome_resources.size()) and _biomes and _surface:
+		var x := roundi(point.x)
+		var z := roundi(point.z)
+		index = _biomes.BiomeAt(x, z, _surface.ZoneAt(x, z))
+	if index < 0 or index >= biome_resources.size() or not biome_resources[index]:
+		return "—"
+	var biome := biome_resources[index]
+	return tr("BIOME_" + str(TerrainBiome.Biome.find_key(biome.biome)))
 
 
 func dungeon_biome(x: int, z: int) -> int:

@@ -26,7 +26,7 @@ func _click(control: Control, button := MOUSE_BUTTON_LEFT) -> void:
 
 
 func _run() -> void:
-	assert(HAMMER.Blueprints.size() == 7)
+	assert(HAMMER.Blueprints.size() == 10)
 	for blueprint in HAMMER.Blueprints:
 		assert(blueprint.BuildingScene and not blueprint.Costs.is_empty())
 	var world := preload("res://scenes/base_scene.tscn").instantiate()

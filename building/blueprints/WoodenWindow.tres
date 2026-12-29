@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="Blueprint" format=3]
+
+[ext_resource type="Script" path="res://inventory/Blueprint.cs" id="blueprint"]
+[ext_resource type="Script" path="res://inventory/Stack.cs" id="stack"]
+[ext_resource type="Resource" path="res://building/blueprints/WoodCost.tres" id="cost"]
+[ext_resource type="PackedScene" path="res://entity/buildings/WoodenWindow.tscn" id="scene"]
+
+[resource]
+script = ExtResource("blueprint")
+DisplayName = "BUILD_WOOD_WINDOW"
+BuildingScene = ExtResource("scene")
+Costs = Array[ExtResource("stack")]([ExtResource("cost")])

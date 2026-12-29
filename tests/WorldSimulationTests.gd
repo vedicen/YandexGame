@@ -41,9 +41,15 @@ func _run() -> void:
 	assert(not night.Matches(TerrainBiome.Biome.FIELD, 1200))
 	var filtered = night.duplicate()
 	filtered.AllBiomes = false
-	filtered.Biomes = TerrainBiome.Biome.FIELD | TerrainBiome.Biome.DESERT
+	filtered.TerrainBiomes = TerrainBiome.Biome.FIELD | TerrainBiome.Biome.DESERT
 	assert(filtered.Matches(TerrainBiome.Biome.FIELD, 0))
 	assert(not filtered.Matches(TerrainBiome.Biome.FOREST, 0))
+	filtered.CaveBiomes = 1
+	assert(filtered.MatchesIn(1, 1, 0))
+	assert(not filtered.MatchesIn(2, 1, 0))
+	assert(not filtered.MatchesIn(1, 2, 0))
+	filtered.IslandBiomes = 1
+	assert(filtered.MatchesIn(2, 1, 0))
 	var registered := []
 	for i in spawner.get_spawnable_scene_count():
 		registered.append(spawner.get_spawnable_scene(i))

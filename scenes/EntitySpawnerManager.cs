@@ -106,7 +106,7 @@ public partial class EntitySpawnerManager : Node
             if (node is not PhysicsBody3D entity || entity is Player || entity.State() is not { } state || state.dispawn == Entity.Dispawn.Cant ||
                 entity.IsQueuedForDeletion()) continue;
             var position = entity.GlobalPosition;
-            bool nearby = false;
+            bool nearby = node.IsInGroup("active_workers");
             foreach (var player in players)
             {
                 if (player.DistanceSquaredTo(position) > keepSquared) continue;
@@ -164,30 +164,73 @@ public partial class EntitySpawnerManager : Node
             if (!mob.IsQueuedForDeletion() && center.DistanceSquaredTo(mob.GlobalPosition) <= radius * radius
                 && ++nearby >= LocalLimit) return;
 
-        float angle = GD.Randf() * Mathf.Tau;
-        float distance = Mathf.Sqrt(Mathf.Lerp(MinimumDistanceSquared, radius * radius, GD.Randf()));
-        Vector3 point = (center + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * distance).Round();
-        float ownDistance = HorizontalSquared(center, point);
+        if (!TrySpawnSurface(center, radius, out var point, out var kind, out int biome)) return;
+        float ownDistance = center.DistanceSquaredTo(point);
         if (ownDistance < MinimumDistanceSquared || ownDistance > radius * radius) return;
 
         // Only the nearest player owns a sample. Never retry rejected overlaps:
         // the expected spawn rate depends on union area, not player count.
         for (int i = 0; i < players.Length; i++)
         {
-            float other = HorizontalSquared(players[i], point);
+            float other = players[i].DistanceSquaredTo(point);
             if (other < ownDistance || (other == ownDistance && i < owner)) return;
         }
 
-        Vector2 surface = _world.TerrainGenerator.Call("get_spawn_surface", point).AsVector2();
-        if (!float.IsFinite(surface.X)) return;
-        point.Y = surface.X + 0.1f;
-        if (center.DistanceSquaredTo(point) > radius * radius) return;
         int time = (int)_world.Clock.Seconds;
         _choices.Clear();
         foreach (var rule in SpawnTable.Rules)
-            if (rule != null && rule.Matches((int)surface.Y, time)) _choices.Add(rule.Scene);
+            if (rule != null && rule.MatchesIn(kind, biome, time)) _choices.Add(rule.Scene);
         if (_choices.Count == 0) return;
         SpawnMob(_choices[GD.RandRange(0, _choices.Count - 1)], point);
+    }
+
+    internal bool TrySpawnSurface(Vector3 center, int radius, out Vector3 point,
+        out EnvironmentKind kind, out int biome)
+    {
+        point = default;
+        biome = 0;
+        bool underground = _cave?.ContainsTunnel(center) == true;
+        kind = underground ? EnvironmentKind.Cave : EnvironmentKind.Terrain;
+        EnvironmentStructure selected = null;
+        int rooms = 0;
+        foreach (var structure in _world.Structures)
+        {
+            if (underground)
+            {
+                if (structure.Kind != EnvironmentKind.Cave || structure.Origin.DistanceTo(center) > radius ||
+                    !((CaveInstance)structure.Owner).ContainsTunnel(center)) continue;
+                if (GD.RandRange(1, ++rooms) == 1) selected = structure;
+            }
+            else if (structure.Kind == EnvironmentKind.Island &&
+                structure.Owner.GlobalPosition.DistanceTo(center) < structure.Radius + 6 &&
+                structure.TryFloor(center, out var floor, out _) && center.Y - floor.Y is >= -0.5f and <= 6)
+            {
+                selected = structure;
+                break;
+            }
+        }
+
+        float angle = GD.Randf() * Mathf.Tau;
+        var direction = new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle));
+        if (selected != null)
+        {
+            if (!selected.Stable) return false;
+            kind = selected.Kind;
+            float distance = Mathf.Sqrt(GD.Randf()) * selected.Radius;
+            var sample = selected.Motion * (selected.Origin + direction * distance);
+            if (!selected.TryFloor(sample, out point, out biome)) return false;
+            point.Y += 0.1f;
+            return true;
+        }
+        if (underground) return false;
+        float range = Mathf.Sqrt(Mathf.Lerp(MinimumDistanceSquared, radius * radius, GD.Randf()));
+        point = (center + direction * range).Round();
+        if (HorizontalSquared(center, point) < MinimumDistanceSquared) return false;
+        var surface = _world.TerrainGenerator.Call("get_spawn_surface", point).AsVector2();
+        if (!float.IsFinite(surface.X)) return false;
+        point.Y = surface.X + 0.1f;
+        biome = (int)surface.Y;
+        return true;
     }
 
     internal bool SpawnMob(PackedScene scene, Vector3 point)

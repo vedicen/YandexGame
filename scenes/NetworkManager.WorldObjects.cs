@@ -79,6 +79,11 @@ public partial class NetworkManager
 			if (height <= position.Y && height >= position.Y - reach)
 				position.Y = height + 0.08f;
 		}
+		DropAt(item, count, position);
+	}
+
+	internal void DropAt(Item item, int count, Vector3 position)
+	{
 		var pickup = CreatePickup($"Harvest_{System.Guid.NewGuid():N}", item.ResourcePath, count, position);
 		if (pickup != null) PublishPickup(pickup);
 	}
@@ -111,6 +116,7 @@ public partial class NetworkManager
 				Name = entry.Key,
 				ScenePath = scenePath,
 				Furnace = building is Furnace furnace ? furnace.State with { } : null,
+				OwnerRace = building is Chest chest ? chest.OwnerRace : TaskData.Races.None,
 				X = position.X,
 				Y = position.Y,
 				Z = position.Z,
@@ -132,6 +138,8 @@ public partial class NetworkManager
 			long.TryParse(savedBuilding.Name.Substring("Building_".Length), out long buildingId))
 			_nextBuildingId = System.Math.Max(_nextBuildingId, buildingId);
 
+		// Older saves can reference building types removed from the catalogue.
+		if (!ResourceLoader.Exists(savedBuilding.ScenePath)) return;
 		PackedScene scene = GD.Load<PackedScene>(savedBuilding.ScenePath);
 		if (scene == null)
 		{
@@ -140,7 +148,7 @@ public partial class NetworkManager
 		}
 
 		Node3D building = CreateBuilding(scene, savedBuilding.Name,
-			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY, savedBuilding.Health, true);
+			new Vector3(savedBuilding.X, savedBuilding.Y, savedBuilding.Z), savedBuilding.RotationY, savedBuilding.Health, true, savedBuilding.OwnerRace);
 		if (building is BuildingBatch) return;
 		if (building is Furnace furnace) furnace.Apply(savedBuilding.Furnace);
 		if (building != null && savedBuilding.Health >= 0)
@@ -220,25 +228,25 @@ public partial class NetworkManager
 		if (pickup != null) pickup.QueueFree();
 	}
 
-	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY)
+	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY, TaskData.Races race = TaskData.Races.None)
 	{
 		if (!Multiplayer.IsServer() || scene == null || BuildingsContainer == null ||
 			string.IsNullOrEmpty(scene.ResourcePath) || !position.IsFinite() || !float.IsFinite(rotationY))
 			return false;
 
-		return SpawnNamedBuilding(scene, $"Building_{++_nextBuildingId}", position, rotationY);
+		return SpawnNamedBuilding(scene, $"Building_{++_nextBuildingId}", position, rotationY, race: race);
 	}
 
-	internal bool SpawnNamedBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1)
+	internal bool SpawnNamedBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1, TaskData.Races race = TaskData.Races.None)
 	{
-		Node3D building = CreateBuilding(scene, buildingId, position, rotationY, savedHealth);
+		Node3D building = CreateBuilding(scene, buildingId, position, rotationY, savedHealth, race: race);
 		if (building == null)
 			return false;
 
 		float health = savedHealth >= 0 ? savedHealth : building is BuildingBatch batch ? batch.Definition.MaxHealth :
 			building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
 		foreach (long peer in _worldReadyPeers)
-			RpcId(peer, nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health);
+			RpcId(peer, nameof(ReceiveBuildingSpawn), scene.ResourcePath, buildingId, position, rotationY, health, (int)race);
 		return true;
 	}
 
@@ -274,7 +282,7 @@ public partial class NetworkManager
 
 			float health = building.GetNodeOrNull<HealthComponent>("HealthComponent")?.CurrentHealth ?? -1f;
 			RpcId(peerId, nameof(ReceiveBuildingSpawn), scenePath, entry.Key,
-				building.GlobalPosition, building.GlobalRotation.Y, health);
+				building.GlobalPosition, building.GlobalRotation.Y, health, building is Chest chest ? (int)chest.OwnerRace : 0);
 			sentCount++;
 		}
 
@@ -291,7 +299,7 @@ public partial class NetworkManager
 			CreateBuilding(scene, ids[i], positions[i], yawHealth[i].X, yawHealth[i].Y);
 	}
 
-	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1, bool restoring = false)
+	private Node3D CreateBuilding(PackedScene scene, string buildingId, Vector3 position, float rotationY, float savedHealth = -1, bool restoring = false, TaskData.Races race = TaskData.Races.None)
 	{
 		if (Blocks.Contains(buildingId) || BuildingsContainer.GetNodeOrNull(buildingId) != null)
 			return null;
@@ -305,6 +313,7 @@ public partial class NetworkManager
 		}
 
 		building.Name = buildingId;
+		if (building is Chest chest) chest.OwnerRace = race;
 		if (building is TreasureChest treasure)
 		{
 			treasure.Initialized = restoring;
@@ -341,7 +350,7 @@ public partial class NetworkManager
 	}
 
 	[Rpc(MultiplayerApi.RpcMode.Authority, TransferMode = MultiplayerPeer.TransferModeEnum.Reliable)]
-	private void ReceiveBuildingSpawn(string scenePath, string buildingId, Vector3 position, float rotationY, float health)
+	private void ReceiveBuildingSpawn(string scenePath, string buildingId, Vector3 position, float rotationY, float health, int race)
 	{
 		LogWorldFlow($"Received building snapshot entry: id={buildingId}, scene={scenePath}, position={position}.");
 		if (Multiplayer.IsServer())
@@ -359,7 +368,7 @@ public partial class NetworkManager
 			return;
 		}
 
-		Node3D building = CreateBuilding(scene, buildingId, position, rotationY, health);
+		Node3D building = CreateBuilding(scene, buildingId, position, rotationY, health, race: (TaskData.Races)race);
 		if (building is BuildingBatch) return;
 		if (building != null && health >= 0 &&
 			building.GetNodeOrNull<HealthComponent>("HealthComponent") is HealthComponent healthComponent)

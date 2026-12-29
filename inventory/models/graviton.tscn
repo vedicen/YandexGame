@@ -1,0 +1,11 @@
+[gd_scene format=3]
+
+[ext_resource type="ArrayMesh" path="res://inventory/models/graviton.obj" id="mesh"]
+[ext_resource type="Material" path="res://inventory/models/graviton.tres" id="mat"]
+
+[node name="Graviton" type="Node3D"]
+
+[node name="Crystals" type="MeshInstance3D" parent="."]
+scale = Vector3(0.22, 0.22, 0.22)
+mesh = ExtResource("mesh")
+material_override = ExtResource("mat")

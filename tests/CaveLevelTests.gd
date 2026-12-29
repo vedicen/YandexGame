@@ -25,6 +25,11 @@ func _run() -> void:
 	var paths: Array = cave.GetPaths()
 	print("Level starts: ", starts, " edges: ", paths.size())
 	assert(starts.size() == 3 and starts[0] == 0)
+	var sample: Vector3 = paths[starts[2]][-1]
+	var locale := TranslationServer.get_locale()
+	TranslationServer.set_locale("en")
+	assert(generator.debug_biome_name(sample) in ["Cave · Earth", "Cave · Iron", "Cave · Deep"])
+	TranslationServer.set_locale(locale)
 	for level in 3:
 		var first := starts[level]
 		var last := starts[level + 1] if level < 2 else paths.size()

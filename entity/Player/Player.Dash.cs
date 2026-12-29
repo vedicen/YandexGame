@@ -36,7 +36,7 @@ public partial class Player
 
     internal void BeginDash(Vector3 direction)
     {
-        if (AwaitingRespawn || (IsMultiplayerAuthority() && (!States.CanMove || !playerInputComponent.IsInputEnabled))) return;
+        if (NoClip || AwaitingRespawn || (IsMultiplayerAuthority() && (!States.CanMove || !playerInputComponent.IsInputEnabled))) return;
         _dashDirection = direction;
         _dashRemaining = DashDuration;
     }

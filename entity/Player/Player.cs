@@ -13,6 +13,7 @@ public partial class Player : AnimatedEntity
     [Export] public PackedScene BuildMenuScene { get; set; }
     [Export] public PackedScene PauseMenuScene { get; set; }
     [Export] public PackedScene GameConsoleScene { get; set; }
+    [Export] public PackedScene DebugOverlayScene { get; set; }
     [Export] public PackedScene InteractButtonScene { get; set; }
     
     private Chest _openChest;
@@ -117,6 +118,9 @@ public partial class Player : AnimatedEntity
             _gameConsole = GameConsoleScene.Instantiate<GameConsole>();
             AddChild(_gameConsole);
             _gameConsole.Configure(this);
+            var debugOverlay = DebugOverlayScene.Instantiate<DebugOverlay>();
+            debugOverlay.Configure(this, _camera);
+            AddChild(debugOverlay);
             if (InventoryUIScene == null)
             {
                 GameLogger.Error("Player", "Player requires an InventoryUIScene.");
@@ -255,17 +259,11 @@ public partial class Player : AnimatedEntity
             CancelDash();
             _bowController.Cancel();
             playerInputComponent.ClearAttack1Events();
-            Velocity = new Vector3(0, Velocity.Y, 0);
+            Velocity = NoClip ? Vector3.Zero : new Vector3(0, Velocity.Y, 0);
             MoveEntity();
             States.UpdateMotion(IsOnFloor(), false, false);
             return;
         }
-
-        Vector3 velocity = Velocity;
-
-
-        if (playerInputComponent.JumpPressed && IsOnFloor())
-            velocity.Y = JumpVelocity;
 
         Vector2 inputDir = playerInputComponent.Movement;
         Vector3 localDirection = new Basis(Vector3.Up, _cameraRotationY) * new Vector3(inputDir.X, 0, inputDir.Y);
@@ -274,6 +272,21 @@ public partial class Player : AnimatedEntity
         Vector3 direction = (Transform.Basis * localDirection).Normalized();
         if (localDirection != Vector3.Zero && !_bowController.IsCharging)
             FaceMoveDirection(localDirection);
+        if (NoClip)
+            Fly(direction);
+        else
+            MoveOnFoot(direction, delta);
+        if (AwaitingRespawn) return;
+
+        ProcessWeaponInput(delta);
+    }
+
+    private void MoveOnFoot(Vector3 direction, double delta)
+    {
+        Vector3 velocity = Velocity;
+        if (playerInputComponent.JumpPressed && IsOnFloor())
+            velocity.Y = JumpVelocity;
+
         bool crouching = playerInputComponent.Crouching;
         bool running = playerInputComponent.Running && !crouching && direction != Vector3.Zero;
         float movementSpeed = Speed * (crouching
@@ -334,7 +347,10 @@ public partial class Player : AnimatedEntity
         {
             PlayWalk();
         }
+    }
 
+    private void ProcessWeaponInput(double delta)
+    {
         RangedWeapon bow = Equipment?.EquippedWeapon as RangedWeapon;
         if ((bow != null) != _lastPhysicsHadRangedWeapon)
         {
@@ -400,7 +416,7 @@ public partial class Player : AnimatedEntity
         }
         if (playerInputComponent.IsInputEnabled && States.CanMove)
         {
-            if (ev.IsActionPressed("run")) HandleRunPress();
+            if (!NoClip && ev.IsActionPressed("run")) HandleRunPress();
             for (int i = 0; i < 4; i++)
             {
                 if (!ev.IsActionPressed($"hotbar{i + 1}") || ev.IsEcho())

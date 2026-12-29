@@ -1,4 +1,7 @@
 keys,ru,en
+HELP_NOCLIP,Использование: noclip on|off,Usage: noclip on|off
+NOCLIP_ON,Полёт включён. Прыжок — вверх · Красться — вниз · Бег — ускорение.,Noclip enabled. Jump to ascend · Crouch to descend · Run to accelerate.
+NOCLIP_OFF,Полёт выключен. Столкновения и гравитация восстановлены.,Noclip disabled. Collisions and gravity restored.
 HELP_NAVIGATION,Использование: shownavigation on|off,Usage: shownavigation on|off
 NAVIGATION_HOST,Сетка навигации и пути существ доступны только хосту.,Only the host can view the navigation mesh and creature paths.
 NAVIGATION_ON,Сетка навигации и пути существ показаны.,Navigation mesh and creature paths shown.

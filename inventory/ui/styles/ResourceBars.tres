@@ -1,4 +1,4 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://cdmogedbfulnu"]
 
 [sub_resource type="StyleBoxFlat" id="Track"]
 bg_color = Color(0.129, 0.122, 0.161, 1)
@@ -9,17 +9,17 @@ border_width_bottom = 2
 border_color = Color(0.078, 0.071, 0.098, 1)
 corner_radius_top_left = 4
 corner_radius_top_right = 4
-corner_radius_bottom_left = 4
 corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 shadow_color = Color(0, 0, 0, 0.35)
 shadow_size = 3
 shadow_offset = Vector2(0, 1)
 
 [resource]
-ResourceBar/colors/health = Color(0.89, 0.294, 0.314, 1)
-ResourceBar/colors/stamina = Color(1, 0.831, 0.278, 1)
-ResourceBar/colors/recovery = Color(0.573, 0.573, 0.612, 1)
 ResourceBar/colors/divider = Color(0.078, 0.071, 0.098, 1)
-ResourceBar/constants/inset = 3
+ResourceBar/colors/health = Color(0.89, 0.294, 0.314, 1)
+ResourceBar/colors/recovery = Color(0.573, 0.573, 0.612, 1)
+ResourceBar/colors/stamina = Color(1, 0.831, 0.278, 1)
 ResourceBar/constants/gap = 3
+ResourceBar/constants/inset = 3
 ResourceBar/styles/track = SubResource("Track")

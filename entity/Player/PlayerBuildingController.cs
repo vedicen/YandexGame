@@ -209,9 +209,16 @@ public sealed class PlayerBuildingController
             _block = source;
             _ghost = new Node3D();
             _ghost.AddChild(source);
-            var pivot = new Node3D { Name = "Pivot" };
+            // Like interactive previews, keep the anchor in placement space.
+            // The source's own transform only rotates/offsets the visual mesh.
+            var anchor = source.GetNodeOrNull<Node3D>("Pivot/StartPoint");
+            var pivot = new Node3D
+            {
+                Name = "Pivot",
+                Transform = anchor?.GetParent<Node3D>().Transform ?? Transform3D.Identity
+            };
             _ghost.AddChild(pivot);
-            pivot.AddChild(new Marker3D { Name = "StartPoint", Position = source.StartOffset });
+            pivot.AddChild(new Marker3D { Name = "StartPoint", Position = anchor?.Position ?? source.StartOffset });
         }
         else if (_ghost is interact_obj interactive)
         {

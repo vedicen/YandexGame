@@ -34,7 +34,7 @@ public partial class BuildingTests : Node
 			Check(world.SpawnBuilding(wall, new Vector3(-32.1f, 0, 0), 0), "Negative chunk");
 			Check(world.Blocks.TrySnap(new Transform3D(Basis.Identity, new Vector3(-30, 0, 0)),
 				[Vector3.Left], out var delta) && delta.DistanceTo(Vector3.Left * 0.1f) < 0.00001f, $"Cross-boundary snap: {delta}");
-			foreach (string name in new[] { "entity/buildings/stolb", "entity/buildings/platform",
+			foreach (string name in new[] { "entity/buildings/WoodenWindow", "entity/buildings/platform",
 				"entity/buildings/stayers", "building/blueprints/WoodenHighRoof" })
 				Check(world.SpawnBuilding(GD.Load<PackedScene>($"res://{name}.tscn"),
 					Vector3.Back * (world.Blocks.Instances.Count() * 4), 0.25f), name);
@@ -49,6 +49,29 @@ public partial class BuildingTests : Node
 			Check(saved.Count == 10 && !saved.ContainsKey("Building_2") && saved["Building_6"].Health == 38 &&
 				Mathf.IsEqualApprox(saved["Building_11"].RotationY, 0.25f), "Block state round trip");
 			Check(world.SpawnBuilding(wall, Vector3.Zero, 0) && world.Blocks.Contains("Building_12"), "Restored ID counter");
+			var hammer = GD.Load<Hammer>("res://inventory/items/equips/hammer.tres");
+			var wood = GD.Load<Item>("res://inventory/items/wood.tres");
+			var wooden = hammer.Blueprints.Where(b => b.DisplayName.StartsWith("BUILD_WOOD_")).ToArray();
+			Check(wooden.Length == 4, "Wooden hammer recipes");
+			foreach (var recipe in wooden)
+			{
+				Check(recipe.Costs.Single().Item == wood && recipe.Costs.Single().ItemCount == 1, recipe.DisplayName);
+				Check(world.SpawnNamedBuilding(recipe.BuildingScene, recipe.DisplayName,
+					new Vector3(-20, 0, world.Blocks.Instances.Count() * 4), 0), recipe.DisplayName);
+				var block = world.Blocks.Instances.Single(b => b.Id == recipe.DisplayName);
+				Check(block.Batch.Definition.Material is ShaderMaterial, "Missing plank material");
+				block.Batch.Hit(block, block.Health, ToolType.Pickaxe);
+			}
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			foreach (var recipe in wooden)
+			{
+				var block = world.Blocks.Instances.Single(b => b.Id == recipe.DisplayName);
+				block.Batch.Hit(block, block.Health, ToolType.Axe);
+			}
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
+			Check(wooden.All(b => !world.Blocks.Contains(b.DisplayName)), "Axe did not destroy wooden blocks");
 			var pickup = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn").Instantiate<PickUpObj>();
 			var stone = GD.Load<Item>("res://inventory/items/stone.tres");
 			pickup.Slot = new Stack { Item = stone, ItemCount = 3 };
@@ -125,6 +148,25 @@ public partial class BuildingTests : Node
 		player.Inventory.Add(stone, 5);
 		using var key = new InputEventKey { PhysicalKeycode = Key.E, Pressed = true };
 		using var menu = new InputEventMouseButton { ButtonIndex = MouseButton.Right, Pressed = true };
+		player.Inventory.Add(GD.Load<Item>("res://inventory/items/wood.tres"), 2);
+		var preview = new PlayerBuildingController();
+		preview.Configure(player, player.GetNode<Camera3D>("CameraPivot/SpringArm3D/Camera3D"));
+		foreach (string id in new[] { "BUILD_STAIRS", "BUILD_WOOD_STAIRS", "BUILD_PLATFORM" })
+		{
+			var recipe = hammer.Blueprints.Single(b => b.DisplayName == id);
+			var source = recipe.BuildingScene.Instantiate<BuildingSource>();
+			var offset = id == "BUILD_PLATFORM" ? source.StartOffset : source.GetNode<Node3D>("Pivot/StartPoint").Position;
+			source.Free();
+			player._Input(menu);
+			preview.Select(recipe);
+			preview.Rotate(1);
+			preview.Update(1f / 60);
+			var anchor = preview.Ghost.GetNode<Node3D>("Pivot/StartPoint");
+			var expected = offset.Rotated(Vector3.Up, player.BuildViewYaw);
+			Check((anchor.GlobalPosition - preview.Ghost.GlobalPosition).DistanceTo(expected) < 0.001f,
+				$"Incorrect preview anchor for {id}");
+			preview.Clear();
+		}
 		void StartPlacement()
 		{
 			player._Input(menu);

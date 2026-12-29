@@ -1,4 +1,4 @@
-[gd_resource type="Resource" format=3 uid="uid://fsw3tbtke2iw"]
+[gd_resource type="Resource" script_class="EntitySpawnTable" format=3 uid="uid://fsw3tbtke2iw"]
 
 [ext_resource type="Script" uid="uid://badbvudam1v8i" path="res://scenes/EntitySpawnTable.cs" id="1_table"]
 [ext_resource type="Script" uid="uid://claku8l2q0rhh" path="res://scenes/EntitySpawnRule.cs" id="2_rule"]
@@ -10,20 +10,20 @@
 resource_name = "Скелет — ночь"
 script = ExtResource("2_rule")
 Scene = ExtResource("4_skeleton")
-AllBiomes = true
 StartTime = 1900
 EndTime = 500
+AllBiomes = true
 
 [sub_resource type="Resource" id="Resource_3be46"]
 script = ExtResource("2_rule")
 Scene = ExtResource("3_cbp4v")
-Biomes = 1
+TerrainBiomes = 1
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
 [sub_resource type="Resource" id="Resource_qnxdt"]
 script = ExtResource("2_rule")
 Scene = ExtResource("4_iq315")
-Biomes = 2
+TerrainBiomes = 2
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
 [resource]

@@ -13,10 +13,13 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 	internal PackedScene Stump { get; private set; }
 	internal float RegrowthDays { get; private set; }
 	private RegrowthRule _regrowthRule;
-	private HarvestSystem _system;
+	protected HarvestSystem _system;
 	private Texture2D _particleTexture;
 	private int[] _attempts;
 	private Transform3D[] _original;
+	internal int[] Attempts => _attempts;
+	private Aabb _bounds;
+	Aabb IHarvestBatch.WorldBounds => GlobalTransform * _bounds;
 
 	public void Configure(HarvestSystem system, string key, BaseHarvest source,
 		int[] attempts, Godot.Collections.Array<Transform3D> original, int parts)
@@ -35,6 +38,8 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 		_attempts = attempts;
 		_original = new Transform3D[original.Count];
 		original.CopyTo(_original, 0);
+		if (_original.Length > 0) _bounds = new Aabb(_original[0].Origin, Vector3.Zero);
+		foreach (var pose in _original) _bounds = _bounds.Expand(pose.Origin);
 		Parts = parts;
 	}
 
@@ -72,7 +77,7 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 	internal bool TryHit(long shape, StaticBody3D stump, Tool tool, Vector3 attacker)
 	{
 		int index = stump == null ? SlotForShape(shape) : stump.GetMeta("index").AsInt32();
-		if (index < 0 || index >= _attempts.Length || RequiredTool != tool.ToolKind) return false;
+		if (index < 0 || index >= _attempts.Length || (RequiredTool != tool.ToolKind && tool.ToolKind != ToolType.AllTypes)) return false;
 		// Jolt is flushing contact signals. Change shapes and spawn loot after the flush.
 		CallDeferred(MethodName.ResolveHit, index, stump != null, tool, attacker);
 		return true;

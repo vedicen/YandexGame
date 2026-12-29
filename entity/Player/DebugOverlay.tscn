@@ -1,0 +1,75 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://entity/Player/DebugOverlay.cs" id="1_overlay"]
+
+[sub_resource type="StyleBoxFlat" id="Style_debug"]
+content_margin_left = 16.0
+content_margin_top = 12.0
+content_margin_right = 16.0
+content_margin_bottom = 14.0
+bg_color = Color(0.026, 0.045, 0.07, 0.89)
+border_width_left = 3
+border_color = Color(0.32, 0.86, 0.74, 1)
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+
+[sub_resource type="LabelSettings" id="Heading"]
+font_size = 13
+font_color = Color(0.42, 0.92, 0.81, 1)
+
+[sub_resource type="LabelSettings" id="Values"]
+font_size = 15
+font_color = Color(0.93, 0.96, 1, 1)
+line_spacing = 3.0
+
+[node name="DebugOverlay" type="CanvasLayer"]
+process_mode = 3
+layer = 50
+visible = false
+script = ExtResource("1_overlay")
+
+[node name="Panel" type="PanelContainer" parent="."]
+offset_left = 16.0
+offset_top = 16.0
+offset_right = 428.0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("Style_debug")
+
+[node name="Rows" type="VBoxContainer" parent="Panel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="Panel/Rows"]
+layout_mode = 2
+text = "DEBUG_TITLE"
+label_settings = SubResource("Heading")
+
+[node name="Transform" type="Label" parent="Panel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+tab_stops = PackedFloat32Array(94, 96, 96)
+label_settings = SubResource("Values")
+
+[node name="World" type="Label" parent="Panel/Rows"]
+layout_mode = 2
+text = "DEBUG_WORLD"
+label_settings = SubResource("Heading")
+
+[node name="Physics" type="Label" parent="Panel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+tab_stops = PackedFloat32Array(94)
+label_settings = SubResource("Values")
+autowrap_mode = 3
+
+[node name="Performance" type="Label" parent="Panel/Rows"]
+layout_mode = 2
+text = "DEBUG_PERFORMANCE"
+label_settings = SubResource("Heading")
+
+[node name="Hardware" type="Label" parent="Panel/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+tab_stops = PackedFloat32Array(116)
+label_settings = SubResource("Values")

@@ -2,24 +2,17 @@ using Godot;
 using System.Collections.Generic;
 using System.Linq;
 
-internal sealed class CampGenerator
+internal sealed class CampGenerator : DungeonSite
 {
-    internal record Placement(PackedScene Scene, Vector3 Position, float Yaw, string Key);
-    internal readonly List<Placement> Blocks = new();
-    internal readonly Vector2 Center;
     internal readonly CampData Data;
-    internal readonly uint Seed;
     internal readonly bool HasBuildings;
-    private readonly ContinentalMap _surface;
     private readonly Vector2[] _border;
     private readonly List<(Vector2 Center, float Radius)> _occupied = new();
 
-    internal CampGenerator(CampData data, Vector2 center, ContinentalMap surface, uint seed)
+    internal CampGenerator(CampData data, Vector2 center, IPlacementSurface surface, uint seed)
+        : base(data, center, surface, seed)
     {
         Data = data;
-        Center = center;
-        Seed = seed;
-        _surface = surface;
         using var rng = new RandomNumberGenerator { Seed = seed };
         using var curve = Perimeter(rng);
         _border = curve.GetBakedPoints().Select(p => new Vector2(p.X, p.Z)).ToArray();
@@ -68,8 +61,6 @@ internal sealed class CampGenerator
         finally { layout.Free(); }
     }
 
-    internal Vector3 Ground(Vector2 point) => new(point.X, _surface.HeightAt(point.X, point.Y), point.Y);
-
     private Curve3D Perimeter(RandomNumberGenerator rng)
     {
         int n = Mathf.Clamp(Data.CurvePointCount, 5, 64);
@@ -107,11 +98,12 @@ internal sealed class CampGenerator
             var b = curve.SampleBaked(distance);
             var middle = (a + b) / 2;
             var position = Ground(Center + new Vector2(middle.X, middle.Z));
+            if (!position.IsFinite()) continue;
             Blocks.Add(new(section.Scene, position, Mathf.Atan2(a.Z - b.Z, b.X - a.X), Blocks.Count.ToString()));
         }
     }
 
-    internal bool TryPosition(RandomNumberGenerator rng, float radius, out Vector3 position)
+    internal override bool TryPosition(RandomNumberGenerator rng, float radius, out Vector3 position)
     {
         for (int attempt = 0; attempt < 64; attempt++)
         {
@@ -132,10 +124,10 @@ internal sealed class CampGenerator
             for (int i = 0; i < 8; i++)
             {
                 float height = Ground(Center + p + Vector2.FromAngle(i * Mathf.Tau / 8) * radius).Y;
-                if (height <= _surface.SeaLevel || Mathf.Abs(height - position.Y) > tolerance)
+                if (!float.IsFinite(height) || Mathf.Abs(height - position.Y) > tolerance)
                     fits = false;
             }
-            if (fits && position.Y > _surface.SeaLevel) return true;
+            if (fits && position.IsFinite()) return true;
         }
         position = default;
         return false;

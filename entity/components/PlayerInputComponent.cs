@@ -24,6 +24,9 @@ public partial class PlayerInputComponent : Node
     public bool JumpPressed =>
         HasInputAuthority && IsInputEnabled && Input.IsActionJustPressed("jump");
 
+    public bool JumpHeld =>
+        HasInputAuthority && IsInputEnabled && Input.IsActionPressed("jump");
+
     public bool Crouching =>
         HasInputAuthority && IsInputEnabled && Input.IsActionPressed("crouch");
 

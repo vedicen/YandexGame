@@ -1,0 +1,24 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/harvest/BaseHarvest.tscn" id="base"]
+[ext_resource type="ArrayMesh" path="res://inventory/models/graviton.obj" id="mesh"]
+[ext_resource type="Material" path="res://inventory/models/graviton.tres" id="material"]
+[ext_resource type="Resource" path="res://inventory/items/graviton.tres" id="drop"]
+[ext_resource type="Script" path="res://scenes/harvest/GravitonBatch.cs" id="batch"]
+
+[sub_resource type="SphereShape3D" id="shape"]
+radius = 0.76
+
+[node name="Graviton" instance=ExtResource("base")]
+mesh = ExtResource("mesh")
+material_override = ExtResource("material")
+AlignToTerrain = true
+RequiredTool = 2
+Drop = ExtResource("drop")
+MinDrop = 1
+MaxDrop = 1
+BatchScript = ExtResource("batch")
+
+[node name="CollisionShape3D" parent="." index="0"]
+position = Vector3(0, 0.55, 0)
+shape = SubResource("shape")

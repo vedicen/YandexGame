@@ -36,10 +36,10 @@ public sealed record DungeonState
 
 public partial class DungeonManager : Node
 {
-    [Export] public CampData Camp { get; set; }
-    private readonly Dictionary<Vector2I, CampGenerator> _sites = new();
-    private readonly HashSet<Vector2I> _built = new();
-    private readonly HashSet<string> _mobPaths = new();
+    [Export] public DungeonSpawnRule[] Rules { get; set; } = [];
+    private readonly Dictionary<string, DungeonSite> _sites = new();
+    internal IReadOnlyDictionary<string, DungeonSite> Sites => _sites;
+    private readonly HashSet<string> _built = new();
     private NetworkManager _world;
     private EntitySpawnerManager _spawner;
     private ContinentalMap _surface;
@@ -51,16 +51,15 @@ public partial class DungeonManager : Node
     {
         _world = GetParent<NetworkManager>();
         _spawner = _world.GetNode<EntitySpawnerManager>("EntitySpawnerManager");
-        if (Camp == null) return;
         var network = _world.GetNode<MultiplayerSpawner>("EnemySpawner");
         var registered = new HashSet<string>();
         for (int i = 0; i < network.GetSpawnableSceneCount(); i++)
             registered.Add(network.GetSpawnableScene(i));
-        foreach (var rule in Camp.EntitySpawns)
+        foreach (var spawn in Rules)
+        foreach (var rule in spawn?.Dungeon?.EntitySpawns ?? [])
         {
             if (rule?.Scene == null) continue;
             string path = rule.Scene.ResourcePath;
-            _mobPaths.Add(path);
             if (registered.Add(path)) network.AddSpawnableScene(path);
         }
     }
@@ -73,17 +72,17 @@ public partial class DungeonManager : Node
         _surface = surface;
         var site = PlanSite(key, entrance);
         if (site == null) return Vector3.Inf;
-        _sites[key] = site;
+        _sites[Id(key)] = site;
         return site.Ground(site.Center);
     }
 
     internal Vector3? NearestCamp(Vector3 origin)
     {
-        if (_surface == null || _regionSize <= 0 || Camp == null || Camp.Km2PerDungeon <= 0) return null;
+        if (_surface == null || _regionSize <= 0 || !Rules.Any(r => r?.Dungeon is CampData && r.Km2PerDungeon > 0)) return null;
         var caves = _world.GetNodeOrNull<CaveManager>("CaveManager");
         var player = new Vector2(origin.X, origin.Z);
         var center = (Vector2I)(player / _regionSize).Floor();
-        CampGenerator nearest = null;
+        DungeonSite nearest = null;
         float best = float.PositiveInfinity;
         // Search outwards without registering sites or spawning their contents.
         for (int ring = 0; ring <= 16 && ring * _regionSize < best; ring++)
@@ -94,7 +93,7 @@ public partial class DungeonManager : Node
             var key = center + new Vector2I(x, z);
             var entrance = caves != null && caves.TrySite(key, out var point) ? point : Vector3.Inf;
             var site = PlanSite(key, entrance);
-            if (site == null) continue;
+            if (site?.Definition is not CampData) continue;
             float distance = player.DistanceTo(site.Center);
             if (distance >= best) continue;
             best = distance;
@@ -103,15 +102,31 @@ public partial class DungeonManager : Node
         return nearest?.Ground(nearest.Center);
     }
 
-    private CampGenerator PlanSite(Vector2I key, Vector3 entrance)
+    public float ClearingRadius(Vector2I key) => _sites[Id(key)].Definition.MaxRadius + 2;
+
+    private DungeonSite PlanSite(Vector2I key, Vector3 entrance)
     {
-        if (Camp == null || Camp.Km2PerDungeon <= 0 || Camp.MaxRadius < 3) return null;
-        if (_sites.TryGetValue(key, out var existing)) return existing;
+        if (_sites.TryGetValue(Id(key), out var existing)) return existing;
+        for (int i = 0; i < Rules.Length; i++)
+        {
+            var rule = Rules[i];
+            if (rule?.Dungeon == null || rule.Km2PerDungeon <= 0 || rule.Dungeon.MaxRadius < 3 ||
+                (!rule.AllBiomes && rule.TerrainBiomes == 0)) continue;
+            var site = PlanTerrain(key, entrance, rule, i);
+            if (site != null) return site;
+        }
+        return null;
+    }
+
+    private DungeonSite PlanTerrain(Vector2I key, Vector3 entrance, DungeonSpawnRule rule, int index)
+    {
+        var data = rule.Dungeon;
         int size = _regionSize;
-        uint siteSeed = unchecked((uint)(_seed ^ key.X * 73856093 ^ key.Y * 19349663) ^ 0x7BCF913Du);
+        uint siteSeed = unchecked((uint)(_seed ^ key.X * 73856093 ^ key.Y * 19349663 ^ index * 83492791) ^ 0x7BCF913Du);
         using var rng = new RandomNumberGenerator { Seed = siteSeed };
-        if (rng.Randf() >= size * size / (Camp.Km2PerDungeon * 1000000)) return null;
-        int margin = Mathf.CeilToInt(Camp.MaxRadius) + 8;
+        float density = Mathf.Min(1, size * size / (rule.Km2PerDungeon * 1000000));
+        if (rng.Randf() >= density * (rule.SpawnChance / 100)) return null;
+        int margin = Mathf.CeilToInt(data.MaxRadius) + 8;
         if (margin * 2 >= size) return null;
         for (int attempt = 0; attempt < 8; attempt++)
         {
@@ -122,24 +137,47 @@ public partial class DungeonManager : Node
             var position = new Vector3(x, _surface.HeightAt(x, z), z);
             if (position.Y <= _surface.SeaLevel + 0.5f) continue;
             int biome = _world.TerrainGenerator.Call("dungeon_biome", x, z).AsInt32();
-            if ((Camp.Biomes & biome) == 0 || !Suitable(_surface, position)) continue;
-            var site = new CampGenerator(Camp, center, _surface, siteSeed);
-            if (Camp.Buildings.Length > 0 && !site.HasBuildings) continue;
-            return site;
+            if (!rule.Allows(EnvironmentKind.Terrain, biome) || !Suitable(data, _surface, position)) continue;
+            var site = data.Plan(center, _surface, siteSeed);
+            if (site != null) return site;
         }
         return null;
     }
 
-    private bool Suitable(ContinentalMap surface, Vector3 center)
+    internal void Register(EnvironmentStructure structure)
     {
-        float rise = Mathf.Tan(Mathf.DegToRad(Camp.MaxSlope));
+        string id = structure.Id;
+        for (int i = 0; i < Rules.Length; i++)
+        {
+            var rule = Rules[i];
+            if (rule?.Dungeon is not { } data || data.MaxRadius < 3 || data.MaxRadius > structure.Radius ||
+                (!rule.AllBiomes && rule.Mask(structure.Kind) == 0)) continue;
+            uint siteSeed = structure.Seed ^ unchecked((uint)i * 0x9E3779B9u);
+            using var rng = new RandomNumberGenerator { Seed = siteSeed };
+            if (rng.Randf() >= rule.SpawnChance / 100) continue;
+            float y = structure.FloorAt(structure.Center, data.RequiredHeight);
+            var floor = structure.Origin with { Y = y };
+            if (!float.IsFinite(y) || !rule.Allows(structure.Kind, structure.BiomeAt(floor)) ||
+                !Suitable(data, structure, floor)) continue;
+            var site = data.Plan(structure.Center, structure, siteSeed);
+            if (site == null || site.Blocks.Any(b => !float.IsFinite(structure.FloorAt(
+                new Vector2(b.Position.X, b.Position.Z), data.RequiredHeight)))) continue;
+            _sites[id] = site;
+            break;
+        }
+    }
+
+    private static bool Suitable(DungeonData data, IPlacementSurface surface, Vector3 center)
+    {
+        float rise = Mathf.Tan(Mathf.DegToRad(data.MaxSlope));
         for (int ring = 1; ring <= 3; ring++)
         for (int i = 0; i < 16; i++)
         {
-            float radius = Camp.MaxRadius * ring / 3;
+            float radius = data.MaxRadius * ring / 3;
             var offset = Vector2.FromAngle(i * Mathf.Tau / 16) * radius;
-            float height = surface.HeightAt(center.X + offset.X, center.Z + offset.Y);
-            if (height <= surface.SeaLevel + 0.25f || Mathf.Abs(height - center.Y) > radius * rise)
+            float height = surface.FloorAt(new Vector2(center.X, center.Z) + offset, data.RequiredHeight);
+            if (!float.IsFinite(height) || (surface is ContinentalMap map && height <= map.SeaLevel + 0.25f)
+                || Mathf.Abs(height - center.Y) > radius * rise)
                 return false;
         }
         return true;
@@ -147,13 +185,14 @@ public partial class DungeonManager : Node
 
     private static string Id(Vector2I key) => $"Dungeon_{key.X}_{key.Y}";
 
-    public void UnloadRegion(Vector2I key)
+    public void UnloadRegion(Vector2I key) => Unload(Id(key));
+
+    internal void Unload(string id)
     {
-        if (!_sites.Remove(key, out var site) || !_built.Remove(key)) return;
-        string id = Id(key);
+        if (!_sites.Remove(id, out var site) || !_built.Remove(id)) return;
         foreach (var block in site.Blocks) _world.UnloadDungeonBlock($"{id}_{block.Key}");
         if (WorldSaveStore.ActiveWorld?.Dungeons.TryGetValue(id, out var state) == true)
-            state.CanSpawn(Camp, CountNearby(site), WorldSaveStore.ActiveWorld.DungeonSeconds, false);
+            state.CanSpawn(site.Definition, CountNearby(site), WorldSaveStore.ActiveWorld.DungeonSeconds, false);
     }
 
     public override void _PhysicsProcess(double delta)
@@ -167,56 +206,60 @@ public partial class DungeonManager : Node
         if (_elapsed < 1 && _built.Count == _sites.Count) return;
         _elapsed = 0;
         var players = _world.PlayersContainer.GetChildren().OfType<Player>()
-            .Select(p => new Vector2(p.GlobalPosition.X, p.GlobalPosition.Z)).ToArray();
-        foreach (var (key, site) in _sites)
+            .Select(p => p.GlobalPosition).ToArray();
+        foreach (var (id, site) in _sites)
         {
-            string id = Id(key);
+            var data = site.Definition;
             if (!world.Dungeons.TryGetValue(id, out var state)) world.Dungeons[id] = state = new();
-            if (_built.Add(key)) Build(id, site, state);
-            if (!world.Rules.AllowMobSpawning || Camp.MaxEntityInArea <= 0 || players.Length == 0) continue;
-            bool active = players.Any(p => p.DistanceTo(site.Center) <= world.SimulationDistance + Camp.MaxRadius);
+            if (_built.Add(id)) Build(id, site, state);
+            if (!world.Rules.AllowMobSpawning || data.MaxEntityInArea <= 0 || players.Length == 0 ||
+                site.Structure?.Stable == false) continue;
+            var center = site.ToWorld(site.Ground(site.Center));
+            bool active = players.Any(p => p.DistanceTo(center) <= world.SimulationDistance + data.MaxRadius);
             if (!active && state.Waves == 0) continue;
             int count = CountNearby(site);
-            if (!state.CanSpawn(Camp, count, world.DungeonSeconds, active)) continue;
-            SpawnWave(site, Camp.MaxEntityInArea - count, state.Waves);
+            if (!state.CanSpawn(data, count, world.DungeonSeconds, active)) continue;
+            SpawnWave(site, data.MaxEntityInArea - count, state.Waves);
             state.FinishWave();
         }
     }
 
-    private void Build(string id, CampGenerator site, DungeonState state)
+    private void Build(string id, DungeonSite site, DungeonState state)
     {
         var damage = WorldSaveStore.ActiveWorld.DungeonDamage;
         foreach (var block in site.Blocks)
         {
             string name = $"{id}_{block.Key}";
             float health = damage.GetValueOrDefault(name, -1);
-            if (health != 0) _world.SpawnNamedBuilding(block.Scene, name, block.Position, block.Yaw, health);
+            if (health != 0) _world.SpawnNamedBuilding(block.Scene, name, site.ToWorld(block.Position), block.Yaw, health);
         }
         // Interactive buildings have persistent inventories and use the normal save/restore path.
-        if (!state.Built && Camp.Treasure != null)
-            _world.SpawnNamedBuilding(Camp.Treasure, id + "_Chest", site.Ground(site.Center), 0);
+        if (!state.Built && site.Definition.Treasure != null)
+            _world.SpawnNamedBuilding(site.Definition.Treasure, id + "_Chest", site.ToWorld(site.Ground(site.Center)), 0,
+                race: site.Definition.Race);
         state.Built = true;
     }
 
-    internal int CountNearby(CampGenerator site)
+    internal int CountNearby(DungeonSite site)
     {
-        float radius = Camp.MaxRadius + Camp.EntityCheckExtraRadius;
+        float radius = site.Definition.MaxRadius + site.Definition.EntityCheckExtraRadius;
+        var center = site.ToWorld(site.Ground(site.Center));
         int count = 0;
         foreach (var node in GetTree().GetNodesInGroup("entities"))
         {
             if (node is not Entity mob || mob.IsQueuedForDeletion() || mob.Health?.CurrentHealth <= 0 ||
-                !_mobPaths.Contains(mob.SceneFilePath)) continue;
+                !site.Definition.EntitySpawns.Any(r => r?.Scene?.ResourcePath == mob.SceneFilePath)) continue;
             var point = mob.GlobalPosition;
-            if (site.Center.DistanceSquaredTo(new Vector2(point.X, point.Z)) <= radius * radius) count++;
+            if (center.DistanceSquaredTo(point) <= radius * radius) count++;
         }
         return count;
     }
 
-    private void SpawnWave(CampGenerator site, int remaining, int wave)
+    private void SpawnWave(DungeonSite site, int remaining, int wave)
     {
         using var rng = new RandomNumberGenerator { Seed = site.Seed ^ (uint)wave ^ 0x2BB37ACDu };
         var occupied = GetTree().GetNodesInGroup("entities").OfType<Node3D>().Select(n => n.GlobalPosition).ToList();
-        foreach (var rule in Camp.EntitySpawns)
+        foreach (var rule in site.Definition.EntitySpawns)
         {
             if (remaining <= 0) break;
             if (rule == null) continue;
@@ -224,6 +267,7 @@ public partial class DungeonManager : Node
             for (int attempt = 0; wanted > 0 && attempt < 64; attempt++)
             {
                 if (!site.TryPosition(rng, 0.75f, out var point)) break;
+                point = site.ToWorld(point);
                 if (occupied.Any(p => p.DistanceSquaredTo(point) < 4)) continue;
                 if (!_spawner.SpawnMob(rule.Scene, point + Vector3.Up * 0.1f)) continue;
                 occupied.Add(point);

@@ -17,6 +17,8 @@ ITEM_STICK_DESC,Упавшая ветка. Можно подобрать в ле
 ITEM_WOOD,Бревно,Log
 ITEM_WOOD_DESC,Добывается при рубке деревьев. Используется в строительстве и крафте.,Obtained by chopping trees. Used for building and crafting.
 ITEM_IRON_ORE,Железная руда,Iron ore
+ITEM_GRAVITON,Гравитон,Graviton
+ITEM_GRAVITON_DESC,Переливающаяся руда удерживает остров в воздухе. Без последней жилы он упадёт.,Iridescent ore that keeps an island aloft. Mining the last vein makes it fall.
 ITEM_IRON_ORE_DESC,Железная руда из пещер. Добывается киркой.,Iron ore from caves. Mine it with a pickaxe.
 ITEM_IRON_INGOT,Железный слиток,Iron ingot
 ITEM_IRON_INGOT_DESC,Выплавляется из железной руды. Материал для верстака.,Smelted from iron ore. Used to build a workbench.

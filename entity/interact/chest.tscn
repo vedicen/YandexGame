@@ -25,10 +25,10 @@ size = Vector3(1.2, 0.9951172, 0.7)
 
 [node name="Chest" unique_id=815436020 instance=ExtResource("1")]
 script = ExtResource("2")
-DeadLoot = false
-DeadLootLifetime = 60.0
 disable_input_on_interact = true
 interaction_name = "BUILD_CHEST"
+DeadLoot = false
+DeadLootLifetime = 60.0
 Task = SubResource("LootTask")
 
 [node name="MultiplayerSynchronizer" type="MultiplayerSynchronizer" parent="." index="2" unique_id=153940313]
@@ -45,5 +45,9 @@ mesh = SubResource("Mesh")
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469 instance=ExtResource("7_hgbel")]
 MaxHealth = 10.0
+
+[node name="Pivot" type="Node3D" parent="." index="6" unique_id=785392163]
+
+[node name="StartPoint" type="Node3D" parent="Pivot" index="0" unique_id=806461747]
 
 [editable path="HealthComponent"]

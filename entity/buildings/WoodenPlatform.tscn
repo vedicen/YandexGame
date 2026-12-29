@@ -1,0 +1,8 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://entity/buildings/platform.tscn" id="base"]
+[ext_resource type="Material" path="res://matetials/wooden_planks.tres" id="wood"]
+
+[node name="WoodenPlatform" instance=ExtResource("base")]
+material_override = ExtResource("wood")
+RequiredTool = 1

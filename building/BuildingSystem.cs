@@ -57,14 +57,19 @@ public partial class BuildingSystem : Node3D
 			health < 0 ? definition.MaxHealth : Mathf.Min(health, definition.MaxHealth));
 		_blocks.Add(id, block);
 		batch.Add(block);
-		foreach (var local in definition.Connections)
+		IndexConnections(block);
+		return batch;
+	}
+
+	private void IndexConnections(BuildingInstance block)
+	{
+		foreach (var local in block.Batch.Definition.Connections)
 		{
 			var point = block.Pose * local;
 			var cell = Cell(point);
 			if (!_connections.TryGetValue(cell, out var list)) _connections[cell] = list = new();
-			list.Add((id, point));
+			list.Add((block.Id, point));
 		}
-		return batch;
 	}
 
 	private static Vector2I Chunk(Vector3 point) =>
@@ -122,21 +127,35 @@ public partial class BuildingSystem : Node3D
 		return true;
 	}
 
-	internal bool Remove(string id)
+	internal void MoveBlock(string id, Transform3D pose)
 	{
-		if (!_blocks.Remove(id, out var block)) return false;
-		var batch = block.Batch;
-		foreach (var local in batch.Definition.Connections)
+		if (!_blocks.TryGetValue(id, out var block)) return;
+		UnindexConnections(block);
+		block.Pose = pose;
+		block.Batch.UpdatePose(block);
+		IndexConnections(block);
+	}
+
+	private void UnindexConnections(BuildingInstance block)
+	{
+		foreach (var local in block.Batch.Definition.Connections)
 		{
 			var point = block.Pose * local;
 			var cell = Cell(point);
 			var list = _connections[cell];
-			list.Remove((id, point));
+			list.Remove((block.Id, point));
 			if (list.Count == 0) _connections.Remove(cell);
 		}
+	}
+
+	internal bool Remove(string id)
+	{
+		if (!_blocks.Remove(id, out var block)) return false;
+		var batch = block.Batch;
+		UnindexConnections(block);
 		if (batch.Remove(block))
 		{
-			_batches.Remove((Chunk(block.Pose.Origin), batch.Definition.Path));
+			_batches.Remove((Chunk(block.BatchOrigin), batch.Definition.Path));
 			batch.GetParent().QueueFree();
 		}
 		return true;

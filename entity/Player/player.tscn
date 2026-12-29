@@ -14,6 +14,7 @@
 [ext_resource type="PackedScene" path="res://entity/Player/GameConsole.tscn" id="21_console"]
 [ext_resource type="Script" path="res://entity/components/StaminaComponent.cs" id="22_stamina"]
 [ext_resource type="Script" path="res://entity/Player/CameraArm.cs" id="23_arm"]
+[ext_resource type="PackedScene" path="res://entity/Player/DebugOverlay.tscn" id="24_debug"]
 
 [sub_resource type="SphereShape3D" id="CameraSphere"]
 radius = 0.25
@@ -29,6 +30,7 @@ InventoryUIScene = ExtResource("11_inventory_ui")
 BuildMenuScene = ExtResource("12_build_menu")
 PauseMenuScene = ExtResource("17_pause_menu")
 GameConsoleScene = ExtResource("21_console")
+DebugOverlayScene = ExtResource("24_debug")
 InteractButtonScene = ExtResource("18_interact_button")
 StartingMoney = 500
 playerInputComponent = NodePath("PlayerInputComponent")
