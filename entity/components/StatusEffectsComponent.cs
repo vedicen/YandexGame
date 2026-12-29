@@ -24,6 +24,8 @@ public partial class StatusEffectsComponent : Node
         entity.Health.Died += () => Clear();
     }
 
+    internal bool IsActive(string id) => _active.Exists(a => a.Effect.Id == id);
+
     public bool Apply(StatusEffect effect, double duration = 0)
     {
         if (!Multiplayer.IsServer() || _entity.Health.CurrentHealth <= 0 ||

@@ -404,20 +404,14 @@ public partial class NetworkManager
 	internal void BroadcastBlockHealth(string id, float health)
 	{
 		if (id.StartsWith("Dungeon_")) WorldSaveStore.ActiveWorld.DungeonDamage[id] = health;
-		SendBlockHealth(id, health);
+		foreach (long peer in _worldReadyPeers)
+			RpcId(peer, nameof(ReceiveBuildingHealth), id, health);
 	}
 
 	internal void UnloadDungeonBlock(string id)
 	{
-		if (Blocks.Remove(id)) SendBlockHealth(id, 0);
-	}
-
-	private void SendBlockHealth(string id, float health)
-	{
+		if (!Blocks.Remove(id)) return;
 		foreach (long peer in _worldReadyPeers)
-		{
-			if (health > 0) RpcId(peer, nameof(ReceiveBuildingHealth), id, health);
-			else RpcId(peer, nameof(ReceiveBuildingDestroyed), id);
-		}
+			RpcId(peer, nameof(ReceiveBuildingDestroyed), id);
 	}
 }

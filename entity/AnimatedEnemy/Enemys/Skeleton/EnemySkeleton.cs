@@ -106,13 +106,13 @@ public partial class EnemySkeleton : AnimatedEnemy
 			Inventory.Slots[inventorySlot]?.Item is not Weapon requestedWeapon)
 			return false;
 
-		bool equippedWeaponIsUsable = CanUseWeaponWithAvailableHands(EquippedWeapon);
+		bool equippedWeaponIsUsable = CanUseWeapon(EquippedWeapon);
 		Rarity bestRarity = equippedWeaponIsUsable ? EquippedWeapon.Rarity : (Rarity)(-1);
 		int bestSlot = -1;
 		for (int i = Inventory.FirstItemSlot; i < Inventory.ItemSlotEnd; i++)
 		{
 			if (Inventory.Slots[i]?.Item is not Weapon candidate ||
-				!CanUseWeaponWithAvailableHands(candidate) ||
+				!CanUseWeapon(candidate) ||
 				(equippedWeaponIsUsable && candidate.Rarity <= EquippedWeapon.Rarity) ||
 				candidate.Rarity <= bestRarity)
 				continue;
@@ -127,21 +127,6 @@ public partial class EnemySkeleton : AnimatedEnemy
 		// EnemyInventoryManager treats a successful equip request as permission to consume a pickup.
 		// Keep a weapon the skeleton cannot hold in its inventory instead of rejecting the pickup.
 		return !CanUseHandItem(requestedWeapon);
-	}
-
-	private bool CanUseWeaponWithAvailableHands(Weapon weapon)
-	{
-		if (weapon?.Model == null || !CanUseHandItem(weapon))
-			return false;
-
-		if (weapon is MeleeWeapon)
-			return Skills?.Contains(TaskData.Skills.MeleeCombat) == true;
-
-		if (weapon is RangedWeapon ranged)
-			return Skills?.Contains(TaskData.Skills.RangedCombat) == true &&
-				HasProjectileInInventory(ranged.RequiredProjectile);
-
-		return false;
 	}
 
 	private void NotifyHandAvailabilityChanged()

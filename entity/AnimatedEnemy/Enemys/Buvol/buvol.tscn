@@ -24,7 +24,6 @@ properties/1/replication_mode = 2
 script = ExtResource("1_buvol")
 DefaultMeleeWeapon = ExtResource("2_horns")
 Race = 5
-Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("4_idle")
 DeathAnimationScene = ExtResource("8_death")

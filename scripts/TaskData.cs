@@ -30,17 +30,7 @@ public partial class TaskData : Resource
         Beast
     }
 
-    public enum Skills
-    {
-        Construction,
-        MeleeCombat,
-        RangedCombat,
-        Lockpicking,
-        Gathering
-    }
-
     [Export] public TaskStates State = TaskStates.Required;
     [Export] public TaskTypes Type = TaskTypes.None;
     [Export] public Races RequiredRace = Races.None;
-    [Export] public Godot.Collections.Array<Skills> RequiredSkills = new();
 }

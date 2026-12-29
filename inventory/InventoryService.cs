@@ -173,6 +173,18 @@ public partial class InventoryService : Node
         return count;
     }
 
+    internal static bool TryUseConsumable(AnimatedEntity actor, int index)
+    {
+        var inventory = actor.Inventory;
+        if (!actor.Multiplayer.IsServer() || inventory == null || index < inventory.FirstItemSlot ||
+            index >= inventory.ItemSlotEnd || inventory.Slots[index] is not { Item: UsableItem item, ItemCount: > 0 } stack ||
+            !item.Use(actor)) return false;
+        if (--stack.ItemCount == 0) inventory.Slots[index] = null;
+        else stack.Collected = Math.Min(stack.Collected, stack.ItemCount);
+        inventory.NotifyChanged();
+        return true;
+    }
+
     internal static int CountItem(InventoryComponent inventory, Item item)
     {
         int count = 0;
@@ -889,10 +901,7 @@ public partial class InventoryService : Node
                 if (!inventory.Transfer(from, destination, to)) return;
                 break;
             case "use":
-                if (_tradeSessions.ContainsKey(peer) || inventory != player.Inventory || from < inventory.FirstItemSlot ||
-                    slot.Item is not UsableItem usable || !usable.Use(player)) return;
-                if (--slot.ItemCount == 0) inventory.Slots[from] = null;
-                inventory.NotifyChanged();
+                if (_tradeSessions.ContainsKey(peer) || inventory != player.Inventory || !TryUseConsumable(player, from)) return;
                 break;
             case "drop":
                 if (inventory != player.Inventory) return;

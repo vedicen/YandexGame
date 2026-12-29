@@ -46,9 +46,9 @@ public partial class EnemyInventoryManager : Node
 
         InventoryComponent inventory = _owner.Inventory;
         Weapon equipped = _owner.EquippedWeapon;
-        bool canEquip = CanUseWeapon(weapon);
+        bool canEquip = _owner.CanUseWeapon(weapon);
         bool shouldEquip = canEquip &&
-            (equipped == null || !CanUseWeapon(equipped) || weapon.Rarity > equipped.Rarity);
+            (equipped == null || !_owner.CanUseWeapon(equipped) || weapon.Rarity > equipped.Rarity);
 
         int freeSlot = FindFreeInventorySlot(inventory);
         if (shouldEquip && freeSlot >= 0)
@@ -95,21 +95,14 @@ public partial class EnemyInventoryManager : Node
             return;
 
         Weapon equipped = _owner.EquippedWeapon;
-        if (!HasCombatSkill())
-        {
-            if (equipped != null)
-                TryStowEquippedWeapon();
-            return;
-        }
-
-        bool equippedIsUsable = CanUseWeapon(equipped);
+        bool equippedIsUsable = _owner.CanUseWeapon(equipped);
         int bestSlot = -1;
         Rarity bestRarity = equippedIsUsable ? equipped.Rarity : (Rarity)(-1);
 
         for (int i = _owner.Inventory.FirstItemSlot; i < _owner.Inventory.ItemSlotEnd; i++)
         {
             if (_owner.Inventory.Slots[i]?.Item is not Weapon candidate ||
-                !CanUseWeapon(candidate) ||
+                !_owner.CanUseWeapon(candidate) ||
                 (equippedIsUsable && candidate.Rarity <= equipped.Rarity) ||
                 candidate.Rarity <= bestRarity)
                 continue;
@@ -127,36 +120,6 @@ public partial class EnemyInventoryManager : Node
 
         if (equipped != null && !equippedIsUsable)
             TryStowEquippedWeapon();
-    }
-
-    private bool CanUseWeapon(Weapon weapon)
-    {
-        if (weapon?.Model == null)
-            return false;
-
-        if (weapon is MeleeWeapon)
-            return HasSkill(TaskData.Skills.MeleeCombat);
-
-        if (weapon is RangedWeapon ranged)
-            return HasSkill(TaskData.Skills.RangedCombat) &&
-                _owner.HasProjectileInInventory(ranged.RequiredProjectile);
-
-        return false;
-    }
-
-    private bool HasCombatSkill() =>
-        HasSkill(TaskData.Skills.MeleeCombat) || HasSkill(TaskData.Skills.RangedCombat);
-
-    private bool HasSkill(TaskData.Skills skill)
-    {
-        if (_owner.Skills == null)
-            return false;
-
-        foreach (TaskData.Skills ownerSkill in _owner.Skills)
-            if (ownerSkill == skill)
-                return true;
-
-        return false;
     }
 
     private bool TryStowEquippedWeapon()

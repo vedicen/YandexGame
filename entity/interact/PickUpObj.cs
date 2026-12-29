@@ -14,16 +14,7 @@ public partial class PickUpObj : interact_obj
         Slot = Slot?.Copy();
 
         if (AIGatherable && Task == null)
-        {
-            Task = new TaskData
-            {
-                Type = TaskData.TaskTypes.Collect,
-                RequiredSkills = new Godot.Collections.Array<TaskData.Skills>
-                {
-                    TaskData.Skills.Gathering
-                }
-            };
-        }
+            Task = new TaskData { Type = TaskData.TaskTypes.Collect };
 
         if (Slot?.Item != null)
             interaction_name = Slot.Item.DisplayName;

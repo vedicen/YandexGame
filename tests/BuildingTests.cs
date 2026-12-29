@@ -29,6 +29,12 @@ public partial class BuildingTests : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			Check(batch.FromShape(4).Id == "Building_6" && batch.FromShape(7).Health == 38, "Compaction or deferred hit");
 			Check(batch.GetParent<MultiMeshInstance3D>().Multimesh.VisibleInstanceCount == 5, "Renderer count");
+			world.Blocks.SetHealth("Building_6", 38);
+			var debris = world.Blocks.GetChildren().OfType<CpuParticles3D>().OrderBy(p => p.GlobalPosition.X).ToArray();
+			Check(debris.Length == 2 && Mathf.IsEqualApprox(debris[0].GlobalPosition.X, 4) &&
+				Mathf.IsEqualApprox(debris[1].GlobalPosition.X, 16) && debris.All(p =>
+				((StandardMaterial3D)p.Mesh.SurfaceGetMaterial(0)).AlbedoTexture == GD.Load<Texture2D>("res://textures/granite.tres")),
+				"One burst per damaging hit, including destruction, but not repeated health updates");
 			Check(Ray(world, 4) == null && Ray(world, 16)?.Id == "Building_6", "Stale physics after removal");
 			var wall = GD.Load<PackedScene>("res://entity/buildings/StoneWall.tscn");
 			Check(world.SpawnBuilding(wall, new Vector3(-32.1f, 0, 0), 0), "Negative chunk");
@@ -72,6 +78,10 @@ public partial class BuildingTests : Node
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
 			Check(wooden.All(b => !world.Blocks.Contains(b.DisplayName)), "Axe did not destroy wooden blocks");
+			var chips = world.Blocks.GetChildren().OfType<CpuParticles3D>().ToArray();
+			Check(chips.Length == wooden.Length && chips.All(p =>
+				((StandardMaterial3D)p.Mesh.SurfaceGetMaterial(0)).AlbedoTexture == GD.Load<Texture2D>("res://textures/wood_chip.svg")),
+				"Wood chips must outlive the removed batches");
 			var pickup = GD.Load<PackedScene>("res://entity/interact/PickUp_obj.tscn").Instantiate<PickUpObj>();
 			var stone = GD.Load<Item>("res://inventory/items/stone.tres");
 			pickup.Slot = new Stack { Item = stone, ItemCount = 3 };

@@ -52,7 +52,6 @@ BowCrouchBodyPitchDegrees = 20.0
 ReplicatedBowState = "Idle"
 ReplicatedBowAimPitch = 0.0
 Race = 0
-Skills = null
 ModelScene = null
 IdleAnimationScene = ExtResource("3_osnle")
 DeathAnimationScene = ExtResource("7_m785b")

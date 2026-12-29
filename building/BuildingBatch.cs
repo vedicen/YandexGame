@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 internal sealed record BlockDefinition(string Path, Mesh Mesh, Material Material, Transform3D Visual,
 	Shape3D[] Shapes, Transform3D[] ShapePoses, Vector3[] Connections, float MaxHealth,
-	ToolType RequiredTool, Stack Drop);
+	ToolType RequiredTool, Stack Drop, Texture2D BreakParticleTexture);
 
 internal sealed class BuildingInstance(string id, BuildingBatch batch, Transform3D pose, float health)
 {

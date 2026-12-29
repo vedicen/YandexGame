@@ -9,9 +9,17 @@ func _run() -> void:
 	var world := preload("res://scenes/base_scene.tscn").instantiate()
 	root.add_child(world)
 	current_scene = world
+	var floor_body := StaticBody3D.new()
+	var collider := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(32, 1, 32)
+	collider.shape = box
+	floor_body.add_child(collider)
+	floor_body.position.y = -0.5
+	world.add_child(floor_body)
 	var actor = preload("res://entity/AnimatedEnemy/Enemys/Goblin/enemy_goblin.tscn").instantiate()
 	actor.ApplyGravity = false
-	actor.Skills.append(4) # Gathering
+	actor.position.y = 1
 	world.add_child(actor)
 	var ai = actor.get_node("EnemyAIComponent")
 	ai.set_physics_process(false)
@@ -23,10 +31,11 @@ func _run() -> void:
 	var stack = preload("res://inventory/Stack.cs").new()
 	stack.Item = preload("res://inventory/items/arrow.tres")
 	chest.get_node("InventoryComponent").Slots[0] = stack
-	# Wait for Jolt to populate the area, then test selection without movement.
-	for i in range(3):
+	# Wait for the navigation tiles and advance past the longest idle pause.
+	for i in 45:
 		await physics_frame
-	ai.RescanTargets()
+	ai._PhysicsProcess(13.0)
+	assert(actor.velocity.length() > 0, "An idle worker must start walking")
 	assert(near_pickup.GetTask() != null and far_pickup.GetTask() != null)
 	assert(chest.GetTask() != null, "Idle workers must not loot or collect without orders.")
 	var hostile = preload("res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn").instantiate()
@@ -36,7 +45,7 @@ func _run() -> void:
 	hostile.get_node("EnemyAIComponent").set_physics_process(false)
 	for i in range(3):
 		await physics_frame
-	ai.RescanTargets()
+	ai._PhysicsProcess(0.5)
 	assert(chest.GetTask() != null)
 	assert(actor.get_node("NavigationAgent3D").target_position.is_equal_approx(hostile.global_position))
 	world.queue_free()

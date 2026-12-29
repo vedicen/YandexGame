@@ -13,7 +13,6 @@ radius = 15.0
 
 [node name="AnimatedEnemy" unique_id=757652966 instance=ExtResource("0_entity")]
 script = ExtResource("1_script")
-Skills = Array[int]([])
 ModelScene = ExtResource("3_imrdp")
 dispawn = 2
 

@@ -9,6 +9,8 @@ public partial class EnemyAIComponent : Node
     private EnemyCombatAIComponent _combatAI;
     private AnimatedEntity _target;
     private double _rescanTimer;
+    private bool _wandering;
+    private double _idleTimer;
     internal WorkerPlanner Work { get; private set; }
 
     public override void _Ready()
@@ -16,6 +18,7 @@ public partial class EnemyAIComponent : Node
         _owner = GetParent<AnimatedEntity>();
         _navigationAgent = _owner.GetNodeOrNull<NavigationAgent3D>("NavigationAgent3D");
         _combatAI = _owner.GetNodeOrNull<EnemyCombatAIComponent>("EnemyCombatAIComponent");
+        ResetWander();
         if (_owner is AnimatedEnemy enemy)
         {
             Work = new WorkerPlanner(enemy, _navigationAgent);
@@ -41,6 +44,7 @@ public partial class EnemyAIComponent : Node
         if (_rescanTimer <= 0)
         {
             _rescanTimer = RescanInterval;
+            _combatAI?.TryRegenerate();
             RescanTargets();
         }
         if (_target != null)
@@ -53,8 +57,66 @@ public partial class EnemyAIComponent : Node
             EndCombat();
         }
         if (Work?.Busy == true && GetTree().CurrentScene is NetworkManager world)
+        {
+            if (_wandering) ResetWander();
             Work.Tick(world, delta);
-        else StopMoving();
+        }
+        else ProcessIdle(delta);
+    }
+
+    private void ResetWander()
+    {
+        _wandering = false;
+        _idleTimer = GD.RandRange(5.0, 12.0);
+    }
+
+    private void ProcessIdle(double delta)
+    {
+        if (_navigationAgent == null || _owner is NPC { IsTrading: true } ||
+            !string.IsNullOrEmpty(_owner.ReplicatedAttack))
+        {
+            if (_wandering) ResetWander();
+            StopMoving();
+            return;
+        }
+
+        _idleTimer -= delta;
+        if (!_wandering && _idleTimer <= 0)
+        {
+            _wandering = TryStartWalk();
+            // Abandon blocked routes even if the navigation mesh still shows a path.
+            _idleTimer = _wandering ? 15.0 : GD.RandRange(1.0, 2.0);
+        }
+        if (_wandering)
+        {
+            var direction = PathDirection(_navigationAgent, _owner.GlobalPosition, _navigationAgent.TargetPosition);
+            if (_idleTimer > 0 && !direction.IsZeroApprox() && _navigationAgent.IsTargetReachable())
+            {
+                direction = direction.Normalized();
+                _owner.Velocity = direction * (_owner.Attributes.MoveSpeed * 0.5f) + Vector3.Up * _owner.Velocity.Y;
+                _owner.FaceMoveDirection(direction);
+                _owner.PlayWalk();
+                return;
+            }
+            ResetWander();
+        }
+        StopMoving();
+    }
+
+    private bool TryStartWalk()
+    {
+        var map = _navigationAgent.GetNavigationMap();
+        if (!map.IsValid || NavigationServer3D.MapGetIterationId(map) == 0) return false;
+        var origin = _owner.GlobalPosition;
+        for (int attempt = 0; attempt < 4; attempt++)
+        {
+            var offset = Vector3.Forward.Rotated(Vector3.Up, GD.Randf() * Mathf.Tau) * (7f + GD.Randf() * 3f);
+            var goal = NavigationServer3D.MapGetClosestPoint(map, origin + offset);
+            if (goal.DistanceTo(origin + offset) > 2f) continue;
+            _navigationAgent.TargetPosition = goal - Vector3.Up * _navigationAgent.PathHeightOffset;
+            return true;
+        }
+        return false;
     }
 
     private static bool Alive(Entity actor) => IsInstanceValid(actor) && !actor.IsQueuedForDeletion() &&
@@ -100,6 +162,7 @@ public partial class EnemyAIComponent : Node
             _target = actor;
         }
         if (_target == null) return;
+        ResetWander();
         Work?.Pause();
         if (_navigationAgent != null) _navigationAgent.TargetPosition = _target.GlobalPosition;
     }

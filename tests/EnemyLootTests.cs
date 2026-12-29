@@ -20,6 +20,25 @@ public partial class EnemyLootTests : Node
             await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
             var bag = skeleton.Inventory;
             var potion = GD.Load<UsableItem>("res://inventory/items/regeneration_potion.tres");
+            var ai = skeleton.GetNode<EnemyAIComponent>("EnemyAIComponent");
+            var hp = skeleton.Health;
+            bag.Add(potion, 2);
+            hp.SetReplicatedHealth(hp.MaxHealth * 0.4f);
+            ai._PhysicsProcess(1);
+            Check(InventoryService.CountItem(bag, potion) == 2, "Drank above threshold");
+            hp.SetReplicatedHealth(hp.MaxHealth * 0.1f);
+            float wounded = hp.CurrentHealth;
+            ai._PhysicsProcess(1);
+            ai._PhysicsProcess(1);
+            Check(InventoryService.CountItem(bag, potion) == 1, "Must drink once while regeneration is active");
+            skeleton.StatusEffects._PhysicsProcess(5);
+            Check(hp.CurrentHealth == wounded + 25, "Regeneration should restore 5 HP per second");
+            hp.SetReplicatedHealth(hp.MaxHealth * 0.1f);
+            ai._PhysicsProcess(1);
+            Check(InventoryService.CountItem(bag, potion) == 0 && skeleton.StatusEffects.IsActive("regeneration"),
+                "Must be able to drink the last potion after expiry");
+            skeleton.StatusEffects.Clear();
+            hp.SetReplicatedHealth(hp.MaxHealth);
             Check(bag.DropOnDeath == InventoryDeathDropMode.LootTableAndCollected, "Enemy mode");
             var entries = bag.LootTable.Get("entries").AsGodotArray<Resource>();
             var bow = GD.Load<Item>("res://inventory/items/equips/bow.tres");
@@ -36,7 +55,9 @@ public partial class EnemyLootTests : Node
             Check(drops is > 1000 and < 1500, "Unexpected drop frequency");
 
             var arrows = GD.Load<WeaponProjectile>("res://inventory/items/arrow.tres");
+            Check(!skeleton.CanUseWeapon((Weapon)bow), "A bow requires ammunition");
             bag.Add(arrows, 3);
+            Check(skeleton.CanUseWeapon((Weapon)bow), "A skeleton with arrows must be able to use a bow");
             var chest = GD.Load<PackedScene>("res://entity/interact/chest.tscn").Instantiate<Chest>();
             world.AddChild(chest);
             chest.GlobalPosition = skeleton.GlobalPosition;
@@ -80,7 +101,7 @@ public partial class EnemyLootTests : Node
             player.Name = "1";
             world.GetNode("Players").AddChild(player);
             player.SetPhysicsProcess(false);
-            var hp = player.Health;
+            hp = player.Health;
             Check(!potion.Use(player), "No potion use at full health");
             hp.TakeDamage(40);
             Check(potion.Use(player), "Drink potion");

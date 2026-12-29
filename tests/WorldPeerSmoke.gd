@@ -631,6 +631,10 @@ func _check_island(world: Node, role: String) -> void:
 
 func _check_blocks(world: Node, role: String) -> void:
 	var system := world.get_node("BuildingSystem")
+	var bursts: Array[Vector3] = []
+	system.child_entered_tree.connect(func(node: Node):
+		if node is CPUParticles3D:
+			bursts.append(node.global_position))
 	var wall := preload("res://entity/buildings/StoneWall.tscn")
 	var point := Vector3(5, 120, 5)
 	var players := world.get_node("Players")
@@ -646,17 +650,17 @@ func _check_blocks(world: Node, role: String) -> void:
 		assert(players.get_child_count() == 2)
 		await create_timer(1).timeout
 		assert(world.SpawnBuilding(wall, point + Vector3.RIGHT * 4, 0))
-		var tool = preload("res://inventory/items/equips/axe.tres")
-		var axe = tool.HandItemScene.instantiate()
-		axe.position = point + Vector3.UP * 0.5
-		world.add_child(axe)
-		axe.ConfigureCombat(players.get_node("1"), tool)
-		for i in 7:
-			axe.BeginSwing()
+		var tool = preload("res://inventory/items/equips/pickaxe.tres")
+		var pickaxe = tool.HandItemScene.instantiate()
+		pickaxe.position = point + Vector3.UP * 0.5
+		world.add_child(pickaxe)
+		pickaxe.ConfigureCombat(players.get_node("1"), tool)
+		for i in 8:
+			pickaxe.BeginSwing()
 			await create_timer(tool.WindupTime + 0.08).timeout
-			axe.EndSwing()
+			pickaxe.EndSwing()
 			await create_timer(0.12).timeout
-		axe.queue_free()
+		pickaxe.queue_free()
 		world.RequestSaveWorld()
 		await create_timer(2).timeout
 	elif role == "client":
@@ -668,6 +672,9 @@ func _check_blocks(world: Node, role: String) -> void:
 		assert(system.get_child(0).multimesh.visible_instance_count == 2, "Live spawn")
 		while system.get_child(0).multimesh.visible_instance_count == 2 and Time.get_ticks_msec() < deadline:
 			await process_frame
+	if role != "reload":
+		assert(bursts.size() == 8 and bursts.all(func(p: Vector3): return is_equal_approx(p.x, point.x)))
+		await create_timer(0.8).timeout
 	assert(system.get_child_count() == 1)
 	var batch := system.get_child(0) as MultiMeshInstance3D
 	assert(batch.multimesh.visible_instance_count == 1)

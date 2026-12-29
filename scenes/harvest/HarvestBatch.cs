@@ -105,7 +105,7 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 		SetEnabled(index, original, standing);
 		ApplyVisuals(index, original, change.Stage, direction);
 		if (direction != Vector3.Zero)
-			Chips(ParticlePosition(original, change.Stage, direction));
+			BreakParticles.Emit(this, ParticlePosition(original, change.Stage, direction), _particleTexture);
 	}
 
 	protected virtual void ApplyVisuals(int index, Transform3D original, Stage stage, Vector3 direction) { }
@@ -115,19 +115,4 @@ public partial class HarvestBatch : PhysicalInstanceBatch, IHarvestBatch
 
 	internal virtual Vector3 DropPosition(int attempt, Vector3 away) =>
 		WorldPosition(attempt) - away * 0.9f + Vector3.Up * 0.25f;
-
-	private void Chips(Vector3 position)
-	{
-		var chips = new CpuParticles3D
-		{
-			Position = position, OneShot = true, Amount = 12, Lifetime = 0.5,
-			Direction = Vector3.Up, Spread = 85, InitialVelocityMin = 2, InitialVelocityMax = 4,
-			Explosiveness = 1, AngularVelocityMax = 720,
-			Mesh = new BoxMesh { Size = new Vector3(0.035f, 0.09f, 0.025f),
-				Material = new StandardMaterial3D { AlbedoTexture = _particleTexture } }
-		};
-		AddChild(chips);
-		chips.Finished += chips.QueueFree;
-		chips.Restart();
-	}
 }

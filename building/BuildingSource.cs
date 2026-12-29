@@ -12,4 +12,5 @@ public partial class BuildingSource : InstanceSource
 	[Export] public float MaxHealth { get; set; } = 50;
 	[Export] public ToolType RequiredTool { get; set; }
 	[Export] public Stack Drop { get; set; }
+	[Export] public Texture2D BreakParticleTexture { get; set; }
 }

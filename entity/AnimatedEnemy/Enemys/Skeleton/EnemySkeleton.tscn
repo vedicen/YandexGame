@@ -19,7 +19,6 @@ JawDetachChance = 0.0
 SkullDetachChance = 1.0
 SkeletonPartScene = ExtResource("6_part")
 Race = 4
-Skills = Array[int]([1])
 ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("3_model")
 

@@ -58,6 +58,7 @@ const REGION_WORKER_COUNT := 3
 
 var _surface: ContinentalMap
 var _ocean := OceanManager.new()
+var _foam_regions: Array[Vector2i] = []
 
 var terrain: Terrain3D
 # Only map addresses are local. Clipmap vertices, scene nodes and saves stay in world space.
@@ -95,6 +96,7 @@ func _process(delta: float) -> void:
 	if terrain == null or not is_instance_valid(_collision_target):
 		return
 
+	_update_water_contacts()
 	_stream_check_elapsed += delta
 	if _stream_check_elapsed < STREAM_CHECK_INTERVAL:
 		return
@@ -105,6 +107,55 @@ func _process(delta: float) -> void:
 	var center := _get_target_region_location()
 	_center_window(center)
 	_stream_around(center)
+
+
+# Only the part of an upright body capsule cut by sea level displaces water.
+func _update_water_contacts() -> void:
+	var center := _collision_target.global_position
+	var contacts := PackedVector4Array()
+	for body: Node3D in get_tree().get_nodes_in_group(&"animated_entities"):
+		if not body.is_visible_in_tree() or body.global_position.distance_squared_to(center) > 64.0*64.0:
+			continue
+		var collider := body.get_node_or_null(^"CollisionShape3D") as CollisionShape3D
+		if not collider or collider.disabled or not collider.shape is CapsuleShape3D:
+			continue
+		var capsule := collider.shape as CapsuleShape3D
+		var pos := collider.global_position
+		var scale_y := collider.global_basis.y.length()
+		var offset := absf(pos.y-sea_level) / maxf(scale_y, 0.001)
+		if offset >= capsule.height*0.5:
+			continue
+		var cap := maxf(0.0, offset - capsule.height*0.5 + capsule.radius)
+		var radius := sqrt(maxf(0.0, capsule.radius*capsule.radius-cap*cap)) * collider.global_basis.x.length()
+		if radius > 0.01:
+			contacts.append(Vector4(pos.x, pos.z, radius, radius))
+		if contacts.size() == 16:
+			break
+
+	var count := contacts.size()
+	if count == 0 and _foam_regions.is_empty():
+		return
+	var active: Array[Vector2i] = []
+	if count > 0:
+		contacts.resize(16)
+		# Send the same footprints to both sides of any nearby tile boundary.
+		for x in [-68.0, 68.0]:
+			for z in [-68.0, 68.0]:
+				var region := terrain.data.get_region_location(center + Vector3(x, 0, z))
+				if not active.has(region):
+					active.append(region)
+	for region in _foam_regions:
+		if not active.has(region) and _biome_nodes.has(region):
+			var old := _biome_nodes[region].get_node_or_null(^"Ocean") as MultiMeshInstance3D
+			if old:
+				old.material_override.set_shader_parameter("footprint_count", 0)
+	for region in active:
+		if _biome_nodes.has(region):
+			var ocean := _biome_nodes[region].get_node_or_null(^"Ocean") as MultiMeshInstance3D
+			if ocean:
+				ocean.material_override.set_shader_parameter("footprints", contacts)
+				ocean.material_override.set_shader_parameter("footprint_count", count)
+	_foam_regions = active
 
 
 # The server needs trunk colliders around remote players even beyond its camera.

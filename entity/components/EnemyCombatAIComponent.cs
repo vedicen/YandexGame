@@ -42,6 +42,8 @@ public partial class EnemyCombatAIComponent : Node
     [Export] public float BowMinRange { get; set; } = 10.0f;
     [Export] public float BowMaxRange { get; set; } = 20.0f;
     [Export] public double AttackCooldown { get; set; } = 1.0;
+    [Export(PropertyHint.Range, "0,100,1,suffix:%")]
+    public float PotionHealthThreshold { get; set; } = 30f;
 
     private AnimatedEntity _owner;
     private AggressionMode _aggression;
@@ -122,16 +124,14 @@ public partial class EnemyCombatAIComponent : Node
         Vector3 horizontalOffset = new(offset.X, 0.0f, offset.Z);
         Weapon weapon = _owner.ActiveWeapon;
 
-        if (weapon is RangedWeapon bow &&
-            HasSkill(TaskData.Skills.RangedCombat) &&
-            bow.HasValidConfiguration)
+        if (weapon is RangedWeapon bow && bow.HasValidConfiguration)
         {
             ProcessRangedCombat(target, bow, horizontalOffset, delta);
             return;
         }
 
         CancelBowCharge();
-        if (weapon is MeleeWeapon && HasSkill(TaskData.Skills.MeleeCombat))
+        if (weapon is MeleeWeapon)
         {
             ProcessMeleeCombat(target, horizontalOffset);
             return;
@@ -371,6 +371,18 @@ public partial class EnemyCombatAIComponent : Node
         _owner.BroadcastBowAnimationState("Idle");
     }
 
-    private bool HasSkill(TaskData.Skills skill) =>
-        _owner.Skills?.Contains(skill) == true;
+    internal void TryRegenerate()
+    {
+        if (_owner.Health is not { CurrentHealth: > 0 } hp ||
+            hp.CurrentHealth > hp.MaxHealth * PotionHealthThreshold / 100f ||
+            _owner.Inventory is not { } bag || _owner.StatusEffects.IsActive("regeneration")) return;
+
+        for (int i = bag.FirstItemSlot; i < bag.ItemSlotEnd; i++)
+        {
+            if (bag.Slots[i]?.Item is not UsableItem { Effect.Id: "regeneration" }) continue;
+            if (!InventoryService.TryUseConsumable(_owner, i)) continue;
+            InventoryService.Instance?.Publish();
+            return;
+        }
+    }
 }

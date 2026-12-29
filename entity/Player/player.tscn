@@ -41,7 +41,6 @@ MinPitch = -80.0
 MaxPitch = 60.0
 DeathScreenScene = ExtResource("20_death")
 Race = 4
-Skills = Array[int]([])
 ModelScene = ExtResource("8_a2od4")
 IdleAnimationScene = ExtResource("5_vuud8")
 

@@ -30,7 +30,8 @@ public partial class BuildingSystem : Node3D
 				}
 				definition = new(path, source.Mesh, source.MaterialOverride, source.Transform,
 					source.Shapes, source.ShapePoses.ToArray(), source.Connections, source.MaxHealth,
-					source.RequiredTool, source.Drop);
+					source.RequiredTool, source.Drop, source.BreakParticleTexture ?? GD.Load<Texture2D>(
+						source.RequiredTool == ToolType.Pickaxe ? "res://textures/granite.tres" : "res://textures/wood_chip.svg"));
 				_definitions.Add(path, definition);
 			}
 			finally { source.Free(); }
@@ -108,12 +109,11 @@ public partial class BuildingSystem : Node3D
 	{
 		if (!IsInsideTree() || !Multiplayer.IsServer() || amount <= 0 ||
 			!_blocks.TryGetValue(block.Id, out var current) || current != block) return;
-		block.Health = Mathf.Max(0, block.Health - amount);
+		SetHealth(block.Id, Mathf.Max(0, block.Health - amount));
 		var world = GetParent<NetworkManager>();
 		if (block.Health == 0)
 		{
 			var drop = block.Batch.Definition.Drop;
-			Remove(block.Id);
 			if (drop?.Item != null)
 				world.DropResource(drop.Item, drop.ItemCount, block.Pose.Origin + Vector3.Up * 0.25f);
 		}
@@ -123,7 +123,16 @@ public partial class BuildingSystem : Node3D
 	internal bool SetHealth(string id, float health)
 	{
 		if (!_blocks.TryGetValue(id, out var block)) return false;
+		bool damaged = health < block.Health;
 		block.Health = health;
+		if (damaged)
+		{
+			// The batch itself disappears when its last block breaks.
+			var definition = block.Batch.Definition;
+			var center = block.Pose * definition.Visual * definition.Mesh.GetAabb().GetCenter();
+			BreakParticles.Emit(this, ToLocal(center), definition.BreakParticleTexture);
+		}
+		if (health <= 0) Remove(id);
 		return true;
 	}
 
