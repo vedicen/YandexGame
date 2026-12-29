@@ -2,6 +2,48 @@ extends SceneTree
 
 # Launch with -- host or -- client in separate temporary XDG_DATA_HOME directories.
 # Start the client after HOST READY. Requires the project's default port to be free.
+func _check_orders(world, host: bool) -> void:
+	var players: Node = world.PlayersContainer
+	var enemies: Node = world.EnemiesContainer
+	if host:
+		await create_timer(0.6).timeout
+		var point: Vector3 = players.get_node("1").global_position + Vector3.RIGHT * 4
+		assert(world.SpawnOwnedBuilding(preload("res://entity/interact/chest.tscn"), point, 0.0, 4))
+		print("HOST READY")
+	var deadline := Time.get_ticks_msec() + 45000
+	while players.get_child_count() < 2:
+		assert(Time.get_ticks_msec() < deadline)
+		await process_frame
+	if host:
+		var guest: Node3D
+		for p: Node3D in players.get_children():
+			if p.name != &"1":
+				guest = p
+		await create_timer(0.5).timeout
+		var point := guest.global_position + Vector3.RIGHT * 1.8
+		var manager := world.get_node("EntitySpawnerManager") as Node
+		assert(manager.SpawnMob(preload("res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn"), point - Vector3.UP))
+		while get_nodes_in_group("active_workers").is_empty():
+			assert(Time.get_ticks_msec() < deadline)
+			await process_frame
+		await create_timer(1.0).timeout
+	else:
+		var guest := players.get_node(str(world.multiplayer.get_unique_id())) as Node3D
+		var target: Node3D
+		while not target:
+			assert(Time.get_ticks_msec() < deadline)
+			for mob: Node3D in enemies.get_children():
+				if mob.Race == guest.Race and mob.global_position.distance_to(guest.global_position) < 3:
+					target = mob
+			await process_frame
+		assert(world.get_node("Buildings/Building_1").OwnerRace == 4)
+		world.Order(target, 1)
+		await create_timer(0.5).timeout
+		assert(guest.get_node("UI").get_children().any(func(n): return n is Label and n.text.contains("50")))
+	print("ORDERS OK: ", "host" if host else "client")
+	quit()
+
+
 func _initialize() -> void:
 	_run.call_deferred()
 
@@ -52,6 +94,9 @@ func _run() -> void:
 		enemies.child_entered_tree.connect(func(mob): mob.DeathDissolveDuration = 0.1)
 		world.get_node("EnemySpawner").despawned.connect(func(mob): despawned.append(mob.name))
 	await generator.terrain_generated
+	if OS.get_environment("YG_TEST_ORDERS") == "1":
+		await _check_orders(world, host)
+		return
 	if OS.get_environment("YG_TEST_ISLAND") == "1":
 		await _check_island(world, args[0])
 		return

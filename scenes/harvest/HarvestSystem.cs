@@ -24,6 +24,30 @@ public partial class HarvestSystem : Node
     internal double Elapsed => _elapsed;
     internal List<Change> Capture() => new(_changes.Values);
 
+    internal (Node3D Source, int Attempt, Vector3 Point) Nearest(Item item, Vector3 origin,
+        Func<Node, int, bool> available)
+    {
+        float best = float.PositiveInfinity;
+        (Node3D, int, Vector3) result = default;
+        foreach (var batch in _loaded.Values)
+        {
+            var pickup = batch as PickupHarvestBatch;
+            var resource = batch as HarvestBatch;
+            if ((pickup?.Drop ?? resource?.Drop) != item || batch is not Node3D node || node.IsQueuedForDeletion()) continue;
+            var bounds = batch.WorldBounds;
+            if (origin.DistanceSquaredTo(origin.Clamp(bounds.Position, bounds.End)) >= best) continue;
+            foreach (int attempt in pickup?.Attempts ?? resource.Attempts)
+            {
+                var point = pickup?.WorldPosition(attempt) ?? resource.WorldPosition(attempt);
+                float distance = origin.DistanceSquaredTo(point);
+                if (distance >= best || !IsStanding(batch.Key, attempt) || !available(node, attempt)) continue;
+                best = distance;
+                result = (node, attempt, point);
+            }
+        }
+        return result;
+    }
+
     internal void Register(IHarvestBatch batch)
     {
         _loaded[batch.Key] = batch;
@@ -92,6 +116,14 @@ public partial class HarvestSystem : Node
         var player = world.PlayersContainer.GetNodeOrNull<Player>(peer.ToString());
         if (player == null || player.AwaitingRespawn || string.IsNullOrEmpty(key) ||
             _loaded.GetValueOrDefault(key) is not PickupHarvestBatch batch ||
+            !batch.CanCollect(attempt, player.GlobalPosition)) return;
+        CollectFor(player, batch, attempt);
+    }
+
+    internal void CollectFor(AnimatedEntity player, PickupHarvestBatch batch, int attempt)
+    {
+        string key = batch.Key;
+        if (!Multiplayer.IsServer() || _loaded.GetValueOrDefault(key) != batch ||
             !batch.CanCollect(attempt, player.GlobalPosition)) return;
         int count = GD.RandRange(batch.MinDrop, batch.MaxDrop);
         if (!player.Inventory.CanAdd(batch.Drop, count)) return;

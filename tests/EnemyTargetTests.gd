@@ -26,17 +26,9 @@ func _run() -> void:
 	# Wait for Jolt to populate the area, then test selection without movement.
 	for i in range(3):
 		await physics_frame
-	ai.ReleaseActiveTask(false)
-	ai.CollectPriority = 30
 	ai.RescanTargets()
-	assert(near_pickup.GetTask() == null and far_pickup.GetTask() != null)
-	assert(chest.GetTask() != null, "A lower priority task must not win.")
-	ai.LootPriority = 30
-	ai.RescanTargets()
-	assert(near_pickup.GetTask() == null, "Equal priority must not interrupt active work.")
-	ai.LootPriority = 31
-	ai.RescanTargets()
-	assert(chest.GetTask() == null and near_pickup.GetTask() != null)
+	assert(near_pickup.GetTask() != null and far_pickup.GetTask() != null)
+	assert(chest.GetTask() != null, "Idle workers must not loot or collect without orders.")
 	var hostile = preload("res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn").instantiate()
 	hostile.position.z = 8
 	hostile.ApplyGravity = false
@@ -45,7 +37,7 @@ func _run() -> void:
 	for i in range(3):
 		await physics_frame
 	ai.RescanTargets()
-	assert(chest.GetTask() != null, "A hostile must interrupt looting and release the chest.")
+	assert(chest.GetTask() != null)
 	assert(actor.get_node("NavigationAgent3D").target_position.is_equal_approx(hostile.global_position))
 	world.queue_free()
 	await process_frame

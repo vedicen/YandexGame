@@ -19,12 +19,19 @@ public partial class ChestSaveTests : Node
             Check(world.SpawnBuilding(chest, Vector3.Zero, 0), "First chest");
             Check(world.SpawnBuilding(chest, Vector3.Right * 4, 0), "Second chest");
             var treasure = GD.Load<PackedScene>("res://entity/interact/TreasureChest.tscn");
-            Check(world.SpawnBuilding(treasure, Vector3.Right * 8, 0), "Treasure spawn");
+            Check(world.SpawnOwnedBuilding(treasure, Vector3.Right * 8, 0, TaskData.Races.Elf), "Treasure spawn");
             var bag = world.GetNode<TreasureChest>("Buildings/Building_3").Inventory;
             Check(bag.Slots[0]?.ItemCount >= 3, "Missing first-spawn loot");
             bag.Slots.Fill(null);
             bag.NotifyChanged();
             var camp = GD.Load<CampData>("res://scenes/world gen/dungeon/Camp.tres");
+            var worker = GD.Load<PackedScene>("res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn")
+                .Instantiate<AnimatedEnemy>();
+            world.EnemiesContainer.AddChild(worker);
+            worker.GetNode<EnemyAIComponent>("EnemyAIComponent").Work.Restore([
+                new("res://entity/ai/BuildHouse.tres", 12, 4, -7, 5, null, null),
+                new("res://entity/ai/DeliverWood.tres", 12, 4, -7, 21, "Building_3", null)
+            ]);
             var state = new DungeonState { Built = true };
             WorldSaveStore.ActiveWorld.Dungeons["Dungeon_1_2"] = state;
             Check(state.CanSpawn(camp, 0, 0, true), "First visit");
@@ -53,6 +60,10 @@ public partial class ChestSaveTests : Node
                 WorldSaveStore.RestoreWorld(world);
                 await ToSignal(GetTree(), SceneTree.SignalName.ProcessFrame);
                 var restored = world.GetNode<TreasureChest>("Buildings/Building_3");
+                Check(restored.OwnerRace == TaskData.Races.Elf, "Treasure ownership lost");
+                var orders = world.EnemiesContainer.GetChild(0).GetNode<EnemyAIComponent>("EnemyAIComponent").Work.Capture();
+                Check(orders.Count == 2 && orders[0].Progress == 5 && orders[0].Z == -7 &&
+                    orders[1].Progress == 21 && orders[1].Destination == "Building_3", "Worker progress lost");
                 Check(restored.Initialized && restored.Inventory.Slots[0] == null, "Treasure refilled");
                 var saved = WorldSaveStore.ActiveWorld.Dungeons["Dungeon_1_2"];
                 Check(!saved.CanSpawn(camp, 4, 322, true) && saved.CanSpawn(camp, 4, 323, true),

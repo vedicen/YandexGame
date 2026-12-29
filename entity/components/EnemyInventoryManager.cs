@@ -86,10 +86,12 @@ public partial class EnemyInventoryManager : Node
         Callable.From(ReevaluateEquipment).CallDeferred();
     }
 
-    private void ReevaluateEquipment()
+    internal void ReevaluateEquipment()
     {
         _reevaluationQueued = false;
         if (!_initialized || !GodotObject.IsInstanceValid(_owner) || _owner.IsQueuedForDeletion())
+            return;
+        if (_owner.GetNodeOrNull<EnemyAIComponent>("EnemyAIComponent")?.Work?.UsingTool == true)
             return;
 
         Weapon equipped = _owner.EquippedWeapon;

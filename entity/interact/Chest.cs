@@ -3,6 +3,7 @@ using System.Collections.Generic;
 
 public partial class Chest : interact_obj
 {
+    [Export] public TaskData.Races OwnerRace { get; set; }
     [Export] public bool DeadLoot { get; set; }
     [Export] public float DeadLootLifetime { get; set; } = 60.0f;
 

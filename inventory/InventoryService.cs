@@ -122,10 +122,19 @@ public partial class InventoryService : Node
             return;
         }
 
+        TryBuild(player, recipe, position, rotationY);
+    }
+
+    internal bool TryBuild(AnimatedEntity player, Blueprint recipe, Vector3 position, float rotationY)
+    {
+        if (!IsServer || player.EquippedHandItem is not Hammer hammer ||
+            !hammer.Blueprints.Contains(recipe) ||
+            player.GlobalPosition.DistanceTo(position) > (player is Player ? 6f : 2.6f))
+            return false;
         var requiredItems = new Dictionary<Item, int>();
         foreach (Stack cost in recipe.Costs)
         {
-            if (cost?.Item == null || cost.ItemCount <= 0) return;
+            if (cost?.Item == null || cost.ItemCount <= 0) return false;
             Item existingItem = requiredItems.Keys.FirstOrDefault(item => SameItem(item, cost.Item));
             requiredItems[existingItem ?? cost.Item] =
                 requiredItems.GetValueOrDefault(existingItem ?? cost.Item) + cost.ItemCount;
@@ -133,14 +142,14 @@ public partial class InventoryService : Node
         if (requiredItems.Any(pair => CountItem(player.Inventory, pair.Key) < pair.Value))
         {
             GameLogger.Warning("InventoryService", "[BuildDebug][Service] Build request rejected: player lacks required materials.");
-            return;
+            return false;
         }
 
         NetworkManager manager = GetParent() as NetworkManager;
-        if (manager == null || !manager.SpawnBuilding(recipe.BuildingScene, position, rotationY))
+        if (manager == null || !manager.SpawnOwnedBuilding(recipe.BuildingScene, position, rotationY, player.Race))
         {
             GameLogger.Error("InventoryService", $"[BuildDebug][Service] Failed to spawn '{recipe.DisplayName}'; manager={manager != null}.");
-            return;
+            return false;
         }
 
         foreach (var cost in requiredItems)
@@ -148,6 +157,20 @@ public partial class InventoryService : Node
         player.Inventory.NotifyChanged();
         Publish();
         GameLogger.Info("InventoryService", $"[BuildDebug][Service] built '{recipe.DisplayName}' and spent materials; inventory published.");
+        return true;
+    }
+
+    internal int MoveGoods(InventoryComponent from, InventoryComponent to, Item item, int requested)
+    {
+        if (!IsServer || from == to || requested <= 0) return 0;
+        int count = Math.Min(CountItem(from, item), requested);
+        if (count == 0) return 0;
+        count -= to.Add(item, count);
+        if (count == 0) return 0;
+        RemoveItems(from, item, count);
+        from.NotifyChanged();
+        Publish();
+        return count;
     }
 
     internal static int CountItem(InventoryComponent inventory, Item item)

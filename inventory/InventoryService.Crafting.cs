@@ -130,9 +130,15 @@ public partial class InventoryService
         }
         var inventory = player.Inventory;
         if (!_recipes.TryGetValue(path, out var recipe) || !recipe.AvailableAt(station)) return;
+        ExecuteCraft(inventory, recipe, amount, station, collect);
+    }
+
+    internal void ExecuteCraft(InventoryComponent inventory, Recipe recipe, int amount, CraftStation station, bool collect)
+    {
+        if (!IsServer || !recipe.AvailableAt(station)) return;
         if (collect)
         {
-            if (station is not Furnace oven || oven.Available <= 0 || oven.State.Recipe != path) return;
+            if (station is not Furnace oven || oven.Available <= 0 || oven.State.Recipe != recipe.ResourcePath) return;
             int output = oven.Available * recipe.ResultCount;
             if (!inventory.CanAdd(recipe.Result, output)) return;
             oven.CollectReady();

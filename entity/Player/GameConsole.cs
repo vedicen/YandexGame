@@ -52,6 +52,7 @@ public partial class GameConsole : CanvasLayer
 		RegisterCommand("tp", "USAGE_TP", HandleTeleport);
 		RegisterCommand("noclip", "HELP_NOCLIP", HandleNoClip, "on", "off");
 		RegisterCommand("give", "USAGE_GIVE", HandleGive, new List<string>(NetworkManager.GiveItems.Keys).ToArray());
+		RegisterCommand("skeleton", "skeleton [ready]", HandleSkeleton, "ready");
 		_locators["cave"] = origin => _manager?.GetNodeOrNull<CaveManager>("CaveManager")?.NearestEntrance(origin);
 		_locators["camp"] = origin => _manager?.GetNodeOrNull<DungeonManager>("DungeonManager")?.NearestCamp(origin);
 		RegisterCommand("locate", "USAGE_LOCATE", HandleLocate, new List<string>(_locators.Keys).ToArray());
@@ -221,6 +222,29 @@ public partial class GameConsole : CanvasLayer
 		try { entry.Handler(args); }
 		catch (Exception exception) { Write(L10n.Format("COMMAND_ERROR", exception.Message)); }
 		_input.GrabFocus();
+	}
+
+	private void HandleSkeleton(string[] args)
+	{
+		if (_manager == null || !Multiplayer.IsServer()) { Write("Только для хоста"); return; }
+		if (args is not ([] or ["ready"])) { Write("skeleton [ready]"); return; }
+		var point = _player.GlobalPosition - _player.GlobalBasis.Z * 2;
+		point.Y = _manager.TerrainGenerator.Call("get_mob_floor", point).AsSingle() + 0.1f;
+		var scene = GD.Load<PackedScene>("res://entity/AnimatedEnemy/Enemys/Skeleton/EnemySkeleton.tscn");
+		var spawner = _manager.GetNode<EntitySpawnerManager>("EntitySpawnerManager");
+		if (!point.IsFinite() || spawner.CreateMob(scene, point) is not EnemySkeleton skeleton)
+		{
+			Write("Нет места для скелета");
+			return;
+		}
+		if (args is ["ready"])
+		{
+			// Enough for the 18-piece hut plus the pocket hammer recipe.
+			skeleton.Inventory.Add(GD.Load<Item>("res://inventory/items/wood.tres"), 21);
+			skeleton.Inventory.Add(GD.Load<Item>("res://inventory/items/stick.tres"), 2);
+			InventoryService.Instance.Publish();
+		}
+		Write("Скелет рядом. Нажмите E, выберите поручение колёсиком и подтвердите E.");
 	}
 
 	private void HandleGive(string[] args)

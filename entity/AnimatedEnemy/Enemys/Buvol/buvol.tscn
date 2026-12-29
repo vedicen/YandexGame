@@ -35,10 +35,6 @@ BlendDuration = 1.0
 DeathSinkDepth = 2.0
 
 [node name="EnemyAIComponent" parent="." index="1" unique_id=1704726324]
-KillPriority = null
-CollectPriority = null
-LootPriority = null
-RepairPriority = null
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
 EquippedWeapon = null

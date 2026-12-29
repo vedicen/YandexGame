@@ -228,7 +228,10 @@ public partial class NetworkManager
 		if (pickup != null) pickup.QueueFree();
 	}
 
-	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY, TaskData.Races race = TaskData.Races.None)
+	public bool SpawnBuilding(PackedScene scene, Vector3 position, float rotationY) =>
+		SpawnOwnedBuilding(scene, position, rotationY, TaskData.Races.None);
+
+	internal bool SpawnOwnedBuilding(PackedScene scene, Vector3 position, float rotationY, TaskData.Races race)
 	{
 		if (!Multiplayer.IsServer() || scene == null || BuildingsContainer == null ||
 			string.IsNullOrEmpty(scene.ResourcePath) || !position.IsFinite() || !float.IsFinite(rotationY))
@@ -313,13 +316,13 @@ public partial class NetworkManager
 		}
 
 		building.Name = buildingId;
-		if (building is Chest chest) chest.OwnerRace = race;
-		if (building is TreasureChest treasure)
+		if (building is Chest chest)
 		{
-			treasure.Initialized = restoring;
+			chest.OwnerRace = race;
+			if (chest is TreasureChest treasure) treasure.Initialized = restoring;
 			// Static chests arrive with the building snapshot, after the peer is ready.
 			// The inherited loot spawner synchronizer would send positions before that.
-			treasure.GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer")?.Free();
+			chest.GetNodeOrNull<MultiplayerSynchronizer>("MultiplayerSynchronizer")?.Free();
 		}
 		BuildingsContainer.AddChild(building, true);
 		building.GlobalPosition = position;

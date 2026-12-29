@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="WorkOrder" format=3]
+
+[ext_resource type="Script" path="res://entity/ai/WorkOrder.cs" id="order"]
+[ext_resource type="Resource" path="res://inventory/items/equips/hammer.tres" id="hammer"]
+[ext_resource type="PackedScene" path="res://entity/buildings/SmallHouse.tscn" id="house"]
+[ext_resource type="Script" path="res://inventory/Blueprint.cs" id="blueprint"]
+[ext_resource type="Resource" path="res://building/blueprints/WoodenPlatform.tres" id="floor"]
+[ext_resource type="Resource" path="res://building/blueprints/WoodenStairs.tres" id="stairs"]
+[ext_resource type="Resource" path="res://building/blueprints/WoodenWall.tres" id="wall"]
+[ext_resource type="Resource" path="res://building/blueprints/WoodenWindow.tres" id="window"]
+
+[resource]
+script = ExtResource("order")
+Priority = 3
+Hammer = ExtResource("hammer")
+Layout = ExtResource("house")
+Parts = Array[ExtResource("blueprint")]([ExtResource("floor"), ExtResource("stairs"), ExtResource("wall"), ExtResource("window")])

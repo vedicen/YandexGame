@@ -10,15 +10,6 @@ TradeItemPaths = Array[String](["res://inventory/items/equips/iron_sword.tres", 
 ModelScene = ExtResource("3_24tug")
 IdleAnimationScene = ExtResource("3_24tug")
 
-[node name="EnemyAIComponent" parent="." index="1" unique_id=1704726324]
-CollectionRange = null
-PickupRetryDelayMs = null
-RescanInterval = null
-KillPriority = null
-CollectPriority = null
-LootPriority = null
-RepairPriority = null
-
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
 DropOnDeath = 0
 VisualHandItemPosition = null

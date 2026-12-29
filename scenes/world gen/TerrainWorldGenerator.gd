@@ -119,6 +119,8 @@ func _refresh_peer_regions() -> void:
 		return
 	# Workers keep only the terrain pages they actually cross, even in solo play.
 	for worker: Node3D in get_tree().get_nodes_in_group(&"active_workers"):
+		if worker.has_meta(&"work_destination"):
+			_peer_regions[terrain.data.get_region_location(worker.get_meta(&"work_destination"))] = true
 		for corner: Vector3 in [Vector3(-16, 0, -16), Vector3(16, 0, -16), Vector3(-16, 0, 16), Vector3(16, 0, 16)]:
 			_peer_regions[terrain.data.get_region_location(worker.global_position + corner)] = true
 	if multiplayer.get_peers().is_empty():
@@ -1253,6 +1255,36 @@ func dungeon_biome(x: int, z: int) -> int:
 	if index >= 0 and index < biome_resources.size() and biome_resources[index] != null:
 		return biome_resources[index].biome
 	return TerrainBiome.Biome.NONE
+
+
+var _work_biomes: Dictionary[Resource, int] = {}
+
+
+func work_biomes(item: Resource) -> int:
+	if _work_biomes.is_empty():
+		for biome: TerrainBiome in biome_resources:
+			if not biome:
+				continue
+			for rule: BiomeStructureRes in biome.generated_structures:
+				if not rule or not rule.structure or rule.density <= 0:
+					continue
+				var template := rule.structure.instantiate()
+				if is_instance_of(template, PickupTemplate) or is_instance_of(template, HarvestTemplate):
+					var drop: Resource = template.get("Drop")
+					if drop:
+						_work_biomes[drop] = _work_biomes.get(drop, 0) | biome.biome
+				template.free()
+	return _work_biomes.get(item, 0)
+
+
+func work_frontier(point: Vector3, mask: int) -> bool:
+	if _biome_nodes.has(terrain.data.get_region_location(point)):
+		return false
+	var x := roundi(point.x)
+	var z := roundi(point.z)
+	var index: int = _biomes.BiomeAt(x, z, _surface.ZoneAt(x, z))
+	return index >= 0 and index < biome_resources.size() and biome_resources[index] != null and \
+			(biome_resources[index].biome & mask) != 0
 
 
 func get_spawn_surface(point: Vector3) -> Vector2:

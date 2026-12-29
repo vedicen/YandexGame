@@ -62,6 +62,7 @@ public static class WorldSaveStore
 
     public sealed class EntityData
     {
+        public List<WorkData> Orders { get; set; }
         public string Path { get; set; } = "";
         public string ScenePath { get; set; } = "";
         public string ParentPath { get; set; } = "";
@@ -74,6 +75,8 @@ public static class WorldSaveStore
         public float RotZ { get; set; }
         public float Health { get; set; } = -1;
     }
+
+    public sealed record WorkData(string Order, float X, float Y, float Z, int Progress, string Destination, string Furnace);
 
     public sealed class InventoryData
     {
@@ -674,6 +677,8 @@ public static class WorldSaveStore
 
             entity.GlobalPosition = new Vector3(savedEntity.X, savedEntity.Y, savedEntity.Z);
             entity.GlobalRotation = new Vector3(savedEntity.RotX, savedEntity.RotY, savedEntity.RotZ);
+            if (savedEntity.Orders != null)
+                entity.GetNodeOrNull<EnemyAIComponent>("EnemyAIComponent")?.Work?.Restore(savedEntity.Orders);
             if (savedEntity.Health >= 0)
                 entity.State()?.Health?.SetReplicatedHealth(savedEntity.Health);
         }
@@ -744,6 +749,7 @@ public static class WorldSaveStore
             {
                 Path = worldRoot.GetPathTo(entity).ToString(),
                 ScenePath = entity.SceneFilePath,
+                Orders = entity.GetNodeOrNull<EnemyAIComponent>("EnemyAIComponent")?.Work?.Capture(),
                 ParentPath = worldRoot.GetPathTo(entity.GetParent()).ToString(),
                 NodeName = entity.Name,
                 X = position.X,

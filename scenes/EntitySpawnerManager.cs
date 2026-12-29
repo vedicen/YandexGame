@@ -233,24 +233,26 @@ public partial class EntitySpawnerManager : Node
         return true;
     }
 
-    internal bool SpawnMob(PackedScene scene, Vector3 point)
+    internal bool SpawnMob(PackedScene scene, Vector3 point) => CreateMob(scene, point) != null;
+
+    internal Entity CreateMob(PackedScene scene, Vector3 point)
     {
         var node = scene.Instantiate();
         if (node is not Entity entity)
         {
             GD.PushError($"Spawn scene must have an Entity root: {node.SceneFilePath}");
             node.Free();
-            return false;
+            return null;
         }
         if (!entity.can_spawn(_world, point))
         {
             entity.Free();
-            return false;
+            return null;
         }
         entity.Name = $"Mob_{System.Guid.NewGuid():N}";
         point.Y += GroundOffset(entity);
         entity.Position = _enemies.ToLocal(point);
         _enemies.AddChild(entity, true);
-        return true;
+        return entity;
     }
 }

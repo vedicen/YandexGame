@@ -8,8 +8,19 @@ public partial class PlayerInteractionController : Node
     private PackedScene _buttonScene;
     private readonly record struct Target(Node Source, int Attempt = -1)
     {
-        public string Label => Source is PickupHarvestBatch batch
-            ? batch.Drop.DisplayName : ((interact_obj)Source).interaction_name;
+        public string Label => Source switch
+        {
+            PickupHarvestBatch batch => batch.Drop.DisplayName,
+            AnimatedEnemy mob => $"{(string.IsNullOrEmpty(mob.DisplayName) ? mob is EnemySkeleton ? "Скелет" : "Союзник" : mob.Tr(mob.DisplayName))} · " + (Attempt switch
+            {
+                0 => "Построить дом",
+                1 => "Доставить 50 брёвен",
+                2 => "Узнать ход работы",
+                3 => "Отменить поручения",
+                _ => "Дать поручение"
+            }),
+            _ => ((interact_obj)Source).interaction_name
+        };
     }
 
     private readonly List<Target> _nearbyInteractables = new();
@@ -17,6 +28,24 @@ public partial class PlayerInteractionController : Node
     private double _pickupCheck;
     private readonly List<Button> _buttons = new();
     private int _selectedIndex;
+    private AnimatedEnemy _expanded;
+    private Label _reply;
+    private double _replyTime;
+
+    internal void ShowReply(string message)
+    {
+        if (_reply == null)
+        {
+            _reply = new Label { HorizontalAlignment = HorizontalAlignment.Center };
+            _player.GetNode("UI").AddChild(_reply);
+            _reply.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.CenterTop);
+            _reply.GrowHorizontal = Control.GrowDirection.Both;
+            _reply.Position += Vector2.Down * 80;
+        }
+        _reply.Text = message;
+        _reply.Show();
+        _replyTime = 5;
+    }
 
     public bool CanCycle => _nearbyInteractables.Count > 1;
 
@@ -30,16 +59,26 @@ public partial class PlayerInteractionController : Node
 
     public override void _Process(double delta)
     {
+        if (_replyTime > 0 && (_replyTime -= delta) <= 0) _reply.Hide();
         _pickupCheck -= delta;
         if (_pickupCheck > 0) return;
         _pickupCheck = 0.12;
         _pickups.Clear();
+        if (_expanded != null && !NetworkManager.CanCommand(_player, _expanded)) _expanded = null;
         if (!_player.AwaitingRespawn && GetTree().CurrentScene is NetworkManager world)
+        {
             world.Harvest.FindPickups(_player.GlobalPosition, _pickups);
+            foreach (var node in GetTree().GetNodesInGroup("commandable"))
+                if (node is AnimatedEnemy mob && mob.GetParent() == world.EnemiesContainer &&
+                    NetworkManager.CanCommand(_player, mob) && mob != _expanded &&
+                    !_nearbyInteractables.Contains(new Target(mob))) Add(new Target(mob));
+        }
         for (int i = _nearbyInteractables.Count - 1; i >= 0; i--)
         {
             var target = _nearbyInteractables[i];
-            if (target.Source is PickupHarvestBatch batch && !_pickups.Remove((batch, target.Attempt)))
+            if (target.Source is AnimatedEnemy enemy && (!NetworkManager.CanCommand(_player, enemy) ||
+                    (target.Attempt >= 0) != (enemy == _expanded)) ||
+                target.Source is PickupHarvestBatch batch && !_pickups.Remove((batch, target.Attempt)))
                 RemoveAt(i);
         }
         foreach (var (batch, attempt) in _pickups)
@@ -127,6 +166,21 @@ public partial class PlayerInteractionController : Node
             return false;
         if (_player.IsBuildPlacementActive)
             _player.CancelBuildPlacement();
+        if (target.Source is AnimatedEnemy mob && GetTree().CurrentScene is NetworkManager world)
+        {
+            if (!NetworkManager.CanCommand(_player, mob)) return false;
+            _expanded = target.Attempt < 0 ? mob : null;
+            if (_expanded != null)
+            {
+                _nearbyInteractables.RemoveAt(_selectedIndex);
+                for (int i = 0; i < 4; i++)
+                    _nearbyInteractables.Insert(_selectedIndex + i, new Target(mob, i));
+                RefreshButtons();
+            }
+            else world.Order(mob, (NetworkManager.Command)target.Attempt);
+            _pickupCheck = 0;
+            return true;
+        }
         if (target.Source is PickupHarvestBatch batch)
         {
             batch.Collect(target.Attempt);

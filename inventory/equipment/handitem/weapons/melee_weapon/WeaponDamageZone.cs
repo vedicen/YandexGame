@@ -41,6 +41,12 @@ public partial class WeaponDamageZone : Area3D
         if (!IsServerAuthority())
             return;
 
+        // A planned harvest applies one validated hit to the reserved instance.
+        // Its swing animation must not also hit neighbours or the same tree.
+        if (_attacker is AnimatedEnemy enemy &&
+            enemy.GetNodeOrNull<EnemyAIComponent>("EnemyAIComponent")?.Work?.UsingTool == true)
+            return;
+
         if (_attacker == null || _weapon is not MeleeWeapon melee)
         {
             GameLogger.Info("WeaponDamageZone", "[Combat] Swing rejected: missing attacker or melee weapon.");
