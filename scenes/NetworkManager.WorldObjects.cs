@@ -12,6 +12,7 @@ public partial class NetworkManager
 		["axe"] = "res://inventory/items/equips/axe.tres",
 		["hammer"] = "res://inventory/items/equips/hammer.tres",
 		["sword"] = "res://inventory/items/equips/iron_sword.tres",
+		["steel_sword"] = "res://inventory/items/equips/steel_sword.tres",
 		["bow"] = "res://inventory/items/equips/bow.tres",
 		["arrow"] = "res://inventory/items/arrow.tres",
 		["helmet"] = "res://inventory/items/equips/bronze_helmet.tres",

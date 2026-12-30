@@ -72,6 +72,7 @@ func _initialize() -> void:
 	# The same local region and seed must produce the same maps on every generation.
 	var origin: Vector2i = generator._get_region_world_origin(Vector2i(1, 2))
 	var first_surface = generator.create_surface(first_noise)
+	_check_mountains(generator, first_noise, first_surface)
 	_check_merge(generator, first_surface)
 	var second_surface = generator.create_surface(repeated_noise)
 	var first_map = generator.BiomeMap.new()
@@ -108,18 +109,50 @@ func _initialize() -> void:
 	quit()
 
 
+func _check_mountains(generator, noise: FastNoiseLite, surface) -> void:
+	var height: float = generator.mountain_height
+	generator.mountain_height = 0
+	var baseline = generator.create_surface(noise)
+	generator.mountain_height = height
+	var any := Vector2(0, 1)
+	var map = generator.BiomeMap.new()
+	map.AddBiome(0, 0, any, any, any)
+	map.AddBiome(1, 0, any, any, Vector2(0.7, 1))
+	map.Build(surface, noise, noise, 16, 0)
+	var peak := 0.0
+	var point := Vector2i.ZERO
+	for z in range(-4096, 4096, 128):
+		for x in range(-4096, 4096, 128):
+			var erosion: float = surface.ErosionAt(x, z)
+			var original: float = baseline.HeightAt(x, z)
+			var added: float = surface.HeightAt(x, z) - original
+			assert(erosion >= 0 and erosion <= 1)
+			assert(map.BiomeAt(x, z, 0) == int(erosion >= 0.7))
+			if original <= generator.sea_level or erosion <= generator.mountain_threshold:
+				assert(added == 0.0)
+			if added > peak:
+				peak = added
+				point = Vector2i(x, z)
+	assert(peak > 150 and peak <= height)
+	var left: PackedFloat32Array = surface.RegionHeights(point - Vector2i(16, 0), 17)
+	var right: PackedFloat32Array = surface.RegionHeights(point, 17)
+	for z in 17:
+		assert(left[z * 17 + 16] == right[z * 17])
+	print("Mountain uplift: ", peak, " m at ", point)
+
+
 func _check_merge(generator, surface) -> void:
 	# Two neighbouring 4x4 cells in the protected inland spawn area. Each
 	# touches biome 2 on three sides and the other small patch on just one.
 	var noise: FastNoiseLite = generator.create_seeded_noise(12345, 0.013)
 	var map = generator.BiomeMap.new()
 	var any := Vector2(0, 1)
-	map.AddBiome(2, 0, any, any)
+	map.AddBiome(2, 0, any, any, any)
 	for id in 2:
 		var t := (noise.get_noise_2d(6 - 4 * id, 2) + 1.0) * 0.5
-		map.AddBiome(id, 0, Vector2(t - 0.00001, t + 0.00001), any)
-	map.AddBiome(3, 1, any, any)
-	map.AddBiome(4, 2, any, any)
+		map.AddBiome(id, 0, Vector2(t - 0.00001, t + 0.00001), any, any)
+	map.AddBiome(3, 1, any, any, any)
+	map.AddBiome(4, 2, any, any, any)
 	for area in [0, 16, 17]:
 		map.Build(surface, noise, noise, 16, area)
 		assert(map.BiomeAt(2, 2, 0) == (1 if area <= 16 else 2))

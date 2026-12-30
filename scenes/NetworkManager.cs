@@ -516,6 +516,7 @@ public partial class NetworkManager : Node3D
 		}
 
 		LogWorldFlow($"Requesting terrain generation: seed={seed}, generator={TerrainGenerator.GetPath()}.");
+		Clock.SetWorldSeed(seed);
 		int effectiveChunks = Multiplayer.HasMultiplayerPeer() && !Multiplayer.IsServer()
 			? Mathf.Min(GraphicsSettings.DrawDistanceChunks, _serverDrawDistanceChunks)
 			: GraphicsSettings.DrawDistanceChunks;

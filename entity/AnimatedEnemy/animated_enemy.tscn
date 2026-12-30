@@ -19,16 +19,33 @@ dispawn = 2
 [node name="EnemyAIComponent" type="Node" parent="." index="1" unique_id=1704726324 node_paths=PackedStringArray("DetectionArea")]
 script = ExtResource("8_ai")
 DetectionArea = NodePath("../DetectionArea")
+RescanInterval = null
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
 EquippedWeapon = ExtResource("4_nlck5")
+VisualHandItemPosition = null
+VisualHandItemRotationDegrees = null
+VisualHandItemScale = null
+VisualUseItemPosition = null
+VisualUseItemRotationDegrees = null
+VisualUseItemScale = null
+Slots = null
+MinSlotsForDeathChest = null
 
 [node name="AttributesComponent" parent="." index="4" unique_id=850477259]
 BaseStrength = 6.0
+BaseConstitution = null
 BaseMoveSpeed = 3.5
+BaseHealthRegen = null
+BaseDefense = null
+BaseFallDamageMultiplier = null
 
 [node name="HealthComponent" parent="." index="5" unique_id=1182051469]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.0360401, 0)
+MaxHealth = null
+RequiredToolType = null
+HideHealthBar = null
+ToDisplayName = null
 
 [node name="DetectionArea" type="Area3D" parent="." index="7" unique_id=56230667]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
@@ -50,3 +67,10 @@ script = ExtResource("9_inventory_manager")
 
 [node name="EnemyCombatAIComponent" type="Node" parent="." index="10" unique_id=491662571]
 script = ExtResource("10_combat_ai")
+Aggression = null
+TargetRaces = null
+MeleeAttackRange = null
+BowMinRange = null
+BowMaxRange = null
+AttackCooldown = null
+PotionHealthThreshold = null

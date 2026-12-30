@@ -9,4 +9,6 @@ enum Zone { LAND, OCEAN, BEACH }
 
 @export var temperature_range := Vector2(0.0, 1.0)
 @export var humidity_range := Vector2(0.0, 1.0)
+## Land only: 0 = lowlands, 1 = mountain cores.
+@export var erosion_range := Vector2(0.0, 1.0)
 @export var generated_structures: Array[BiomeStructureRes] = []

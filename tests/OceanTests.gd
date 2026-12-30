@@ -92,13 +92,16 @@ func _check_high_shore(generator) -> void:
 	var noise: FastNoiseLite = generator.create_seeded_noise(1843288680, 0.0005)
 	noise.frequency = 0.0
 	var hills: float = generator.hill_height
+	var mountains: float = generator.mountain_height
 	var offset: float = generator.land_height_offset
 	generator.hill_height = 0
+	generator.mountain_height = 0
 	generator.land_height_offset = 10
 	var low = generator.create_surface(noise)
 	generator.land_height_offset = 100
 	var high = generator.create_surface(noise)
 	generator.hill_height = hills
+	generator.mountain_height = mountains
 	generator.land_height_offset = offset
 	var compared := 0
 	var steepest := 0.0

@@ -8,21 +8,25 @@ public partial class BiomeMap : RefCounted
 {
     private const int Step = 4;
     private const byte Land = 0, Barrier = 255;
-    private readonly record struct Rule(byte Id, Vector2 Temperature, Vector2 Humidity);
+    private readonly record struct Rule(byte Id, Vector2 Temperature, Vector2 Humidity, Vector2 Erosion);
+    private ContinentalMap _surface;
+    private bool _usesErosion;
     private readonly List<Rule>[] _rules = { new(), new(), new() };
     private FastNoiseLite _temperature, _humidity;
     private int _half, _side;
     private byte[] _cells;
 
-    public void AddBiome(int id, int zone, Vector2 temperature, Vector2 humidity)
+    public void AddBiome(int id, int zone, Vector2 temperature, Vector2 humidity, Vector2 erosion)
     {
-        if (id is >= 0 and < 32)
-            _rules[zone].Add(new Rule((byte)id, temperature, humidity));
+        if (id is < 0 or >= 32) return;
+        _rules[zone].Add(new Rule((byte)id, temperature, humidity, erosion));
+        if (zone == Land && (erosion.X > 0 || erosion.Y < 1)) _usesErosion = true;
     }
 
     public int Build(ContinentalMap surface, FastNoiseLite temperature, FastNoiseLite humidity,
         int halfSize, int minArea)
     {
+        _surface = surface;
         _temperature = temperature;
         _humidity = humidity;
         _half = halfSize;
@@ -50,12 +54,14 @@ public partial class BiomeMap : RefCounted
         if (rules.Count == 1) return rules[0].Id;
         float t = (_temperature.GetNoise2D(x, z) + 1f) * 0.5f;
         float h = (_humidity.GetNoise2D(x, z) + 1f) * 0.5f;
+        float e = _usesErosion && zone == Land ? _surface.ErosionAt(x, z) : 0f;
         // Last matching rule wins; the first is the zone's fallback.
         for (int i = rules.Count - 1; i > 0; i--)
         {
             var rule = rules[i];
             if (t >= rule.Temperature.X && t <= rule.Temperature.Y &&
-                h >= rule.Humidity.X && h <= rule.Humidity.Y) return rule.Id;
+                h >= rule.Humidity.X && h <= rule.Humidity.Y &&
+                (zone != Land || (e >= rule.Erosion.X && e <= rule.Erosion.Y))) return rule.Id;
         }
         return rules[0].Id;
     }

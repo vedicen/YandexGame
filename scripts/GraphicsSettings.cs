@@ -14,6 +14,25 @@ public static class GraphicsSettings
     private const string RendererPath = "user://renderer_override.cfg";
     public static event Action<int> DrawDistanceChanged;
     public static event Action<bool> FogChanged;
+    public static event Action<bool> VolumetricCloudsChanged;
+
+    public static bool VolumetricClouds
+    {
+        get
+        {
+            using var config = new ConfigFile();
+            config.Load(ConfigPath);
+            return (bool)config.GetValue(Section, "volumetric_clouds", true);
+        }
+        set
+        {
+            using var config = new ConfigFile();
+            config.Load(ConfigPath);
+            config.SetValue(Section, "volumetric_clouds", value);
+            config.Save(ConfigPath);
+            VolumetricCloudsChanged?.Invoke(value);
+        }
+    }
 
     public enum RenderingMethod
     {

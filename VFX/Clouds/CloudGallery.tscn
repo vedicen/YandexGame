@@ -1,0 +1,45 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://VFX/Clouds/CloudGallery.cs" id="gallery"]
+[ext_resource type="Script" path="res://scenes/EnviromentManager.cs" id="manager"]
+[ext_resource type="Resource" path="res://scenes/lighting/morning.tres" id="morning"]
+[ext_resource type="Resource" path="res://scenes/lighting/day.tres" id="day"]
+[ext_resource type="Resource" path="res://scenes/lighting/evening.tres" id="evening"]
+[ext_resource type="Resource" path="res://scenes/lighting/night.tres" id="night"]
+
+[sub_resource type="Environment" id="env"]
+background_mode = 2
+
+[node name="CloudGallery" type="Node3D"]
+script = ExtResource("gallery")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("env")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+
+[node name="EnviromentManager" type="Node" parent="."]
+script = ExtResource("manager")
+Morning = ExtResource("morning")
+Day = ExtResource("day")
+Evening = ExtResource("evening")
+Night = ExtResource("night")
+Ether = 0.22
+
+[node name="Camera3D" type="Camera3D" parent="."]
+rotation = Vector3(0.55, 0, 0)
+fov = 74.0
+
+[node name="Panel" type="PanelContainer" parent="."]
+offset_left = 22.0
+offset_top = 22.0
+
+[node name="Margin" type="MarginContainer" parent="Panel"]
+theme_override_constants/margin_left = 18
+theme_override_constants/margin_right = 18
+theme_override_constants/margin_top = 14
+theme_override_constants/margin_bottom = 14
+
+[node name="Controls" type="VBoxContainer" parent="Panel/Margin"]
+custom_minimum_size = Vector2(270, 0)
+theme_override_constants/separation = 8

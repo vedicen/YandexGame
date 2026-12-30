@@ -1,0 +1,15 @@
+[gd_resource type="NoiseTexture3D" format=3]
+
+[sub_resource type="FastNoiseLite" id="weather"]
+seed = 741
+frequency = 0.058
+fractal_octaves = 4
+fractal_gain = 0.48
+
+[resource]
+width = 80
+height = 80
+depth = 80
+seamless = true
+seamless_blend_skirt = 0.4
+noise = SubResource("weather")

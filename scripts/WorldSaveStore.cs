@@ -725,7 +725,7 @@ public static class WorldSaveStore
             Seed = ActiveWorld?.Seed ?? 0,
             SimulationDistance = ActiveWorld?.SimulationDistance ?? DefaultSimulationDistance,
             Rules = ActiveWorld?.Rules ?? new GameRules(),
-            TimeSeconds = manager.Clock.Seconds,
+            TimeSeconds = manager.Clock.TotalSeconds,
             HarvestSeconds = manager.Harvest.Elapsed,
             Harvest = manager.Harvest.Capture(),
             Islands = new(manager.Harvest.Islands),

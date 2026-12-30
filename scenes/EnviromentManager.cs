@@ -9,10 +9,71 @@ public partial class EnviromentManager : Node
 	[Export] public LightingProfile Night { get; set; }
 	[Export(PropertyHint.Range, "0,1,0.01")] public float AmbientEnergy { get; set; } = 0.16f;
 	[Export] public Color AmbientColor { get; set; } = new(0.65f, 0.76f, 1f);
-	public double Seconds { get; private set; } = DayLength / 2;
+	public double TotalSeconds { get; private set; } = DayLength / 2;
+	public double Seconds => TotalSeconds % DayLength;
+	private int? _worldSeed;
+	private const float TransitionSeconds = 15f;
+	private float _transitionTime;
+	private Vector4 _transitionFrom, _transitionTo;
 	private DirectionalLight3D _sun;
 	private Godot.Environment _sky;
-	private ProceduralSkyMaterial _skyMaterial;
+	public enum CloudForm { Cumulus, Cirrus, Mackerel, Storm, Spiral, Auto }
+	// Cirrus, mackerel, storm, spiral. The remaining weight belongs to cumulus.
+	private Vector4 _cloudMix;
+	public CloudForm AutomaticCloudForm => Humidity < 0.1f ? CloudForm.Cirrus
+		: Humidity < 0.7f ? CloudForm.Cumulus
+		: Humidity > 0.7f && Ether > 0.8f ? CloudForm.Spiral : CloudForm.Storm;
+
+	private Vector4 TargetMix => (CloudStyle == CloudForm.Auto ? AutomaticCloudForm : CloudStyle) switch
+	{
+		CloudForm.Cirrus => new(1, 0, 0, 0),
+		CloudForm.Mackerel => new(0, 1, 0, 0),
+		CloudForm.Storm => new(0, 0, 1, 0),
+		CloudForm.Spiral => new(0, 0, 0, 1),
+		_ => Vector4.Zero
+	};
+	private float _ether;
+	public float Humidity { get; private set; } = 0.52f;
+
+	// Only the gallery drives humidity manually. World weather uses elapsed time,
+	// including completed days, without rounding large seeds to float.
+	public void PreviewHumidity(float value)
+	{
+		if (_worldSeed.HasValue) return;
+		Humidity = Mathf.Clamp(value, 0, 1);
+		SetCloudParameter("humidity", Humidity);
+	}
+
+	public void SetWorldSeed(int seed)
+	{
+		_worldSeed = seed;
+		CloudStyle = CloudForm.Auto;
+		UpdateHumidity();
+		_cloudMix = _transitionTo = TargetMix;
+		ApplyWeather();
+	}
+
+	private void UpdateHumidity()
+	{
+		if (_worldSeed is not int seed) return;
+		double t = seed + TotalSeconds;
+		// Broad weather fronts with smaller fluctuations.
+		double wave = 0.55 * System.Math.Sin(t / 191.0)
+			+ 0.30 * System.Math.Sin(t / 83.0) + 0.15 * System.Math.Sin(t / 37.0);
+		Humidity = Mathf.SmoothStep(-0.88f, 0.88f, (float)wave);
+		SetCloudParameter("humidity", Humidity);
+	}
+	[Export(PropertyHint.Range, "0,1,0.01")]
+	public float Ether
+	{
+		get => _ether;
+		set { _ether = Mathf.Clamp(value, 0, 1); ApplyWeather(); }
+	}
+	public CloudForm CloudStyle { get; internal set; } = CloudForm.Auto;
+	private ShaderMaterial _skyMaterial;
+	private ShaderMaterial _occlusion;
+	private MeshInstance3D _cloudOverlay;
+	private bool _fogEnabled, _volumeEnabled;
 	private double _syncElapsed;
 	private bool _running;
 
@@ -20,47 +81,104 @@ public partial class EnviromentManager : Node
 	{
 		_sun = GetNode<DirectionalLight3D>("../DirectionalLight3D");
 		_sky = GetNode<WorldEnvironment>("../WorldEnvironment").Environment;
-		_skyMaterial = (ProceduralSkyMaterial)_sky.Sky.SkyMaterial;
+		_skyMaterial = new ShaderMaterial();
+		CreateAtmosphereOverlay();
+		_cloudMix = _transitionTo = TargetMix;
+		_sky.Sky = new Sky { SkyMaterial = _skyMaterial, ProcessMode = Sky.ProcessModeEnum.Realtime };
+		SetVolumetricClouds(GraphicsSettings.VolumetricClouds);
+		GraphicsSettings.VolumetricCloudsChanged += SetVolumetricClouds;
 		// Sky radiance and reflections bypass the shadows of roofs and terrain.
 		_sky.AmbientLightSource = Godot.Environment.AmbientSource.Color;
 		_sky.AmbientLightColor = AmbientColor;
 		_sky.AmbientLightEnergy = AmbientEnergy;
 		_sky.AmbientLightSkyContribution = 0f;
 		_sky.ReflectedLightSource = Godot.Environment.ReflectionSource.Disabled;
-		_sky.FogMode = Godot.Environment.FogModeEnum.Depth;
-		_sky.FogDensity = 1f;
-		_sky.FogSkyAffect = 0f;
-		UpdateLighting();
+		// Native depth fog includes height. The overlay measures distance in XZ.
+		_sky.FogEnabled = false;
 		SetFogEnabled(GraphicsSettings.FogEnabled);
 		GraphicsSettings.FogChanged += SetFogEnabled;
 	}
 
-	public override void _ExitTree() => GraphicsSettings.FogChanged -= SetFogEnabled;
+	public override void _ExitTree()
+	{
+		GraphicsSettings.FogChanged -= SetFogEnabled;
+		GraphicsSettings.VolumetricCloudsChanged -= SetVolumetricClouds;
+	}
 
-	private void SetFogEnabled(bool enabled) => _sky.FogEnabled = enabled;
+	private void CreateAtmosphereOverlay()
+	{
+		if (DisplayServer.GetName() == "headless") return;
+		_occlusion = new ShaderMaterial
+		{
+			Shader = GD.Load<Shader>("res://VFX/Clouds/CloudOcclusion.gdshader"),
+			RenderPriority = -100
+		};
+		_cloudOverlay = new MeshInstance3D
+		{
+			Name = "CloudOcclusion",
+			Mesh = new QuadMesh { Size = Vector2.One * 2 },
+			MaterialOverride = _occlusion,
+			CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
+			IgnoreOcclusionCulling = true,
+			ExtraCullMargin = 16384
+		};
+		AddChild(_cloudOverlay);
+	}
+
+	public void SetVolumetricClouds(bool enabled)
+	{
+		_volumeEnabled = enabled;
+		_occlusion?.SetShaderParameter("volume_enabled", enabled);
+		if (_cloudOverlay != null) _cloudOverlay.Visible = enabled || _fogEnabled;
+		_skyMaterial.Shader = GD.Load<Shader>(enabled
+			? "res://VFX/Clouds/Volume.gdshader" : "res://VFX/Clouds/Skybox.gdshader");
+		SetCloudParameter("field", GD.Load<Texture3D>("res://VFX/Clouds/Field.tres"));
+		ApplyWeather();
+		UpdateLighting();
+	}
+
+	private void SetCloudParameter(StringName name, Variant value)
+	{
+		_skyMaterial?.SetShaderParameter(name, value);
+		_occlusion?.SetShaderParameter(name, value);
+	}
+
+	private void ApplyWeather()
+	{
+		SetCloudParameter("humidity", Humidity);
+		SetCloudParameter("ether", Ether);
+		SetCloudParameter("cloud_mix", _cloudMix);
+	}
+
+	public void SetFogEnabled(bool enabled)
+	{
+		_fogEnabled = enabled;
+		_occlusion?.SetShaderParameter("distance_fog", enabled);
+		if (_cloudOverlay != null) _cloudOverlay.Visible = enabled || _volumeEnabled;
+	}
 
 	public void SetFogDistance(float distance)
 	{
 		// Leave room for camera offset and streaming across region boundaries.
-		_sky.FogDepthEnd = distance * 0.9f;
-		_sky.FogDepthBegin = distance * 0.55f;
+		_occlusion?.SetShaderParameter("fog_range", new Vector2(0.55f, 0.9f) * Mathf.Max(distance, 1f));
 	}
 
 	public void Start(double seconds, bool dayNightCycle = true)
 	{
-		Seconds = seconds % DayLength;
+		TotalSeconds = seconds;
 		_running = dayNightCycle;
+		UpdateHumidity();
 		UpdateLighting();
 	}
 
-	public void SyncPeer(long peerId) => RpcId(peerId, nameof(ReceiveTime), Seconds, _running);
+	public void SyncPeer(long peerId) => RpcId(peerId, nameof(ReceiveTime), TotalSeconds, _running);
 
 	public bool SetTime(int seconds)
 	{
 		if (!Multiplayer.IsServer() || seconds < 0 || seconds > DayLength)
 			return false;
-		Start(seconds, _running);
-		Rpc(nameof(ReceiveTime), Seconds, _running);
+		Start(TotalSeconds - Seconds + seconds, _running);
+		Rpc(nameof(ReceiveTime), TotalSeconds, _running);
 		return true;
 	}
 
@@ -69,14 +187,30 @@ public partial class EnviromentManager : Node
 
 	public override void _Process(double delta)
 	{
+		// Weather transitions also run with a fixed time of day.
+		var target = TargetMix;
+		if (_transitionTo != target)
+		{
+			_transitionFrom = _cloudMix;
+			_transitionTo = target;
+			_transitionTime = 0;
+		}
+		if (_cloudMix != target)
+		{
+			_transitionTime += (float)delta;
+			_cloudMix = _transitionTime >= TransitionSeconds ? target
+				: _transitionFrom.Lerp(target, Mathf.SmoothStep(0, TransitionSeconds, _transitionTime));
+			SetCloudParameter("cloud_mix", _cloudMix);
+		}
 		if (!_running) return;
 		if (Multiplayer.IsServer()) GetParent<NetworkManager>().Harvest.Advance(delta);
-		Seconds = (Seconds + delta) % DayLength;
+		TotalSeconds += delta;
+		UpdateHumidity();
 		UpdateLighting();
 		if (Multiplayer.IsServer() && (_syncElapsed += delta) >= 30)
 		{
 			_syncElapsed = 0;
-			Rpc(nameof(ReceiveTime), Seconds, _running);
+			Rpc(nameof(ReceiveTime), TotalSeconds, _running);
 		}
 	}
 
@@ -98,12 +232,12 @@ public partial class EnviromentManager : Node
 		_sun.LightEnergy = Mathf.Lerp(from.SunEnergy, to.SunEnergy, blend)
 			* Mathf.SmoothStep(0f, 0.15f, Mathf.Sin(angle));
 		var horizon = from.Horizon.Lerp(to.Horizon, blend);
-		_skyMaterial.SkyTopColor = from.SkyTop.Lerp(to.SkyTop, blend);
-		_skyMaterial.SkyHorizonColor = horizon;
-		_skyMaterial.GroundHorizonColor = horizon;
-		_skyMaterial.GroundBottomColor = horizon;
+		SetCloudParameter("zenith", from.SkyTop.Lerp(to.SkyTop, blend));
+		SetCloudParameter("horizon", horizon);
+		SetCloudParameter("sun_dir", _sun.Basis.Z);
+		SetCloudParameter("sun_tint", _sun.LightColor);
 		_sky.BackgroundEnergyMultiplier = Mathf.Lerp(from.SkyEnergy, to.SkyEnergy, blend);
-		_sky.FogLightColor = horizon;
-		_sky.FogLightEnergy = Mathf.Lerp(from.FogEnergy, to.FogEnergy, blend);
+		_occlusion?.SetShaderParameter("sky_energy", _sky.BackgroundEnergyMultiplier);
+		_occlusion?.SetShaderParameter("fog_energy", Mathf.Lerp(from.FogEnergy, to.FogEnergy, blend));
 	}
 }

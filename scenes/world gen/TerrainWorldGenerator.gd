@@ -36,6 +36,12 @@ const REGION_WORKER_COUNT := 3
 @export_range(0.0, 60.0, 0.5) var hill_height := 18.0
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var temperature_noise_scale := 0.0005
 @export_range(0.00001, 0.01, 0.00001, "or_greater") var humidity_noise_scale := 0.0005
+@export_group("Mountains")
+@export_range(0.00001, 0.005, 0.00001) var erosion_noise_scale := 0.00042
+@export_range(0.0, 0.99, 0.01) var mountain_threshold := 0.55
+@export_range(0.0, 600.0, 1.0, "suffix:m") var mountain_height := 350.0
+@export_range(0.0001, 0.01, 0.0001) var ridge_noise_scale := 0.0016
+@export_range(0.0, 250.0, 1.0, "suffix:m") var ridge_warp := 85.0
 @export_group("Continental Generation")
 @export_range(0.00001, 0.005, 0.00001) var continental_noise_scale := 0.00036
 @export_range(0.01, 0.99, 0.01) var land_ratio := 0.6
@@ -59,6 +65,9 @@ const REGION_WORKER_COUNT := 3
 var _surface: ContinentalMap
 var _ocean := OceanManager.new()
 var _foam_regions: Array[Vector2i] = []
+var _wave_time := 0.0
+var _wave_sources: Dictionary[int, Vector3] = {}
+var _wave_events := PackedVector4Array()
 
 var terrain: Terrain3D
 # Only map addresses are local. Clipmap vertices, scene nodes and saves stay in world space.
@@ -96,7 +105,7 @@ func _process(delta: float) -> void:
 	if terrain == null or not is_instance_valid(_collision_target):
 		return
 
-	_update_water_contacts()
+	_update_water_contacts(delta)
 	_stream_check_elapsed += delta
 	if _stream_check_elapsed < STREAM_CHECK_INTERVAL:
 		return
@@ -110,7 +119,11 @@ func _process(delta: float) -> void:
 
 
 # Only the part of an upright body capsule cut by sea level displaces water.
-func _update_water_contacts() -> void:
+func _update_water_contacts(delta: float) -> void:
+	_wave_time += delta
+	while not _wave_events.is_empty() and _wave_time - _wave_events[0].z > 3.0:
+		_wave_events.remove_at(0)
+	var sources: Dictionary[int, Vector3] = {}
 	var center := _collision_target.global_position
 	var contacts := PackedVector4Array()
 	for body: Node3D in get_tree().get_nodes_in_group(&"animated_entities"):
@@ -129,15 +142,34 @@ func _update_water_contacts() -> void:
 		var radius := sqrt(maxf(0.0, capsule.radius*capsule.radius-cap*cap)) * collider.global_basis.x.length()
 		if radius > 0.01:
 			contacts.append(Vector4(pos.x, pos.z, radius, radius))
+			var id := body.get_instance_id()
+			var source := Vector3(pos.x, pos.z, _wave_time)
+			var last: Vector3 = _wave_sources.get(id, source)
+			var elapsed := _wave_time - last.z
+			var travel := Vector2(pos.x-last.x, pos.z-last.y).length()
+			if not _wave_sources.has(id) or travel > 6.0:
+				# Entering water or teleporting: start a single local ripple.
+				_wave_events.append(Vector4(pos.x, pos.z, _wave_time, 0.55))
+			elif elapsed >= 0.14 and travel >= 0.075:
+				var strength := lerpf(0.35, 1.0, smoothstep(0.15, 3.2, travel/elapsed))
+				_wave_events.append(Vector4(pos.x, pos.z, _wave_time, strength))
+			elif elapsed < 0.42:
+				source = last
+			sources[id] = source
 		if contacts.size() == 16:
 			break
 
+	_wave_sources = sources
+	while _wave_events.size() > 16:
+		_wave_events.remove_at(0)
 	var count := contacts.size()
-	if count == 0 and _foam_regions.is_empty():
+	var waves := _wave_events.duplicate()
+	if count == 0 and waves.is_empty() and _foam_regions.is_empty():
 		return
 	var active: Array[Vector2i] = []
-	if count > 0:
+	if count > 0 or not waves.is_empty():
 		contacts.resize(16)
+		waves.resize(16)
 		# Send the same footprints to both sides of any nearby tile boundary.
 		for x in [-68.0, 68.0]:
 			for z in [-68.0, 68.0]:
@@ -149,12 +181,16 @@ func _update_water_contacts() -> void:
 			var old := _biome_nodes[region].get_node_or_null(^"Ocean") as MultiMeshInstance3D
 			if old:
 				old.material_override.set_shader_parameter("footprint_count", 0)
+				old.material_override.set_shader_parameter("wave_count", 0)
 	for region in active:
 		if _biome_nodes.has(region):
 			var ocean := _biome_nodes[region].get_node_or_null(^"Ocean") as MultiMeshInstance3D
 			if ocean:
 				ocean.material_override.set_shader_parameter("footprints", contacts)
 				ocean.material_override.set_shader_parameter("footprint_count", count)
+				ocean.material_override.set_shader_parameter("waves", waves)
+				ocean.material_override.set_shader_parameter("wave_count", _wave_events.size())
+				ocean.material_override.set_shader_parameter("wake_time", _wave_time)
 	_foam_regions = active
 
 
@@ -250,7 +286,12 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	shader.code = shader.code.replace("uniform int _region_map_size", "uniform ivec2 grid_origin;\nuniform int _region_map_size") \
 		.replace(lookup, "- grid_origin + (_region_map_size / 2);") \
 		.replace("uv2 - _region_locations", "uv2 - vec2(grid_origin) - _region_locations") \
-		.replace("fma(_region_locations[index.z]", "fma(_region_locations[index.z] + vec2(grid_origin)")
+		.replace("fma(_region_locations[index.z]", "fma(_region_locations[index.z] + vec2(grid_origin)") \
+		.replace("void fragment() {", "#include \"res://VFX/Water/Beach.gdshaderinc\"\nvoid fragment() {") \
+		.replace("ROUGHNESS = roughness;", """ROUGHNESS = roughness;
+	EMISSION = vec3(0.0);
+	beach_surf((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX), TIME, ALBEDO, ROUGHNESS, EMISSION);""")
+	terrain_material.set_shader_param("beach_sea_level", sea_level)
 	_collision_anchor = Node3D.new()
 	add_child(_collision_anchor)
 	_log("Runtime texture assets configured.")
@@ -464,7 +505,8 @@ func create_surface(noise: FastNoiseLite) -> ContinentalMap:
 	var surface := ContinentalMap.new()
 	surface.Configure(noise, HEIGHT_SCALE, REGION_SIZE * 16, continental_noise_scale,
 		land_ratio, land_height_offset, ocean_height_offset, coast_transition, sea_level,
-		hill_noise_scale, hill_height, coast_run_per_meter)
+		hill_noise_scale, hill_height, coast_run_per_meter,
+		erosion_noise_scale, mountain_threshold, mountain_height, ridge_noise_scale, ridge_warp)
 	return surface
 
 
@@ -472,7 +514,7 @@ func _biome_builder(map: BiomeMap, seed: int, surface: ContinentalMap) -> Callab
 	for index in biome_resources.size():
 		var biome := biome_resources[index]
 		if biome != null:
-			map.AddBiome(index, biome.zone, biome.temperature_range, biome.humidity_range)
+			map.AddBiome(index, biome.zone, biome.temperature_range, biome.humidity_range, biome.erosion_range)
 	return map.Build.bind(surface,
 		create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET, temperature_noise_scale),
 		create_seeded_noise(seed + TEMPERATURE_NOISE_SEED_OFFSET * 2, humidity_noise_scale),

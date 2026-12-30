@@ -41,6 +41,9 @@ public partial class SettingsMenu : Control
         var fog = GetNode<CheckButton>("Center/Panel/Margin/Content/Tabs/Графика/Fog");
         fog.ButtonPressed = GraphicsSettings.FogEnabled;
         fog.Toggled += enabled => GraphicsSettings.FogEnabled = enabled;
+        var clouds = GetNode<CheckButton>("Center/Panel/Margin/Content/Tabs/Графика/VolumetricClouds");
+        clouds.ButtonPressed = GraphicsSettings.VolumetricClouds;
+        clouds.Toggled += enabled => GraphicsSettings.VolumetricClouds = enabled;
 
         var game = GetNode<Control>("Center/Panel/Margin/Content/Tabs/Игра");
         var tabs = game.GetParent<TabContainer>();

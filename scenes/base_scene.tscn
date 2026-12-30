@@ -17,10 +17,10 @@
 [ext_resource type="Resource" uid="uid://dh6tlf7gdsjsy" path="res://scenes/biomes/ocean_biome.tres" id="18_ocean"]
 [ext_resource type="Resource" uid="uid://pdfo6xl3atue" path="res://scenes/biomes/beach_biome.tres" id="19_beach"]
 [ext_resource type="Resource" uid="uid://o2uu7c1rbhfh" path="res://scenes/world gen/dungeon/Camp.tres" id="camp"]
-[ext_resource type="Script" path="res://scenes/world gen/dungeon/DungeonSpawnRule.cs" id="dungeon_rule"]
 [ext_resource type="Resource" path="res://scenes/lighting/day.tres" id="day"]
 [ext_resource type="Resource" uid="uid://dae2iqbpf5mtg" path="res://scenes/biomes/caves/deep.tres" id="deep"]
 [ext_resource type="Script" uid="uid://b2frjevs8sl74" path="res://scenes/world gen/dungeon/DungeonManager.cs" id="dungeons"]
+[ext_resource type="Script" uid="uid://bxp5kyqcxvcwm" path="res://scenes/world gen/dungeon/DungeonSpawnRule.cs" id="dungeon_rule"]
 [ext_resource type="Resource" uid="uid://b5valjxwkmsi1" path="res://scenes/biomes/caves/earth.tres" id="earth"]
 [ext_resource type="Resource" path="res://scenes/lighting/evening.tres" id="evening"]
 [ext_resource type="Resource" uid="uid://cpqabtdefsimb" path="res://scenes/biomes/caves/iron.tres" id="iron"]
@@ -110,7 +110,7 @@ LocalLimit = 3
 
 [node name="DungeonManager" type="Node" parent="." unique_id=1231453788]
 script = ExtResource("dungeons")
-Rules = Array[ExtResource("dungeon_rule")]([SubResource("camp_rule")])
+Rules = [SubResource("camp_rule")]
 
 [node name="LootChestSpawner" type="MultiplayerSpawner" parent="." unique_id=153940311]
 _spawnable_scenes = PackedStringArray("uid://cbelhyrwa5v86", "uid://dx4xdnijeow2k")

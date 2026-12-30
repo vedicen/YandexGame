@@ -8,6 +8,8 @@ public partial class SwordTrail : MeshInstance3D
     [Export] public float TrailLifetime { get; set; } = 0.3f;
     [Export] public float MinPointDistance { get; set; } = 0.005f;
     [Export] public int MaxPoints { get; set; } = 48;
+    // Extra ribbon for heat haze. UV.x = 1 still marks the real blade tip.
+    [Export(PropertyHint.Range, "0,0.5,0.01")] public float TipExtension { get; set; }
 
     private const float MaxSegmentLength = 0.1f;
     private const int MaxInterpolatedPoints = 8;
@@ -179,7 +181,7 @@ public partial class SwordTrail : MeshInstance3D
             int index = i * 2;
 
             vertices[index] = point.Base;
-            vertices[index + 1] = point.Tip;
+            vertices[index + 1] = point.Tip + (point.Tip - point.Base) * TipExtension;
 
             colors[index] = new Color(1, 1, 1, alpha);
             colors[index + 1] = new Color(1, 1, 1, alpha);
@@ -187,7 +189,7 @@ public partial class SwordTrail : MeshInstance3D
             float progress = (float)i / (count - 1);
 
             uvs[index] = new Vector2(0, progress);
-            uvs[index + 1] = new Vector2(1, progress);
+            uvs[index + 1] = new Vector2(1 + TipExtension, progress);
         }
 
         for (int i = 0; i < count - 1; i++)

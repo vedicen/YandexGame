@@ -8,6 +8,8 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
     private FastNoiseLite _relief;
     private FastNoiseLite _continents;
     private FastNoiseLite _hills;
+    private FastNoiseLite _erosion, _ridges;
+    private float _mountainThreshold, _mountainHeight;
     private FastNoiseLite _beachWidth;
     private float _hillHeight;
     private float _coastRun;
@@ -31,7 +33,8 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
 
     public void Configure(FastNoiseLite relief, float scale, int halfSize, float frequency,
         float landRatio, float landOffset, float oceanOffset, float transition, float seaLevel,
-        float hillFrequency, float hillHeight, float coastRun)
+        float hillFrequency, float hillHeight, float coastRun,
+        float erosionFrequency, float mountainThreshold, float mountainHeight, float ridgeFrequency, float ridgeWarp)
     {
         _relief = relief;
         _scale = scale;
@@ -41,6 +44,21 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
         SeaLevel = seaLevel;
         _hillHeight = hillHeight;
         _coastRun = Math.Max(1f, coastRun);
+        _mountainThreshold = Math.Clamp(mountainThreshold, 0f, 0.99f);
+        _mountainHeight = Math.Max(0f, mountainHeight);
+        _erosion = new FastNoiseLite
+        {
+            Seed = relief.Seed ^ 0x29CA541D, Frequency = erosionFrequency,
+            FractalOctaves = 3, FractalGain = 0.38f
+        };
+        _ridges = new FastNoiseLite
+        {
+            Seed = relief.Seed ^ 0x715D20AB, Frequency = ridgeFrequency,
+            FractalType = FastNoiseLite.FractalTypeEnum.Ridged,
+            FractalOctaves = 4, FractalGain = 0.36f,
+            DomainWarpEnabled = ridgeWarp > 0, DomainWarpAmplitude = ridgeWarp,
+            DomainWarpFrequency = ridgeFrequency * 0.7f, DomainWarpFractalOctaves = 2
+        };
         _hills = new FastNoiseLite
         {
             Seed = relief.Seed ^ 0x37B81C25, Frequency = hillFrequency, FractalOctaves = 4,
@@ -158,6 +176,26 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
             Mathf.Lerp(values[b], values[b + 1], u - col), v - row);
     }
 
+    // Sample in world coordinates, including outside the precomputed climate grid.
+    // Stretch the central FBM distribution so high erosion is reachable.
+    public float ErosionAt(float x, float z)
+    {
+        float erosion = Math.Clamp(0.5f + 0.86f * _erosion.GetNoise2D(x, z), 0f, 1f);
+        return erosion * Mathf.SmoothStep(80f, 320f, MathF.Sqrt(x * x + z * z));
+    }
+
+    private float MountainRise(float x, float z, float inland)
+    {
+        if (inland <= MaxBeach || _mountainHeight == 0) return 0;
+        float erosion = ErosionAt(x, z);
+        if (erosion <= _mountainThreshold) return 0;
+        float mass = Mathf.SmoothStep(_mountainThreshold, 1f, erosion);
+        float ridge = Math.Clamp(0.5f + 0.5f * _ridges.GetNoise2D(x, z), 0f, 1f);
+        // Keep the entire beach intact and reach full relief before the distance cap.
+        float coast = Mathf.SmoothStep(MaxBeach, 240f, inland);
+        return _mountainHeight * mass * coast * (0.25f + 0.75f * ridge * ridge);
+    }
+
     public float HeightAt(float x, float z)
     {
         float distance = Field(x, z) - _threshold;
@@ -179,14 +217,15 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
         float baseHeight = Math.Min(3f, height);
         float rise = baseHeight * Mathf.SmoothStep(0, _coast, Math.Abs(distance));
         float extra = height - baseHeight;
+        if (extra <= 0 && sign < 0) return SeaLevel - rise;
+        float metres = Math.Max(0, sign * ShoreDistance(x, z));
         if (extra > 0)
         {
-            float metres = Math.Max(0, sign * ShoreDistance(x, z));
             float run = metres * metres / (metres + 12f);
             float t = Math.Min(1, run / (_coastRun * extra));
             rise += extra * t * (2 - t);
         }
-        return SeaLevel + sign * rise;
+        return sign > 0 ? SeaLevel + rise + MountainRise(x, z, metres) : SeaLevel - rise;
     }
 
     public float[] RegionHeights(Vector2I origin, int size)

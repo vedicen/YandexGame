@@ -14,6 +14,7 @@ RENDER_API,Графический API,Graphics API
 RESTART,Перезапустить игру,Restart game
 DRAW_DISTANCE,Радиус прорисовки (чанки),Render distance (chunks)
 FOG,Туман,Fog
+VOLUMETRIC_CLOUDS,Объёмные облака,Volumetric clouds
 AUTOSAVE,Автосохранение,Autosave
 INTERVAL,Интервал автосохранения,Autosave interval
 MINUTES,мин,min
