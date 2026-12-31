@@ -125,7 +125,8 @@ public partial class CaveManager : Node3D
 		// Leave room for the mouth and its surrounding 16 m water tiles.
 		for (int z = -32; z <= 32; z += 8)
 			for (int x = -32; x <= 32; x += 8)
-				if (Surface.HeightAt(site.X + x, site.Z + z) < Surface.SeaLevel + 0.5f)
+				if (Surface.HeightAt(site.X + x, site.Z + z) < Surface.SeaLevel + 0.5f ||
+					Surface.OnRoute(site.X + x, site.Z + z, 4f))
 					return false;
 		return true;
 	}

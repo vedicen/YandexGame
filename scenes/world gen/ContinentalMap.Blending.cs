@@ -1,11 +1,12 @@
 using System;
 using System.Runtime.InteropServices;
+using Godot;
 
 public partial class ContinentalMap
 {
     // Keep the original base ID for gameplay. Terrain3D supports one overlay
     // per vertex, so use the most prevalent neighbouring biome at junctions.
-    public byte[] BlendBiomes(byte[] ids, int size, int radius)
+    public byte[] BlendBiomes(byte[] ids, int size, int radius, Vector2I origin, int trailTexture)
     {
         int stride = size + 2 * radius;
         int width = 2 * radius + 1;
@@ -48,6 +49,25 @@ public partial class ContinentalMap
                         }
                 // Terrain3D RF control: base [31:27], overlay [26:22], blend [21:14].
                 int blend = Math.Min(127, (weight * 255 + area / 2) / area);
+                if (trailTexture >= 0)
+                {
+                    var line = SampleRoute(new Vector2(origin.X + col, origin.Y + z));
+                    if (line.Found)
+                    {
+                        float edge = line.Distance - line.Width;
+                        float coverage = line.River ? 1f - Mathf.SmoothStep(0.7f, 4.5f, edge) :
+                            1f - Mathf.SmoothStep(-0.55f, 0.78f, edge);
+                        if (!line.River && coverage > 0)
+                        {
+                            float weeds = _banks.GetNoise2D((origin.X + col) * 6f, (origin.Y + z) * 6f);
+                            coverage *= 0.95f - 0.36f * Mathf.SmoothStep(-0.25f, 0.60f, weeds);
+                            // Never lose the tread between metre-spaced grid vertices.
+                            coverage = Math.Max(coverage, 0.82f * (1f - Mathf.SmoothStep(0.35f, 1f, line.Distance)));
+                        }
+                        int paint = Mathf.RoundToInt(255 * coverage);
+                        if (paint > blend) (overlay, blend) = (trailTexture + (line.River ? 1 : 0), paint);
+                    }
+                }
                 controls[z * size + col] = (uint)((primary << 27) | (overlay << 22) | (blend << 14));
             }
         }

@@ -64,6 +64,8 @@ const REGION_WORKER_COUNT := 3
 
 var _surface: ContinentalMap
 var _ocean := OceanManager.new()
+var _river_material := preload("res://scenes/world gen/River.tres")
+var _trail_texture := -1
 var _foam_regions: Array[Vector2i] = []
 var _wave_time := 0.0
 var _wave_sources: Dictionary[int, Vector3] = {}
@@ -287,11 +289,14 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 		.replace(lookup, "- grid_origin + (_region_map_size / 2);") \
 		.replace("uv2 - _region_locations", "uv2 - vec2(grid_origin) - _region_locations") \
 		.replace("fma(_region_locations[index.z]", "fma(_region_locations[index.z] + vec2(grid_origin)") \
-		.replace("void fragment() {", "#include \"res://VFX/Water/Beach.gdshaderinc\"\nvoid fragment() {") \
+		.replace("void fragment() {", "#include \"res://VFX/Water/Beach.gdshaderinc\"\n#include \"res://scenes/world gen/Cliffs.gdshaderinc\"\nvoid fragment() {") \
 		.replace("ROUGHNESS = roughness;", """ROUGHNESS = roughness;
 	EMISSION = vec3(0.0);
-	beach_surf((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, length(VERTEX), TIME, ALBEDO, ROUGHNESS, EMISSION);""")
+	vec3 terrain_point = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	cliff_surface(terrain_point, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, ALBEDO);
+	beach_surf(terrain_point, length(VERTEX), TIME, ALBEDO, ROUGHNESS, EMISSION);""")
 	terrain_material.set_shader_param("beach_sea_level", sea_level)
+	terrain_material.set_shader_param("cliff_grain", preload("res://textures/dirt.jpeg"))
 	_collision_anchor = Node3D.new()
 	add_child(_collision_anchor)
 	_log("Runtime texture assets configured.")
@@ -688,7 +693,7 @@ func _create_region_maps(
 	var stride := REGION_SIZE + 2 * blend_radius
 	var zones: PackedByteArray = surface.RegionZones(world_origin, REGION_SIZE, heights, blend_radius)
 	var ids: PackedByteArray = biomes.RegionIds(world_origin - Vector2i.ONE * blend_radius, stride, zones)
-	var control_bytes: PackedByteArray = surface.BlendBiomes(ids, REGION_SIZE, blend_radius)
+	var control_bytes: PackedByteArray = surface.BlendBiomes(ids, REGION_SIZE, blend_radius, world_origin, _trail_texture)
 	var heightmap := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, heights.to_byte_array())
 	var control_map := Image.create_from_data(REGION_SIZE, REGION_SIZE, false, Image.FORMAT_RF, control_bytes)
 	return {"heightmap": heightmap, "controlmap": control_map}
@@ -718,6 +723,8 @@ func _populate_biome(region_location: Vector2i, region_origin: Vector3, biome_ro
 		if clearing.is_finite():
 			clearing_radius = _dungeons.ClearingRadius(region_location)
 	_ocean.AddRegion(biome_root, heightmap, _surface, HEIGHT_SCALE)
+	_surface.AddRouteRegion(biome_root, REGION_SIZE, _river_material,
+			preload("res://inventory/models/granite.obj"), preload("res://scenes/world gen/RouteStone.tres"))
 	var region_seed := int(generated_seed) ^ (region_location.x * 73856093) ^ (region_location.y * 19349663)
 	for biome_index in range(biome_resources.size()):
 		var biome := biome_resources[biome_index]
@@ -755,6 +762,10 @@ func _populate_biome(region_location: Vector2i, region_origin: Vector3, biome_ro
 				var transform := Transform3D(Basis(Vector3.UP, rng.randf_range(0, TAU)).scaled(Vector3.ONE * scale), Vector3(x, ground, z))
 				if ((biome.zone == TerrainBiome.Zone.LAND or definition.dry_land_only) and ground <= sea_level) or \
 						(biome.zone == TerrainBiome.Zone.OCEAN and ground > sea_level):
+					continue
+				if _surface.OnRoute(candidate_position.x, candidate_position.z, 3.0):
+					continue
+				if ground > sea_level + 24 and data.get_normal(sample).y < 0.72:
 					continue
 				if entrance.is_finite() and candidate_position.distance_squared_to(entrance) < 121.0:
 					continue
@@ -1241,6 +1252,21 @@ func _configure_runtime_assets(material: Terrain3DMaterial, assets: Terrain3DAss
 			surface.detiling_rotation = 0.5
 			surface.detiling_shift = 0.08
 			assets.set_texture_asset(texture_id, surface)
+	_configure_cave_texture(assets)
+	_trail_texture = -1
+	if assets.get_texture_count() <= 30 and mountain_height > 0:
+		_trail_texture = assets.get_texture_count()
+		var trail := _create_texture_asset("Mountain path", preload("res://textures/dirt.jpeg"))
+		trail.uv_scale = 0.58
+		trail.albedo_color = Color(0.96, 0.95, 0.90)
+		var bank := _create_texture_asset("River gravel", preload("res://textures/dirt.jpeg"))
+		bank.uv_scale = 0.46
+		bank.albedo_color = Color(0.48, 0.63, 0.82)
+		assets.set_texture_asset(_trail_texture, trail)
+		assets.set_texture_asset(_trail_texture + 1, bank)
+
+
+func _configure_cave_texture(assets: Terrain3DAssets) -> void:
 	if _caves and not _caves.CaveBiomes.is_empty() and _caves.EntranceBlendRadius > 0:
 		var mouth: CaveBiom
 		for candidate: CaveBiom in _caves.CaveBiomes:
@@ -1396,7 +1422,7 @@ func get_spawn_surface(point: Vector3) -> Vector2:
 		index = _biomes.BiomeAt(x, z, _surface.ZoneAt(x, z))
 	else:
 		return Vector2(NAN, TerrainBiome.Biome.NONE) # Terrain hole
-	if height <= sea_level:
+	if height <= sea_level or _surface.OnRoute(point.x, point.z, 1.0):
 		return Vector2(NAN, TerrainBiome.Biome.NONE)
 	var biome := TerrainBiome.Biome.NONE
 	if index >= 0 and index < biome_resources.size() and biome_resources[index] != null:

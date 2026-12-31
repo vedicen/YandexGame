@@ -128,7 +128,8 @@ func _check_mountains(generator, noise: FastNoiseLite, surface) -> void:
 			var added: float = surface.HeightAt(x, z) - original
 			assert(erosion >= 0 and erosion <= 1)
 			assert(map.BiomeAt(x, z, 0) == int(erosion >= 0.7))
-			if original <= generator.sea_level or erosion <= generator.mountain_threshold:
+			# The outer slopes of river valleys blend back over 14 metres.
+			if original <= generator.sea_level or (erosion <= generator.mountain_threshold and not surface.OnRoute(x, z, 14)):
 				assert(added == 0.0)
 			if added > peak:
 				peak = added

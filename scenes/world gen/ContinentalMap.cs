@@ -8,7 +8,7 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
     private FastNoiseLite _relief;
     private FastNoiseLite _continents;
     private FastNoiseLite _hills;
-    private FastNoiseLite _erosion, _ridges;
+    private FastNoiseLite _erosion, _ridges, _banks;
     private float _mountainThreshold, _mountainHeight;
     private FastNoiseLite _beachWidth;
     private float _hillHeight;
@@ -28,7 +28,7 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
     float IPlacementSurface.FloorAt(Vector2 p, float clearance)
     {
         float height = HeightAt(p.X, p.Y);
-        return height > SeaLevel ? height : float.NaN;
+        return height > SeaLevel && !OnRoute(p.X, p.Y, clearance) ? height : float.NaN;
     }
 
     public void Configure(FastNoiseLite relief, float scale, int halfSize, float frequency,
@@ -46,6 +46,10 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
         _coastRun = Math.Max(1f, coastRun);
         _mountainThreshold = Math.Clamp(mountainThreshold, 0f, 0.99f);
         _mountainHeight = Math.Max(0f, mountainHeight);
+        _banks = new FastNoiseLite
+        {
+            Seed = relief.Seed ^ 0x617C51A, Frequency = 0.075f, FractalOctaves = 3
+        };
         _erosion = new FastNoiseLite
         {
             Seed = relief.Seed ^ 0x29CA541D, Frequency = erosionFrequency,
@@ -87,6 +91,10 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
         _threshold = (samples[split - 1] + samples[split]) * 0.5f;
         _tiles.Clear();
         _order.Clear();
+        _routes.Clear();
+        _routeOrder.Clear();
+        _indices.Clear();
+        _indexOrder.Clear();
         _owner = (ulong)System.Threading.Interlocked.Increment(ref _version);
     }
 
@@ -196,7 +204,7 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
         return _mountainHeight * mass * coast * (0.25f + 0.75f * ridge * ridge);
     }
 
-    public float HeightAt(float x, float z)
+    private float NaturalHeight(float x, float z)
     {
         float distance = Field(x, z) - _threshold;
         float sign = distance >= 0 ? 1 : -1;
@@ -226,6 +234,31 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
             rise += extra * t * (2 - t);
         }
         return sign > 0 ? SeaLevel + rise + MountainRise(x, z, metres) : SeaLevel - rise;
+    }
+
+    public float HeightAt(float x, float z)
+    {
+        float height = NaturalHeight(x, z);
+        if (height <= SeaLevel || _mountainHeight == 0) return height;
+        var route = SampleRoute(new Vector2(x, z));
+        if (!route.Found) return height;
+        float d = route.Distance;
+        if (!route.River)
+        {
+            // Leave room for both collision triangles under the player, even
+            // where the worn dirt narrows to a single metre.
+            float verge = 2.45f + 0.42f * route.Width;
+            float tread = route.Height + 0.075f * _banks.GetNoise2D(x * 3f, z * 3f);
+            return Mathf.Lerp(tread, height, Mathf.SmoothStep(verge, 8f + route.Width, d));
+        }
+
+        // Keep the banks above the water plane, including on sloping terrain.
+        float edge = d - route.Width;
+        float channel = route.Height + Mathf.Clamp(edge * 0.58f, -1.35f, 1.1f);
+        float shoulder = Mathf.SmoothStep(1f, 14f, edge);
+        float carved = Mathf.Lerp(channel, height, shoulder);
+        return Mathf.Lerp(height, Math.Max(SeaLevel + 0.005f, carved),
+            Mathf.SmoothStep(0f, 0.06f, height - SeaLevel));
     }
 
     public float[] RegionHeights(Vector2I origin, int size)
