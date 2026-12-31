@@ -9,17 +9,16 @@ float foam_visibility(float meters) {
 // Signed depth is positive at sea and negative on the beach. The same
 // moving front crosses zero in both materials, irrespective of camera angle.
 vec4 surf_front(vec2 point, float depth, float seconds) {
-	float drift = field(point*0.46+seconds*0.08);
-	float phase = seconds*1.65 + drift*1.8 + 0.41*sin(dot(point,vec2(0.7,0.52)));
-	// Broad lobes stay anchored to the coast while smaller fingers ebb and flow.
-	float bank = field(point*0.23+vec2(4.2,1.8));
-	float fingers = field(point*0.94+0.16*sin(point.yx*1.6+seconds*0.65));
-	float spread = smoothstep(0.32,0.68,0.40*bank+0.38*drift+0.22*fingers);
-	float width = mix(0.20,1.48,spread)*(0.79+0.21*sin(phase));
-	float runup = 0.106+0.048*sin(phase)+0.055*(field(point*2.7-seconds*0.18)-0.5);
-	float wash = smoothstep(-0.024,0.028,depth/width+runup);
-	float wave = phase+depth*15.0;
-	float breaker = smoothstep(0.34,0.99,sin(wave))*(1.0-smoothstep(0.06,0.84,depth))
+	// Broad, slow variations steer the front; small-scale detail lives in the film.
+	float drift = field(point*0.075+seconds*0.025);
+	float phase = seconds*1.65 + drift*0.85 + 0.15*sin(dot(point,vec2(0.16,0.12)));
+	float bank = field(point*0.055+vec2(4.2,1.8));
+	float spread = smoothstep(0.10,0.90,0.55*bank+0.45*drift);
+	float width = mix(0.40,1.28,spread)*(0.79+0.21*sin(phase));
+	float runup = 0.106+0.048*sin(phase);
+	float wash = smoothstep(-0.09,0.09,depth/width+runup);
+	float wave = phase+depth*9.0;
+	float breaker = (0.5+0.5*sin(wave))*(1.0-smoothstep(0.06,0.84,depth))
 		*mix(0.48,1.0,spread);
 	float slope = cos(wave)*(1.0-smoothstep(0.12,0.94,depth));
 	return vec4(wash,breaker,slope,width);

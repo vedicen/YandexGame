@@ -132,6 +132,7 @@ public partial class EnviromentManager : Node
 		if (_cloudOverlay != null) _cloudOverlay.Visible = enabled || _fogEnabled;
 		_skyMaterial.Shader = GD.Load<Shader>(enabled
 			? "res://VFX/Clouds/Volume.gdshader" : "res://VFX/Clouds/Skybox.gdshader");
+		if (enabled) _skyMaterial.SetShaderParameter("distance_fog", _fogEnabled && _cloudOverlay != null);
 		SetCloudParameter("field", GD.Load<Texture3D>("res://VFX/Clouds/Field.tres"));
 		ApplyWeather();
 		UpdateLighting();
@@ -153,6 +154,7 @@ public partial class EnviromentManager : Node
 	public void SetFogEnabled(bool enabled)
 	{
 		_fogEnabled = enabled;
+		if (_volumeEnabled) _skyMaterial.SetShaderParameter("distance_fog", enabled && _cloudOverlay != null);
 		_occlusion?.SetShaderParameter("distance_fog", enabled);
 		if (_cloudOverlay != null) _cloudOverlay.Visible = enabled || _volumeEnabled;
 	}

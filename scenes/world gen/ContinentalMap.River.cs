@@ -16,6 +16,7 @@ public partial class ContinentalMap
         var normals = new List<Vector3>();
         var uv = new List<Vector2>();
         var flow = new List<Vector2>();
+        var opacity = new List<Color>();
         var triangles = new List<int>();
         var stones = new List<(Transform3D Transform, Color Tint)>();
         var grass = new List<(Transform3D Transform, Color Tint)>();
@@ -55,6 +56,9 @@ public partial class ContinentalMap
                 normals.Add(new Vector3(slope.X, 1, slope.Y).Normalized());
                 uv.Add(new Vector2(line.Across, line.Along));
                 flow.Add(new Vector2(line.Width - line.Distance, line.Grade));
+                // Fade before the endpoint where downstream UVs stop advancing.
+                float river = Mathf.SmoothStep(1.5f, 12f, line.ToMouth);
+                opacity.Add(new Color(1f, 1f, 1f, river));
                 grid[z * stride + x] = vertices.Count;
             }
         }
@@ -87,6 +91,7 @@ public partial class ContinentalMap
             int i = z * stride + x;
             int a = grid[i] - 1, b = grid[i + 1] - 1, c = grid[i + stride] - 1, d = grid[i + stride + 1] - 1;
             if (a < 0 || b < 0 || c < 0 || d < 0) continue;
+            if (opacity[a].A + opacity[b].A + opacity[c].A + opacity[d].A == 0f) continue;
             triangles.Add(a); triangles.Add(b); triangles.Add(c);
             triangles.Add(c); triangles.Add(b); triangles.Add(d);
         }
@@ -95,6 +100,7 @@ public partial class ContinentalMap
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = vertices.ToArray();
         arrays[(int)Mesh.ArrayType.Normal] = normals.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = opacity.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
         arrays[(int)Mesh.ArrayType.TexUV2] = flow.ToArray();
         arrays[(int)Mesh.ArrayType.Index] = triangles.ToArray();

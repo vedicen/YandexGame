@@ -44,6 +44,9 @@ public partial class SettingsMenu : Control
         var clouds = GetNode<CheckButton>("Center/Panel/Margin/Content/Tabs/Графика/VolumetricClouds");
         clouds.ButtonPressed = GraphicsSettings.VolumetricClouds;
         clouds.Toggled += enabled => GraphicsSettings.VolumetricClouds = enabled;
+        var hideOutOfView = GetNode<CheckButton>("Center/Panel/Margin/Content/Tabs/Графика/HideOutOfView");
+        hideOutOfView.ButtonPressed = GraphicsSettings.HideOutOfView;
+        hideOutOfView.Toggled += enabled => GraphicsSettings.HideOutOfView = enabled;
 
         var game = GetNode<Control>("Center/Panel/Margin/Content/Tabs/Игра");
         var tabs = game.GetParent<TabContainer>();

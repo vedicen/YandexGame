@@ -6,9 +6,11 @@
 [ext_resource type="PackedScene" uid="uid://v58ditbomsbl" path="res://models/enemy models/Goblin/GoblinRun.fbx" id="3_qnxdt"]
 [ext_resource type="PackedScene" uid="uid://kj8oreb4vtdk" path="res://models/enemy models/Goblin/GoblinAttack.fbx" id="4_eg82d"]
 [ext_resource type="PackedScene" uid="uid://dl3totibwh1wp" path="res://models/enemy models/Goblin/GoblinRunWithSword.fbx" id="4_qnxdt"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="7_xjmha"]
 
 [node name="EnemyGoblin" unique_id=757652966 instance=ExtResource("1_ngqag")]
 Race = 3
+Skills = null
 ModelScene = ExtResource("2_iqo5f")
 IdleAnimationScene = ExtResource("2_iqo5f")
 WalkAnimationScene = ExtResource("3_eg82d")
@@ -16,8 +18,37 @@ RunAnimationScene = ExtResource("3_qnxdt")
 RunWithSwordAnimationScene = ExtResource("4_qnxdt")
 Attack1AnimationScene = ExtResource("4_eg82d")
 Attack2AnimationScene = ExtResource("4_eg82d")
-dispawn = 2
+
+[node name="EnemyAIComponent" parent="." index="1" unique_id=1704726324]
+RescanInterval = 0.5
+
+[node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
+VisualHandItemPosition = Vector3(0, 0.12, 0.18)
+VisualHandItemRotationDegrees = Vector3(0, 0, 45)
+VisualHandItemScale = Vector3(0.35, 0.35, 0.35)
+VisualUseItemPosition = Vector3(0.16, -0.05, 0.1)
+VisualUseItemRotationDegrees = Vector3(0, 0, 0)
+VisualUseItemScale = Vector3(0.35, 0.35, 0.35)
+Slots = Array[ExtResource("7_xjmha")]([])
+MinSlotsForDeathChest = 4
+
+[node name="AttributesComponent" parent="." index="4" unique_id=850477259]
+BaseConstitution = 2.0
+BaseHealthRegen = 0.0
+BaseDefense = 0.0
+BaseFallDamageMultiplier = 0.7
+
+[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
+MaxHealth = 100.0
+RequiredToolType = 0
+HideHealthBar = false
+ToDisplayName = false
 
 [node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
 Aggression = 2
 TargetRaces = Array[int]([4])
+MeleeAttackRange = 1.6
+BowMinRange = 10.0
+BowMaxRange = 20.0
+AttackCooldown = 1.0
+PotionHealthThreshold = 30.0

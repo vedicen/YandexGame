@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode cull_disabled;
+render_mode cull_disabled, depth_prepass_alpha;
 
 #include "res://VFX/Water/WaterNoise.gdshaderinc"
 
@@ -26,6 +26,8 @@ void fragment() {
 	vec3 water = mix(deep_water,shallows,clamp(tint,0.0,1.0)) + 0.036*lace*crest;
 	NORMAL = normalize(NORMAL+vec3(swell-0.5,crest-0.5,0.0)*0.24);
 	ALBEDO = mix(water,vec3(0.72,0.89,0.90),foam);
+	// Break up the mixing front with the current, keeping both ends exact.
+	ALPHA = COLOR.a + (swell-0.5)*COLOR.a*(1.0-COLOR.a);
 	SPECULAR = 0.18;
 	ROUGHNESS = mix(0.4,0.78,foam);
 }

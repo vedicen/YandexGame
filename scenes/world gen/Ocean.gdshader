@@ -1,9 +1,10 @@
 shader_type spatial;
-render_mode unshaded, cull_disabled;
+render_mode cull_disabled, diffuse_lambert, depth_prepass_alpha;
 
 #include "res://VFX/Water/Surf.gdshaderinc"
 
 uniform sampler2D terrain_depth : repeat_disable, filter_linear;
+uniform sampler2D offshore_distance : repeat_disable, filter_linear;
 uniform vec2 region_origin;
 uniform float region_size = 0.0;
 // Waterline ellipses: world XZ center and radii, independent of the camera.
@@ -19,6 +20,7 @@ uniform float bubble_scale : hint_range(1.0, 10.0) = 4.0;
 uniform float shadow_depth : hint_range(0.0, 0.5) = 0.13;
 uniform float shadow_strength : hint_range(0.0, 1.0) = 0.62;
 uniform float speed : hint_range(0.0, 2.0) = 1.0;
+uniform float swell_strength : hint_range(0.0, 1.5) = 1.0;
 // Optional wake map: expiry and effective birth time in seconds.
 uniform sampler2D wake_map : filter_linear, repeat_disable, hint_default_black;
 uniform float foam_rise_time : hint_range(0.05, 1.0) = 0.4;
@@ -34,6 +36,7 @@ uniform float wave_amplitude : hint_range(0.0, 0.12) = 0.055;
 uniform float crest_foam : hint_range(0.0, 1.0) = 0.88;
 varying vec3 world;
 varying vec3 relief;
+varying vec3 swell;
 
 vec4 wave_profile(vec2 pos, float t, int count) {
 	vec4 profile = vec4(0.0);
@@ -62,14 +65,96 @@ vec4 wave_profile(vec2 pos, float t, int count) {
 	return profile;
 }
 
+// A steep shore-facing front and a longer trailing slope. Vary the peak
+// position per wave; both height and slope match at the troughs.
+vec3 wave_train(float travel, vec2 gradient, float spacing, float amplitude) {
+	float cycle = travel/spacing;
+	vec2 variation = hash2(vec2(floor(cycle),spacing));
+	float peak = mix(0.24,0.42,variation.x);
+	float x = fract(cycle);
+	float rate = x < peak ? 1.0/peak : -1.0/(1.0-peak);
+	float u = 1.0+(x-peak)*rate;
+	float slope = 12.0*u*(1.0-u)*rate/spacing;
+	float height = 2.0*smoothstep(0.0,1.0,u)-1.0;
+	// Modulate continuously so neighbouring waves share the same trough.
+	float group = mix(0.62,1.0,field(vec2(cycle*0.68,spacing)));
+	return amplitude*group*vec3(gradient*slope,height);
+}
+
+// Quadratic B-spline over the coast grid. Differentiate the same surface
+// for lighting so crest direction changes smoothly across cell boundaries.
+vec3 smooth_coast(vec2 pos) {
+	float side = float(textureSize(offshore_distance,0).x);
+	float cell = region_size/(side-3.0);
+	vec2 grid = (pos-region_origin)/cell+1.0;
+	ivec2 center = ivec2(floor(grid+0.5));
+	vec2 f = grid-vec2(center);
+	vec2 lo = 0.5*(0.5-f)*(0.5-f);
+	vec2 hi = 0.5*(0.5+f)*(0.5+f);
+	vec3 wx = vec3(lo.x,0.75-f.x*f.x,hi.x);
+	vec3 wy = vec3(lo.y,0.75-f.y*f.y,hi.y);
+	vec3 dx = vec3(f.x-0.5,-2.0*f.x,f.x+0.5);
+	vec3 dy = vec3(f.y-0.5,-2.0*f.y,f.y+0.5);
+	vec3 coast = vec3(0.0);
+	for (int j = 0; j < 3; j++) {
+		ivec2 p = center+ivec2(0,j-1);
+		vec3 row = vec3(texelFetch(offshore_distance,p-ivec2(1,0),0).r,
+			texelFetch(offshore_distance,p,0).r,texelFetch(offshore_distance,p+ivec2(1,0),0).r);
+		float d = dot(row,wx);
+		coast += vec3(dot(row,dx)*wy[j],d*dy[j],d*wy[j]);
+	}
+	return vec3(coast.xy/cell,coast.z);
+}
+
+vec3 ocean_swell(vec2 pos, float seconds) {
+	vec2 wind = vec2(-0.88,-0.47);
+	vec2 gradient = wind;
+	float offshore = dot(pos,wind);
+	float open_sea = 1.0;
+	if (region_size > 0.0) {
+		vec3 coast = smooth_coast(pos);
+		offshore = coast.z;
+		gradient = coast.xy;
+		open_sea = smoothstep(220.0,400.0,offshore);
+	}
+	// Increasing phase moves each crest towards smaller distances to land.
+	float bend = 3.6*(field(pos*0.054)-0.5);
+	float chop = 1.7*(field(pos*0.105+7.0)-0.5);
+	vec3 profile = vec3(0.0);
+	if (open_sea < 1.0) {
+		float irregularity = mix(0.08,1.0,smoothstep(10.0,65.0,offshore));
+		profile = wave_train(offshore+bend*irregularity+3.1*seconds,gradient,16.0,0.24)
+			+wave_train(offshore+chop*irregularity+2.2*seconds,gradient,9.3,0.11);
+	}
+	if (open_sea > 0.0) {
+		vec2 crosswind = vec2(-0.95,0.31);
+		vec3 ocean = wave_train(dot(pos,wind)+bend+3.1*seconds,wind,16.0,0.24)
+			+wave_train(dot(pos,crosswind)+chop+2.2*seconds,crosswind,9.3,0.11);
+		profile = mix(profile,ocean,open_sea);
+	}
+	// The submerged river bed extends inland, but offshore swells should
+	// break at the natural coast rather than poke through the river surface.
+	return region_size > 0.0 ? profile*smoothstep(0.0,9.0,offshore) : profile;
+}
+
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	swell = vec3(0.0);
+	float distance_xz = distance(world.xz,CAMERA_POSITION_WORLD.xz);
+	if (distance_xz < 160.0 && swell_strength > 0.0) {
+		float weight = swell_strength*(1.0-smoothstep(95.0,160.0,distance_xz));
+		if (region_size > 0.0) {
+			vec2 uv = (world.xz-region_origin+0.5)/(region_size+1.0);
+			weight *= smoothstep(0.12,1.1,textureLod(terrain_depth,uv,0.0).r);
+		}
+		swell = weight*ocean_swell(world.xz,TIME*speed);
+	}
 	relief = vec3(0.0);
 	if (wake_extent > 0.0) {
 		relief = wave_profile(world.xz,TIME*speed*0.45,16).xyz;
-		VERTEX.y += relief.z;
-		world.y += relief.z;
 	}
+	VERTEX.y += swell.z+relief.z;
+	world.y += swell.z+relief.z;
 }
 
 float contact(vec2 point) {
@@ -86,7 +171,6 @@ float contact(vec2 point) {
 	return amount;
 }
 
-// Keep the painted highlights crisp while the contact foam fades into water.
 vec2 surface_field(vec2 p, float t, float proximity) {
 	vec2 warp = vec2(field(p*0.92+t*0.17), field(p*0.84-t*0.19+7.3))-0.5;
 	vec2 q = p+warp*0.48+0.06*sin(3.7*p.yx+t);
@@ -108,19 +192,36 @@ vec2 surface_field(vec2 p, float t, float proximity) {
 	return vec2(strokes,min(holes,spray));
 }
 
+// Monotone cubic Hermite knots: percent and slope per 10 m.
+// Interior slopes use the harmonic mean of adjacent drops; both ends are flat.
+const vec2 DETAIL_CURVE[10] = {
+	vec2(100.0, 0.0), vec2(75.0, -18.75), vec2(60.0, -15.0),
+	vec2(45.0, -15.0), vec2(30.0, -15.0), vec2(15.0, -60.0/7.0),
+	vec2(9.0, -4.8), vec2(5.0, -24.0/7.0), vec2(2.0, -2.4), vec2(0.0, 0.0)
+};
+
+float surface_detail(float meters) {
+	float x = clamp((meters-10.0)/10.0,0.0,9.0);
+	int i = min(int(x),8);
+	float u = x-float(i);
+	vec2 a = DETAIL_CURVE[i];
+	vec2 b = DETAIL_CURVE[i+1];
+	float value = mix(a.x,b.x,smoothstep(0.0,1.0,u));
+	return 0.01*(value+u*(1.0-u)*mix(a.y,-b.y,u));
+}
+
 void fragment() {
 	float t = TIME*speed*0.45;
 	vec2 p = world.xz-vec2(0.25,0.09)*t;
 	vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
 	float meters = length(VERTEX);
 	float fade = foam_visibility(meters);
-	// 1 / log10(distance), saturated at full opacity within ten metres.
-	float stroke_opacity = log(3)/log(max(3,meters));
+	float contrast = surface_detail(meters);
 	// At grazing angles a pixel can cover several metres even near the camera.
 	float footprint = length(fwidth(world.xz));
-	float stroke_fade = fade*(1.0-smoothstep(0.055,0.48,footprint));
-	float distance_blend = smoothstep(40.0,150.0,meters);
-	float contrast = mix(1.0,0.09,distance_blend);
+	float resolved = 1.0-smoothstep(0.055,0.48,footprint);
+	// Stretch only the surface foam's fade range beyond 10 m.
+	float foam_detail = surface_detail(10.0+(meters-10.0)/1.725)*resolved;
 	float proximity = 0.0;
 	vec3 shape = relief;
 	vec4 surf = vec4(0.0);
@@ -140,8 +241,7 @@ void fragment() {
 				proximity = max(proximity,max(wash*(0.73+0.27*surf.x),0.94*surf.y));
 			}
 		}
-		// Game tiles have only four vertices. Evaluate the same crest, normal
-		// and trough per pixel instead of subdividing the whole ocean.
+		// Contact ripples are narrower than the one-metre swell grid.
 		if (wave_count > 0 && meters < 70.0) {
 			vec4 profile = wave_profile(world.xz,t,wave_count);
 			shape = profile.xyz;
@@ -162,9 +262,13 @@ void fragment() {
 			proximity = max(proximity,crest_foam*crest*mix(0.32,1.12,breaking));
 		}
 	}
+	float crest_mask = smoothstep(0.13,0.29,swell.z);
+	p += swell.xy*0.42;
 	vec2 shift = shadow_depth*(vec2(0.58,0.22)+eye.xz*0.86);
 	vec2 cap = surface_field(p,t,proximity);
 	vec2 lower = surface_field(p-shift,t,proximity+min(proximity,shadow_depth*0.75));
+	cap.x -= 0.16*crest_mask;
+	lower.x -= 0.16*crest_mask;
 	float aa = max(0.004,0.55*fwidth(cap.x));
 	float blur = 0.024+shadow_depth*0.14+0.5*fwidth(lower.x);
 	float edge = 1.0+0.5*fwidth(cap.y);
@@ -183,38 +287,38 @@ void fragment() {
 		foam *= 1.0-detail*voids*(0.38+0.48*(1.0-density));
 		foam = max(foam,detail*density*lace*clump*0.8*(1.0-smoothstep(0.1,1.15,cap.y)));
 	}
-	float shade = max(stroke_opacity*(1.0-smoothstep(-blur,blur,lower.x)),
-		0.72*density*(1.0-smoothstep(-1.6,1.6,lower.y)));
-	float cover = max(stroke_opacity*(1.0-smoothstep(-aa,aa,cap.x)),foam);
+	float shadow = foam_detail*(1.0-smoothstep(-blur,blur,lower.x));
+	float shade = max(shadow,0.72*density*(1.0-smoothstep(-1.6,1.6,lower.y)));
+	float strokes = foam_detail*(1.0-smoothstep(-aa,aa,cap.x));
+	float cover = max(strokes,foam);
 	p += shape.xy*0.057;
 	vec2 ripple = vec2(p.x,p.y+0.14*sin(p.x*3.0+t)+0.08*sin(p.y*5.0-t));
 	float glint = field(ripple*vec2(2.4,10.0)+t);
-	float hue = field(p*0.31+0.24*sin(p.yx+t))*0.72+mix(0.5,field(ripple*1.45-t*0.2),stroke_fade)*0.28;
-	hue = smoothstep(0.16,0.9,hue+0.085*(glint-0.5)*stroke_fade);
-	hue = mix(hue,floor(hue*5.0)/5.0,stroke_fade);
-	// Replace small colour patches with broad, low-contrast swells near the horizon.
-	float swell = field(p*vec2(0.027,0.054)+vec2(0.0,t*0.04));
-	float broad_hue = 0.43+0.18*(swell-0.5)*(1.0-smoothstep(2.0,20.0,footprint));
-	hue = mix(hue,broad_hue,distance_blend);
+	float hue = field(p*0.31+0.24*sin(p.yx+t))*0.72+mix(0.5,field(ripple*1.45-t*0.2),resolved)*0.28;
+	hue = smoothstep(0.16,0.9,hue+0.085*(glint-0.5)*resolved);
+	hue = mix(hue,floor(hue*5.0)/5.0,resolved);
+	hue = mix(0.43,hue,contrast);
 	vec3 water = mix(deep_color,light_color,hue);
 	water *= 1.0+0.24*surf.z*fade;
-	vec3 normal = normalize(vec3(-shape.x,1.0,-shape.y));
-	vec3 sun = normalize(vec3(-0.74,0.86,0.52));
-	float slope_light = dot(normal,sun)-sun.y;
-	float highlight = pow(max(dot(normal,normalize(sun+eye)),0.0),42.0);
-	water *= 1.0+clamp(1.2*slope_light+7.0*min(shape.z,0.0),-0.57,0.45);
-	float shine = 8.0*max(shape.z,0.0)+0.65*highlight*smoothstep(0.0,0.24,length(shape.xy));
+	vec2 slope = shape.xy+swell.xy;
+	vec3 normal = normalize(vec3(-slope.x,1.0,-slope.y));
+	water *= 1.0+0.42*swell.z;
+	water *= 1.0+max(7.0*min(shape.z,0.0),-0.57);
+	float shine = 8.0*max(shape.z,0.0);
 	water = mix(water,vec3(0.68,1.0,0.95),min(shine,0.88));
-	water *= 1.0-shadow_strength*shade*contrast*vec3(0.96,1.0,0.73);
-	water += vec3(0.32,0.62,0.72)*smoothstep(0.84,0.99,glint)*stroke_fade*contrast;
-	water += vec3(0.06,0.18,0.19)*max(foam,stroke_opacity*contrast*(1.0-smoothstep(0.0,0.074,cap.x)));
-	vec3 froth = mix(foam_color,vec3(0.42,0.94,0.85),0.65*min(1.0-foam,smoothstep(-0.049,0.0,cap.x)));
+	water *= 1.0-shadow_strength*shade*vec3(0.96,1.0,0.73);
+	water += vec3(0.32,0.62,0.72)*smoothstep(0.84,0.99,glint)*contrast*resolved;
+	water += vec3(0.06,0.18,0.19)*max(foam,foam_detail*(1.0-smoothstep(0.0,0.074,cap.x)));
+	vec3 froth = mix(foam_color,vec3(0.42,0.94,0.85),0.65*foam_detail*min(1.0-foam,smoothstep(-0.049,0.0,cap.x)));
 	froth = mix(froth,vec3(0.36,0.76,0.71),film*foam);
-	froth = mix(water,froth,max(contrast,foam));
-	vec3 color = mix(water,froth*(1.0+0.33*slope_light),cover);
+	vec3 color = mix(water,froth,cover);
 	if (shoreline > 0.0) {
 		float film_mask = surf_film(world.xz,TIME);
 		color = mix(color,surf_white(film_mask),fade*max(seam,shoreline*film_mask));
 	}
 	ALBEDO = color;
+	ALPHA = mix(0.8,1.0,smoothstep(10.0,20.0,meters));
+	NORMAL = mat3(VIEW_MATRIX)*normal;
+	ROUGHNESS = mix(0.42,0.85,cover);
+	SPECULAR = 0.18;
 }

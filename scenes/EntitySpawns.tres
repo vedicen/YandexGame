@@ -17,13 +17,11 @@ AllBiomes = true
 [sub_resource type="Resource" id="Resource_3be46"]
 script = ExtResource("2_rule")
 Scene = ExtResource("3_cbp4v")
-TerrainBiomes = 1
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
 [sub_resource type="Resource" id="Resource_qnxdt"]
 script = ExtResource("2_rule")
 Scene = ExtResource("4_iq315")
-TerrainBiomes = 2
 metadata/_custom_type_script = "uid://claku8l2q0rhh"
 
 [resource]

@@ -13,7 +13,7 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
     private FastNoiseLite _beachWidth;
     private float _hillHeight;
     private float _coastRun;
-    private const int CoastCell = 8;
+    internal const int CoastCell = 8;
     // Overlap by the full distance cap: an unseen crossing cannot influence
     // either copy of an edge. Keep only a bounded working set across workers.
     private const int TileSize = 1024, Padding = 512;
@@ -133,7 +133,15 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
             distances[b] = Math.Min(distances[b], CoastCell - along);
         }
 
-        // Two chamfer passes propagate the interpolated crossings in all directions.
+        PropagateDistances(distances, side);
+        for (int i = 0; i < field.Length; i++)
+            if (field[i] < 0) distances[i] = -distances[i];
+        return distances;
+    }
+
+    // Two chamfer passes propagate the interpolated crossings in all directions.
+    internal static void PropagateDistances(float[] distances, int side)
+    {
         const float diagonal = CoastCell * 1.41421356f;
         for (int pass = 0; pass < 2; pass++)
         {
@@ -154,12 +162,9 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
                 distances[i] = d;
             }
         }
-        for (int i = 0; i < field.Length; i++)
-            if (field[i] < 0) distances[i] = -distances[i];
-        return distances;
     }
 
-    private float ShoreDistance(float x, float z)
+    internal float ShoreDistance(float x, float z)
     {
         var key = new Vector2I(Mathf.FloorToInt(x / TileSize), Mathf.FloorToInt(z / TileSize));
         if (_lastTile.Owner != _owner || _lastTile.Key != key)
@@ -239,10 +244,19 @@ public partial class ContinentalMap : RefCounted, IPlacementSurface
     public float HeightAt(float x, float z)
     {
         float height = NaturalHeight(x, z);
-        if (height <= SeaLevel || _mountainHeight == 0) return height;
+        if (height <= SeaLevel - 1.35f || _mountainHeight == 0) return height;
         var route = SampleRoute(new Vector2(x, z));
         if (!route.Found) return height;
         float d = route.Distance;
+        // Continue the channel through the beach. The ocean mesh is generated
+        // only over submerged terrain, so leave a wet overlap before the tip.
+        if (route.River && route.ToMouth < 20f)
+        {
+            float mouth = (1f - Mathf.SmoothStep(12f, 20f, route.ToMouth))
+                * Mathf.SmoothStep(-1f, 2.5f, route.Width - d);
+            height = Mathf.Lerp(height, Math.Min(height, SeaLevel - 1.35f), mouth);
+        }
+        if (height <= SeaLevel) return height;
         if (!route.River)
         {
             // Leave room for both collision triangles under the player, even

@@ -59,14 +59,14 @@ vec3 cloud_light(float light, float glare) {
 	return mix(mix(horizon,vec3(0.084,0.018,0.18),ether)*(0.35+light),lit,day);
 }
 
-vec3 background_sky(vec3 ray, float clock, bool clouds) {
+vec3 background_sky(vec3 ray, float clock, float cloud_opacity) {
 	float h = max(0.0,ray.y);
 	vec3 sky_color = mix(horizon,zenith,1.0-exp(-3.35*h));
 	float facing = max(dot(ray,sun_dir),0.0);
 	float glow = pow(facing,14.0);
 	sky_color += sun_tint*smoothstep(-0.065,0.08,sun_dir.y)
 		*(0.25*glow+0.65*pow(facing,350.0)+3.0*smoothstep(0.99972,0.99983,facing));
-	if (clouds && h > 0.01 && humidity > 0.0) {
+	if (cloud_opacity > 0.0 && h > 0.01 && humidity > 0.0) {
 		vec3 p = vec3(ray.x,0.0,ray.z)*0.43/(h+0.05);
 		vec3 wind = vec3(clock*0.002,0.62,0.07);
 		vec3 local = vec3(ray.x,0.0,ray.z)*0.36/max(h,0.05);
@@ -75,7 +75,7 @@ vec3 background_sky(vec3 ray, float clock, bool clouds) {
 		float coverage = smoothstep(-0.055,0.055,d)*smoothstep(0.01,0.22,h)*smoothstep(0.0,0.09,humidity);
 		vec3 offset = sun_dir*0.032;
 		float light = clamp(0.72-d*1.6+2.6*(n-weather_noise(p+offset,wind,local+offset,clock)),0.09,1.0);
-		sky_color = mix(sky_color,cloud_light(light,glow),coverage*(0.82-0.27*cloud_mix.x));
+		sky_color = mix(sky_color,cloud_light(light,glow),cloud_opacity*coverage*(0.82-0.27*cloud_mix.x));
 	}
 	return sky_color;
 }

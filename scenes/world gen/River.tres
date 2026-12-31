@@ -3,4 +3,5 @@
 [ext_resource type="Shader" path="res://scenes/world gen/River.gdshader" id="river"]
 
 [resource]
+render_priority = -101
 shader = ExtResource("river")

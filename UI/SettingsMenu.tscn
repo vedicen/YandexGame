@@ -129,6 +129,11 @@ custom_minimum_size = Vector2(0, 40)
 layout_mode = 2
 text = "VOLUMETRIC_CLOUDS"
 
+[node name="HideOutOfView" type="CheckButton" parent="Center/Panel/Margin/Content/Tabs/Графика"]
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+text = "HIDE_OUT_OF_VIEW"
+
 [node name="Игра" type="VBoxContainer" parent="Center/Panel/Margin/Content/Tabs" unique_id=1972774394]
 visible = false
 layout_mode = 2

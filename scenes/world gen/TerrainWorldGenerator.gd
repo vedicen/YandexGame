@@ -80,6 +80,7 @@ var generated_seed: int
 var _biomes: BiomeMap
 var _biome_nodes: Dictionary = {}
 var _hidden_behind_regions: Dictionary = {}
+var _hide_out_of_view := false
 var _collision_target: Node3D
 var _spawn_anchor: Node3D
 @onready var _caves := get_node_or_null("../CaveManager")
@@ -294,7 +295,7 @@ func generate_terrain(seed: int, spawn_position := Vector3.ZERO) -> void:
 	EMISSION = vec3(0.0);
 	vec3 terrain_point = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	cliff_surface(terrain_point, (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz, ALBEDO);
-	beach_surf(terrain_point, length(VERTEX), TIME, ALBEDO, ROUGHNESS, EMISSION);""")
+	beach_surf(terrain_point, length(VERTEX), TIME, ALBEDO, ROUGHNESS);""")
 	terrain_material.set_shader_param("beach_sea_level", sea_level)
 	terrain_material.set_shader_param("cliff_grain", preload("res://textures/dirt.jpeg"))
 	_collision_anchor = Node3D.new()
@@ -1198,6 +1199,14 @@ func _unload_distant_regions(center: Vector2i) -> void:
 		])
 
 
+func set_hide_out_of_view(enabled: bool) -> void:
+	if _hide_out_of_view == enabled:
+		return
+	_hide_out_of_view = enabled
+	if terrain != null:
+		_update_behind_camera_regions()
+
+
 func _update_behind_camera_regions() -> void:
 	var camera := get_viewport().get_camera_3d()
 	if camera == null or terrain == null:
@@ -1210,7 +1219,9 @@ func _update_behind_camera_regions() -> void:
 		var location: Vector2i = region.location + _window
 		var center := Vector3((location.x + 0.5) * REGION_SIZE, camera_position.y, (location.y + 0.5) * REGION_SIZE)
 		var to_region := Vector2(center.x - camera_position.x, center.z - camera_position.z)
-		if to_region.length() <= REGION_SIZE * 2.0 or _peer_regions.has(location):
+		if _biome_nodes.has(location):
+			_ocean.UpdateDetail(_biome_nodes[location], to_region, REGION_SIZE * 0.5)
+		if not _hide_out_of_view or to_region.length() <= REGION_SIZE * 2.0 or _peer_regions.has(location):
 			continue
 		if forward.dot(to_region.normalized()) < -0.15:
 			terrain.data.set_region_deleted(region.location, true)
@@ -1224,7 +1235,7 @@ func _update_behind_camera_regions() -> void:
 		var to_region := Vector2(region_center.x - camera_position.x, region_center.z - camera_position.z)
 		var in_front := to_region.length() <= REGION_SIZE * 2.0 or \
 			forward.dot(to_region.normalized()) >= -0.15
-		if in_front or _peer_regions.has(location):
+		if not _hide_out_of_view or in_front or _peer_regions.has(location):
 			terrain.data.set_region_deleted(location - _window, false)
 			_hidden_behind_regions.erase(location)
 			if _biome_nodes.has(location) and is_instance_valid(_biome_nodes[location]):

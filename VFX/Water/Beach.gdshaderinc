@@ -4,7 +4,7 @@ uniform float beach_sea_level = 0.0;
 
 // Draw the swash directly on Terrain3D so it follows the actual sand triangles.
 void beach_surf(vec3 point, float meters, float seconds, inout vec3 sand,
-		inout float roughness, inout vec3 emission) {
+		inout float roughness) {
 	float h = point.y-beach_sea_level;
 	if (h < -0.02 || h > 0.32 || meters >= foam_distance) { return; }
 	vec4 front = surf_front(point.xz,-h,seconds);
@@ -22,9 +22,6 @@ void beach_surf(vec3 point, float meters, float seconds, inout vec3 sand,
 		float edge = surf_seam(point.xz,h,front.w,seconds);
 		// Subpixel cell walls look like cracks when isolated on dark sand.
 		float coverage = mix(smoothstep(0.21,0.9,film)*smoothstep(0.44,0.59,film)*wash,visible,edge);
-		float lighting = 0.23*(1.0-edge);
-		vec3 froth = surf_white(film);
-		sand = mix(sand,froth*lighting,coverage);
-		emission += froth*(1.0-lighting)*coverage;
+		sand = mix(sand,surf_white(film),coverage);
 	}
 }

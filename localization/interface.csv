@@ -15,6 +15,7 @@ RESTART,Перезапустить игру,Restart game
 DRAW_DISTANCE,Радиус прорисовки (чанки),Render distance (chunks)
 FOG,Туман,Fog
 VOLUMETRIC_CLOUDS,Объёмные облака,Volumetric clouds
+HIDE_OUT_OF_VIEW,Скрывать объекты вне поля зрения,Hide objects outside the field of view
 AUTOSAVE,Автосохранение,Autosave
 INTERVAL,Интервал автосохранения,Autosave interval
 MINUTES,мин,min

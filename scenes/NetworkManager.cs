@@ -140,6 +140,8 @@ public partial class NetworkManager : Node3D
 			PlayerSpawner = GetNodeOrNull<MultiplayerSpawner>("PlayerSpawner");
 		if (TerrainGenerator != null)
 		{
+			ApplyHideOutOfView(GraphicsSettings.HideOutOfView);
+			GraphicsSettings.HideOutOfViewChanged += ApplyHideOutOfView;
 			TerrainGenerator.Connect("terrain_region_requested",
 				Callable.From<Vector2I>(OnTerrainRegionRequested));
 			TerrainGenerator.Connect("remote_terrain_region_generated",
@@ -196,6 +198,7 @@ public partial class NetworkManager : Node3D
 	{
 		FinishAutosave();
 		GraphicsSettings.DrawDistanceChanged -= OnDrawDistancePreferenceChanged;
+		GraphicsSettings.HideOutOfViewChanged -= ApplyHideOutOfView;
 		_lanServerResponder?.Dispose();
 		GetTree().NodeAdded -= OnNodeAdded;
 		Multiplayer.PeerConnected -= OnPeerConnected;
@@ -204,6 +207,9 @@ public partial class NetworkManager : Node3D
 		Multiplayer.ConnectionFailed -= OnConnectionFailed;
 		Multiplayer.ServerDisconnected -= OnServerDisconnected;
 	}
+
+	private void ApplyHideOutOfView(bool enabled) =>
+		TerrainGenerator.Call("set_hide_out_of_view", enabled);
 
 	private void ApplyDrawDistance(int chunks)
 	{

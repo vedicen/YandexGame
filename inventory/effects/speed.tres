@@ -1,7 +1,7 @@
-[gd_resource type="Resource" script_class="StatusEffect" format=3]
+[gd_resource type="Resource" script_class="StatusEffect" format=3 uid="uid://suy16oo2budc"]
 
-[ext_resource type="Script" path="res://entity/components/StatusEffect.cs" id="1"]
-[ext_resource type="Script" path="res://entity/components/AttributeModifier.cs" id="2"]
+[ext_resource type="Script" uid="uid://c0b2mhmx126ey" path="res://entity/components/StatusEffect.cs" id="1"]
+[ext_resource type="Script" uid="uid://c4gmtospo6bbt" path="res://entity/components/AttributeModifier.cs" id="2"]
 
 [sub_resource type="Resource" id="speed"]
 script = ExtResource("2")
@@ -13,4 +13,4 @@ Value = 30.0
 script = ExtResource("1")
 Id = "speed"
 Duration = 60.0
-Modifiers = [SubResource("speed")]
+Modifiers = Array[ExtResource("2")]([SubResource("speed")])

@@ -10,11 +10,31 @@ public static class GraphicsSettings
     private const string Section = "graphics";
     private const string DrawDistanceKey = "draw_distance_chunks";
     private const string FogKey = "fog_enabled";
+    private const string HideOutOfViewKey = "hide_out_of_view";
     private const string RenderingMethodKey = "rendering_method";
     private const string RendererPath = "user://renderer_override.cfg";
     public static event Action<int> DrawDistanceChanged;
     public static event Action<bool> FogChanged;
     public static event Action<bool> VolumetricCloudsChanged;
+    public static event Action<bool> HideOutOfViewChanged;
+
+    public static bool HideOutOfView
+    {
+        get
+        {
+            using var config = new ConfigFile();
+            config.Load(ConfigPath);
+            return (bool)config.GetValue(Section, HideOutOfViewKey, false);
+        }
+        set
+        {
+            using var config = new ConfigFile();
+            config.Load(ConfigPath);
+            config.SetValue(Section, HideOutOfViewKey, value);
+            config.Save(ConfigPath);
+            HideOutOfViewChanged?.Invoke(value);
+        }
+    }
 
     public static bool VolumetricClouds
     {

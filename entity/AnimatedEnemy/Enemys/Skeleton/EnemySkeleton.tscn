@@ -8,6 +8,7 @@
 [ext_resource type="PackedScene" uid="uid://cduh8l3datuyr" path="res://models/enemy models/Skeleton/Parts/skull.fbx" id="5_w6ul1"]
 [ext_resource type="PackedScene" path="res://entity/AnimatedEnemy/Enemys/Skeleton/skeleton_part.tscn" id="6_part"]
 [ext_resource type="Resource" uid="uid://cq71usmgponca" path="res://inventory/loot/tables/skeleton.tres" id="7_loot"]
+[ext_resource type="Script" uid="uid://bllff2lc6g00k" path="res://inventory/Stack.cs" id="8_p2yi5"]
 
 [node name="EnemySkeleton" unique_id=1051724412 instance=ExtResource("1_base")]
 script = ExtResource("2_script")
@@ -23,13 +24,12 @@ ModelScene = ExtResource("3_model")
 IdleAnimationScene = ExtResource("3_model")
 
 [node name="EquipmentComponent" parent="." index="2" unique_id=2078828129]
-VisualHandItemPosition = null
-VisualHandItemRotationDegrees = null
-VisualHandItemScale = null
-VisualUseItemPosition = null
-VisualUseItemRotationDegrees = null
-VisualUseItemScale = null
+Slots = Array[ExtResource("8_p2yi5")]([])
 LootTable = ExtResource("7_loot")
+
+[node name="HealthComponent" parent="." index="5" unique_id=1182051469]
+MaxHealth = 100.0
+RequiredToolType = 0
 
 [node name="EnemyCombatAIComponent" parent="." index="10" unique_id=491662571]
 Aggression = 1

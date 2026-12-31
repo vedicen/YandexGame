@@ -15,9 +15,9 @@ public partial class ContinentalMap
     [ThreadStatic] private static (ulong Owner, Vector2I Key, List<Segment>[] Bins) _lastRoutes;
     private readonly record struct Point(Vector2 Pos, float Height);
     private readonly record struct Segment(Point A, Point B, float Start, float Length, bool River,
-        float Entry, float Exit);
+        float Entry, float Exit, float End);
     private readonly record struct Sample(bool Found, bool River, float Distance, float Height,
-        float Width, float Along, float Across, float Grade, Vector2 Direction);
+        float Width, float Along, float Across, float Grade, Vector2 Direction, float ToMouth);
 
     private List<Segment>[] IndexRoutes(Vector2I key)
     {
@@ -91,7 +91,8 @@ public partial class ContinentalMap
             float grade = (line.A.Height - line.B.Height) / line.Length;
             float height = Mathf.Lerp(line.A.Height, line.B.Height, progress);
             if (line.River) (height, grade) = Cascade(height, grade);
-            best = new(true, line.River, MathF.Sqrt(d2), height, width, along, across, grade, dir);
+            best = new(true, line.River, MathF.Sqrt(d2), height, width, along, across, grade, dir,
+                line.End - along);
         }
         if (best.Found)
         {
@@ -193,6 +194,9 @@ public partial class ContinentalMap
 
         void AddLine(List<Point> path, bool riverLine)
         {
+            float end = 0;
+            for (int i = 1; i < path.Count; i++)
+                end += path[i - 1].Pos.DistanceTo(path[i].Pos);
             float length = 0;
             float entry = 0;
             for (int i = 1; i < path.Count; i++)
@@ -205,7 +209,7 @@ public partial class ContinentalMap
                     var b = path[i + 1].Pos - path[i].Pos;
                     exit = -MathF.Tan(a.AngleTo(b) * 0.5f);
                 }
-                result.Add(new(path[i - 1], path[i], length, span, riverLine, entry, exit));
+                result.Add(new(path[i - 1], path[i], length, span, riverLine, entry, exit, end));
                 entry = -exit;
                 length += span;
             }

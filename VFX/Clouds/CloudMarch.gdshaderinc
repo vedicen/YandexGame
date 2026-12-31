@@ -2,6 +2,10 @@
 
 const float CLOUD_BASE = 110.0;
 
+float cloud_handoff(float altitude) {
+	return smoothstep(CLOUD_BASE-30.0,CLOUD_BASE,altitude);
+}
+
 // Integrate extinction front-to-back through a world-space cloud deck.
 vec4 march(vec3 eye, vec3 ray, float clock, float surface_distance) {
 	float thickness = mix(27.0,89.0,humidity);
