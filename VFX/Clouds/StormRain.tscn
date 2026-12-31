@@ -1,0 +1,27 @@
+[gd_scene format=3]
+
+[ext_resource type="Shader" path="res://VFX/Clouds/Raindrop.gdshader" id="1_drop"]
+
+[ext_resource type="Shader" path="res://VFX/Clouds/RainMotion.gdshader" id="2_motion"]
+
+[sub_resource type="ShaderMaterial" id="RainMotion"]
+shader = ExtResource("2_motion")
+
+[sub_resource type="ShaderMaterial" id="RainMaterial"]
+shader = ExtResource("1_drop")
+
+[sub_resource type="QuadMesh" id="RainStreak"]
+material = SubResource("RainMaterial")
+size = Vector2(0.026, 0.48)
+
+[node name="StormRain" type="GPUParticles3D"]
+cast_shadow = 0
+emitting = false
+amount = 32500
+lifetime = 6.25
+fixed_fps = 0
+local_coords = false
+visibility_aabb = AABB(-16, -152, -16, 32, 153, 32)
+transform_align = 3
+process_material = SubResource("RainMotion")
+draw_pass_1 = SubResource("RainStreak")

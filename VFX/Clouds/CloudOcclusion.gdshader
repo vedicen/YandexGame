@@ -37,7 +37,7 @@ void fragment() {
 		mist_color = mix(mist_color,sky_energy*background_sky(ray,TIME,1.0-aerial),sky_blend);
 	}
 	vec4 deck = vec4(0.0);
-	if (volume_enabled && (max(eye.y,eye.y+delta.y) > CLOUD_BASE || sky_blend > 0.0)) {
+	if (volume_enabled) {
 		deck = march(eye,ray,TIME,mix(length(delta),2200.0,sky_blend));
 	}
 	// Composite the cloud in front of the fogged surface in a single pass.

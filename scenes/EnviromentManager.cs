@@ -12,6 +12,8 @@ public partial class EnviromentManager : Node
 	public double TotalSeconds { get; private set; } = DayLength / 2;
 	public double Seconds => TotalSeconds % DayLength;
 	private int? _worldSeed;
+	private long? _lastWeatherSecond;
+	private bool _rainFront = true;
 	private const float TransitionSeconds = 15f;
 	private float _transitionTime;
 	private Vector4 _transitionFrom, _transitionTo;
@@ -22,7 +24,8 @@ public partial class EnviromentManager : Node
 	private Vector4 _cloudMix;
 	public CloudForm AutomaticCloudForm => Humidity < 0.1f ? CloudForm.Cirrus
 		: Humidity < 0.7f ? CloudForm.Cumulus
-		: Humidity > 0.7f && Ether > 0.8f ? CloudForm.Spiral : CloudForm.Storm;
+		: Humidity > 0.7f && Ether > 0.8f ? CloudForm.Spiral
+		: _rainFront ? CloudForm.Storm : CloudForm.Cumulus;
 
 	private Vector4 TargetMix => (CloudStyle == CloudForm.Auto ? AutomaticCloudForm : CloudStyle) switch
 	{
@@ -53,14 +56,34 @@ public partial class EnviromentManager : Node
 		ApplyWeather();
 	}
 
+	private static float HumidityAt(double t)
+	{
+		// Broad weather fronts with smaller fluctuations.
+		double wave = 0.55 * System.Math.Sin(t / 191.0)
+			+ 0.30 * System.Math.Sin(t / 83.0) + 0.15 * System.Math.Sin(t / 37.0);
+		return Mathf.SmoothStep(-0.88f, 0.88f, (float)wave);
+	}
+
 	private void UpdateHumidity()
 	{
 		if (_worldSeed is not int seed) return;
 		double t = seed + TotalSeconds;
-		// Broad weather fronts with smaller fluctuations.
-		double wave = 0.55 * System.Math.Sin(t / 191.0)
-			+ 0.30 * System.Math.Sin(t / 83.0) + 0.15 * System.Math.Sin(t / 37.0);
-		Humidity = Mathf.SmoothStep(-0.88f, 0.88f, (float)wave);
+		Humidity = HumidityAt(t);
+		// Choose once per wet front, including when loading midway through it.
+		// Use the first whole wet second as a stable ID across peers and saves.
+		long second = (long)System.Math.Ceiling(t);
+		if (Humidity < 0.7f)
+			_lastWeatherSecond = null;
+		else
+		{
+			if (_lastWeatherSecond != second && _lastWeatherSecond != second - 1)
+			{
+				long start = second;
+				while (HumidityAt(start - 1) >= 0.7f) start--;
+				_rainFront = start % 5 == 0;
+			}
+			_lastWeatherSecond = second;
+		}
 		SetCloudParameter("humidity", Humidity);
 	}
 	[Export(PropertyHint.Range, "0,1,0.01")]
@@ -73,7 +96,9 @@ public partial class EnviromentManager : Node
 	private ShaderMaterial _skyMaterial;
 	private ShaderMaterial _occlusion;
 	private MeshInstance3D _cloudOverlay;
+	private GpuParticles3D _rain;
 	private bool _fogEnabled, _volumeEnabled;
+	private float _cloudRadius = 33750f;
 	private double _syncElapsed;
 	private bool _running;
 
@@ -83,6 +108,11 @@ public partial class EnviromentManager : Node
 		_sky = GetNode<WorldEnvironment>("../WorldEnvironment").Environment;
 		_skyMaterial = new ShaderMaterial();
 		CreateAtmosphereOverlay();
+		if (DisplayServer.GetName() != "headless")
+		{
+			_rain = GD.Load<PackedScene>("res://VFX/Clouds/StormRain.tscn").Instantiate<GpuParticles3D>();
+			AddChild(_rain);
+		}
 		_cloudMix = _transitionTo = TargetMix;
 		_sky.Sky = new Sky { SkyMaterial = _skyMaterial, ProcessMode = Sky.ProcessModeEnum.Realtime };
 		SetVolumetricClouds(GraphicsSettings.VolumetricClouds);
@@ -125,6 +155,23 @@ public partial class EnviromentManager : Node
 		AddChild(_cloudOverlay);
 	}
 
+	private void UpdateRain()
+	{
+		if (_rain == null) return;
+		var camera = _cloudMix.Z > 0f ? GetViewport().GetCamera3D() : null;
+		if (camera == null)
+		{
+			if (_rain.Emitting) _rain.Emitting = false;
+			return;
+		}
+
+		// Match CLOUD_BASE in CloudMarch.gdshaderinc.
+		var eye = camera.GlobalPosition;
+		_rain.GlobalPosition = new Vector3(eye.X, 110f, eye.Z);
+		_rain.AmountRatio = _cloudMix.Z;
+		if (!_rain.Emitting) _rain.Emitting = true;
+	}
+
 	public void SetVolumetricClouds(bool enabled)
 	{
 		_volumeEnabled = enabled;
@@ -132,7 +179,11 @@ public partial class EnviromentManager : Node
 		if (_cloudOverlay != null) _cloudOverlay.Visible = enabled || _fogEnabled;
 		_skyMaterial.Shader = GD.Load<Shader>(enabled
 			? "res://VFX/Clouds/Volume.gdshader" : "res://VFX/Clouds/Skybox.gdshader");
-		if (enabled) _skyMaterial.SetShaderParameter("distance_fog", _fogEnabled && _cloudOverlay != null);
+		if (enabled)
+		{
+			_skyMaterial.SetShaderParameter("distance_fog", _fogEnabled && _cloudOverlay != null);
+			SetCloudParameter("cloud_radius", _cloudRadius);
+		}
 		SetCloudParameter("field", GD.Load<Texture3D>("res://VFX/Clouds/Field.tres"));
 		ApplyWeather();
 		UpdateLighting();
@@ -157,6 +208,12 @@ public partial class EnviromentManager : Node
 		if (_volumeEnabled) _skyMaterial.SetShaderParameter("distance_fog", enabled && _cloudOverlay != null);
 		_occlusion?.SetShaderParameter("distance_fog", enabled);
 		if (_cloudOverlay != null) _cloudOverlay.Visible = enabled || _volumeEnabled;
+	}
+
+	public void SetCloudDrawDistance(int chunks)
+	{
+		_cloudRadius = Mathf.Max(10000f, 3375f * chunks);
+		if (_volumeEnabled) SetCloudParameter("cloud_radius", _cloudRadius);
 	}
 
 	public void SetFogDistance(float distance)
@@ -204,6 +261,7 @@ public partial class EnviromentManager : Node
 				: _transitionFrom.Lerp(target, Mathf.SmoothStep(0, TransitionSeconds, _transitionTime));
 			SetCloudParameter("cloud_mix", _cloudMix);
 		}
+		UpdateRain();
 		if (!_running) return;
 		if (Multiplayer.IsServer()) GetParent<NetworkManager>().Harvest.Advance(delta);
 		TotalSeconds += delta;

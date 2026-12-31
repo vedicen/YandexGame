@@ -215,6 +215,7 @@ public partial class NetworkManager : Node3D
 	{
 		if (TerrainGenerator == null) return;
 		TerrainGenerator.Call("set_view_distance_chunks", chunks);
+		Clock.SetCloudDrawDistance(TerrainGenerator.Get("stream_region_radius").AsInt32());
 		Clock.SetFogDistance(chunks * TerrainGenerator.Get("REGION_SIZE").AsInt32());
 	}
 

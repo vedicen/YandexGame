@@ -34,6 +34,9 @@ uniform int wave_count = 0;
 uniform float wave_speed : hint_range(0.5, 3.0) = 1.45;
 uniform float wave_amplitude : hint_range(0.0, 0.12) = 0.055;
 uniform float crest_foam : hint_range(0.0, 1.0) = 0.88;
+uniform float distant_ripples : hint_range(0.0, 2.0) = 1.0;
+uniform float distant_foam : hint_range(0.0, 1.0) = 0.48;
+uniform float distant_roughness : hint_range(0.12, 0.5) = 0.23;
 varying vec3 world;
 varying vec3 relief;
 varying vec3 swell;
@@ -210,15 +213,54 @@ float surface_detail(float meters) {
 	return 0.01*(value+u*(1.0-u)*mix(a.y,-b.y,u));
 }
 
-void fragment() {
+// Anisotropic height noise in metres. Compute both partial derivatives
+// analytically so lighting and foam follow the same moving crests.
+vec3 ripple_layer(vec2 pos, vec2 axis, float span, float height, float footprint) {
+	float weight = 1.0-smoothstep(0.3,1.15,footprint/span);
+	vec2 along = vec2(-axis.y,axis.x)*0.22;
+	vec2 uv = vec2(dot(pos,along),dot(pos,axis))/span;
+	vec2 i = floor(uv);
+	vec2 f = fract(uv);
+	vec2 u = f*f*(3.0-2.0*f);
+	float a = hash2(i).x;
+	float b = hash2(i+vec2(1,0)).x;
+	float c = hash2(i+vec2(0,1)).x;
+	float d = hash2(i+1.0).x;
+	vec2 rows = mix(vec2(a,c),vec2(b,d),u.x);
+	vec2 grad = 6.0*f*(1.0-f)*vec2(mix(b-a,d-c,u.y),rows.y-rows.x);
+	return weight*height*vec3((grad.x*along+grad.y*axis)/span,mix(rows.x,rows.y,u.y)-0.5);
+}
+
+vec3 distant_surface(float footprint, out vec2 slope, out float foam) {
+	float seconds = TIME*speed;
+	vec2 p = world.xz;
+	vec3 waves_far = ripple_layer(p+vec2(0.52,1.65)*seconds,vec2(0.28,0.96),6.8,0.42,footprint)
+		+ripple_layer(p+vec2(-0.19,1.13)*seconds,vec2(-0.18,0.984),2.3,0.21,footprint)
+		+ripple_layer(p+vec2(0.36,0.67)*seconds,vec2(0.48,0.877),0.85,0.085,footprint);
+	slope = waves_far.xy*distant_ripples;
+	float crest = smoothstep(0.19,0.29,waves_far.z);
+	float patches = field(p*vec2(0.17,0.38)+seconds*0.23);
+	foam = distant_foam*crest*smoothstep(0.46,0.8,patches)*min(distant_ripples,1.0);
+	float shallows = 0.0;
+	if (region_size > 0.0) {
+		vec2 uv = (p-region_origin+0.5)/(region_size+1.0);
+		float depth = textureLod(terrain_depth,uv,0.0).r;
+		shallows = 1.0-smoothstep(0.0,3.0,depth);
+		float width = 0.24+0.32*patches+0.09*sin(seconds*1.6+patches*5.0);
+		float wash = 1.0-smoothstep(0.0,width,abs(depth));
+		foam = max(foam,distant_foam*wash*(0.85+patches));
+	}
+	foam = min(foam,1.0);
+	vec3 sea = mix(deep_color,light_color,0.34+0.21*shallows+0.36*waves_far.z*distant_ripples);
+	return mix(sea,foam_color,foam);
+}
+
+vec3 near_surface(float meters, float footprint, vec3 eye, out vec2 slope, out float cover) {
 	float t = TIME*speed*0.45;
 	vec2 p = world.xz-vec2(0.25,0.09)*t;
-	vec3 eye = normalize(CAMERA_POSITION_WORLD-world);
-	float meters = length(VERTEX);
 	float fade = foam_visibility(meters);
 	float contrast = surface_detail(meters);
 	// At grazing angles a pixel can cover several metres even near the camera.
-	float footprint = length(fwidth(world.xz));
 	float resolved = 1.0-smoothstep(0.055,0.48,footprint);
 	// Stretch only the surface foam's fade range beyond 10 m.
 	float foam_detail = surface_detail(10.0+(meters-10.0)/1.725)*resolved;
@@ -290,7 +332,7 @@ void fragment() {
 	float shadow = foam_detail*(1.0-smoothstep(-blur,blur,lower.x));
 	float shade = max(shadow,0.72*density*(1.0-smoothstep(-1.6,1.6,lower.y)));
 	float strokes = foam_detail*(1.0-smoothstep(-aa,aa,cap.x));
-	float cover = max(strokes,foam);
+	cover = max(strokes,foam);
 	p += shape.xy*0.057;
 	vec2 ripple = vec2(p.x,p.y+0.14*sin(p.x*3.0+t)+0.08*sin(p.y*5.0-t));
 	float glint = field(ripple*vec2(2.4,10.0)+t);
@@ -300,8 +342,7 @@ void fragment() {
 	hue = mix(0.43,hue,contrast);
 	vec3 water = mix(deep_color,light_color,hue);
 	water *= 1.0+0.24*surf.z*fade;
-	vec2 slope = shape.xy+swell.xy;
-	vec3 normal = normalize(vec3(-slope.x,1.0,-slope.y));
+	slope = shape.xy+swell.xy;
 	water *= 1.0+0.42*swell.z;
 	water *= 1.0+max(7.0*min(shape.z,0.0),-0.57);
 	float shine = 8.0*max(shape.z,0.0);
@@ -316,9 +357,32 @@ void fragment() {
 		float film_mask = surf_film(world.xz,TIME);
 		color = mix(color,surf_white(film_mask),fade*max(seam,shoreline*film_mask));
 	}
+	return color;
+}
+
+void fragment() {
+	float meters = length(VERTEX);
+	float footprint = length(fwidth(world.xz));
+	float blend = smoothstep(80.0,160.0,meters)*step(0.0,CAMERA_POSITION_WORLD.y-world.y);
+	vec2 slope = vec2(0.0);
+	float cover = 0.0;
+	vec3 color = vec3(0.0);
+	if (blend < 1.0) {
+		color = near_surface(meters,footprint,normalize(CAMERA_POSITION_WORLD-world),slope,cover);
+	}
+	if (blend > 0.0) {
+		vec2 far_slope;
+		float far_foam;
+		vec3 sea = distant_surface(footprint,far_slope,far_foam);
+		color = mix(color,sea,blend);
+		slope = mix(slope,far_slope,blend);
+		cover = mix(cover,far_foam,blend);
+	}
 	ALBEDO = color;
 	ALPHA = mix(0.8,1.0,smoothstep(10.0,20.0,meters));
-	NORMAL = mat3(VIEW_MATRIX)*normal;
-	ROUGHNESS = mix(0.42,0.85,cover);
-	SPECULAR = 0.18;
+	NORMAL = mat3(VIEW_MATRIX)*normalize(vec3(-slope.x,1.0,-slope.y));
+	// Broaden the sun reflection as subpixel waves disappear.
+	float roughness = distant_roughness+0.09*smoothstep(0.6,6.0,footprint);
+	ROUGHNESS = mix(mix(0.42,roughness,blend),0.85,cover);
+	SPECULAR = mix(0.18,0.42,blend);
 }
