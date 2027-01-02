@@ -7,6 +7,7 @@
 [ext_resource type="PackedScene" uid="uid://b8wqh2niy1sd" path="res://UI/imgbutton.tscn" id="5_imgbutton"]
 [ext_resource type="PackedScene" uid="uid://cjabeqq7qwpln" path="res://UI/NetworkGameMenu.tscn" id="6_network_game_menu"]
 [ext_resource type="Texture2D" uid="uid://bnlcibmun7ewq" path="res://UI/imgs/background.png" id="6_ucygd"]
+[ext_resource type="AudioStream" uid="uid://dsql6810o5gaa" path="res://sounds/music/main-menu.mp3" id="8_mipys"]
 
 [node name="MainMenu" type="Control" unique_id=422671760]
 layout_mode = 3
@@ -158,3 +159,10 @@ layout_mode = 2
 size_flags_horizontal = 4
 placeholder_text = "NICKNAME"
 max_length = 24
+
+[node name="AudioStreamPlayer" type="AudioStreamPlayer" parent="." unique_id=1655151136]
+stream = ExtResource("8_mipys")
+volume_db = -14.4
+autoplay = true
+bus = &"Music"
+parameters/looping = true

@@ -10,12 +10,17 @@ config_version=5
 
 [application]
 
-config/name="TheRPGGame"
+config/name="Venilict"
+config/version="Demo 0.1"
 run/main_scene="uid://rsc5onvbim31"
 config/project_settings_override="user://renderer_override.cfg"
 config/features=PackedStringArray("4.7", "C#", "Forward Plus")
 boot_splash/image="uid://bnlcibmun7ewq"
-config/icon="res://icon.svg"
+config/icon="uid://dd40ejhe2v08n"
+
+[audio]
+
+buses/default_bus_layout="uid://crq0giomfp6fy"
 
 [autoload]
 

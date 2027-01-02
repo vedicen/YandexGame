@@ -52,6 +52,10 @@ public partial class SettingsMenu : Control
         var tabs = game.GetParent<TabContainer>();
         tabs.SetTabTitle(0, "GRAPHICS");
         tabs.SetTabTitle(1, "GAME");
+        tabs.SetTabTitle(2, "AUDIO");
+        var channels = tabs.GetNode<VBoxContainer>("Аудио/Channels");
+        for (int bus = 0; bus < AudioServer.BusCount; bus++)
+            AddVolumeSlider(channels, bus);
         var language = game.GetNode<OptionButton>("LanguageRow/Language");
         language.Select(TranslationServer.GetLocale() == "ru" ? 0 : 1);
         language.ItemSelected += index =>
@@ -78,6 +82,49 @@ public partial class SettingsMenu : Control
         _autosaveMinutes.ValueChanged += value =>
             new AutosaveSettings(autosave.ButtonPressed, (int)value).Save();
         GetNode<Button>("Center/Panel/Margin/Content/BackButton").Pressed += Close;
+    }
+
+    private static void AddVolumeSlider(VBoxContainer channels, int bus)
+    {
+        string name = AudioServer.GetBusName(bus);
+        string title = name switch
+        {
+            "Master" => "AUDIO_MASTER",
+            "Music" => "AUDIO_MUSIC",
+            "Effects" => "AUDIO_EFFECTS",
+            _ => name
+        };
+        var group = new VBoxContainer { Name = $"Bus{bus}" };
+        var row = new HBoxContainer();
+        var slider = new HSlider
+        {
+            Name = "Volume", MaxValue = 100, Step = 1, Value = AudioSettings.Percent(bus),
+            CustomMinimumSize = new Vector2(0, 32)
+        };
+        var value = new Label { Text = $"{slider.Value}%" };
+        channels.AddChild(group);
+        group.AddChild(row);
+        row.AddChild(new Label { Text = title, SizeFlagsHorizontal = SizeFlags.ExpandFill });
+        row.AddChild(value);
+        group.AddChild(slider);
+
+        bool dragging = false;
+        slider.DragStarted += () => dragging = true;
+        slider.ValueChanged += percent =>
+        {
+            value.Text = $"{percent}%";
+            AudioSettings.Apply(bus, (int)percent);
+            if (!dragging) AudioSettings.Save(bus);
+        };
+        slider.DragEnded += changed =>
+        {
+            dragging = false;
+            if (changed) AudioSettings.Save(bus);
+        };
+        slider.TreeExiting += () =>
+        {
+            if (dragging) AudioSettings.Save(bus);
+        };
     }
 
     public override void _UnhandledKeyInput(InputEvent @event)

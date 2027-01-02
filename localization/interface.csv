@@ -10,6 +10,10 @@ CREATE,Создать,Create
 LANGUAGE,Язык,Language
 GRAPHICS,Графика,Graphics
 GAME,Игра,Game
+AUDIO,Аудио,Audio
+AUDIO_MASTER,Общая громкость,Master volume
+AUDIO_MUSIC,Музыка,Music
+AUDIO_EFFECTS,Звуковые эффекты,Sound effects
 RENDER_API,Графический API,Graphics API
 RESTART,Перезапустить игру,Restart game
 DRAW_DISTANCE,Радиус прорисовки (чанки),Render distance (chunks)

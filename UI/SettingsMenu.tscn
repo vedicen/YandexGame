@@ -183,6 +183,17 @@ min_value = 1.0
 value = 1.0
 suffix = "MINUTES"
 
+[node name="Аудио" type="ScrollContainer" parent="Center/Panel/Margin/Content/Tabs"]
+visible = false
+layout_mode = 2
+horizontal_scroll_mode = 0
+metadata/_tab_index = 2
+
+[node name="Channels" type="VBoxContainer" parent="Center/Panel/Margin/Content/Tabs/Аудио"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 18
+
 [node name="BackButton" type="Button" parent="Center/Panel/Margin/Content" unique_id=1915194611]
 custom_minimum_size = Vector2(0, 44)
 layout_mode = 2

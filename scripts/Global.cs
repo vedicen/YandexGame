@@ -9,6 +9,7 @@ public partial class Global : Node
 	public override void _Ready()
 	{
 		L10n.Initialize();
+		AudioSettings.Load();
 		// Older versions stored the preference only in settings.cfg.
 		if (GraphicsSettings.StartupRenderer == GraphicsSettings.RenderingMethod.Auto &&
 			GraphicsSettings.Renderer != GraphicsSettings.RenderingMethod.Auto &&
